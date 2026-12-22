@@ -39,6 +39,7 @@
   @media (prefers-reduced-motion: reduce) { #menu { transition:none; } #menu a.busy::after { animation:none; } }
   section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
   section h2 { font-size:17px; margin:0 0 4px; }
+  section h3.part { font-size:15px; margin:18px 0 4px; padding-top:14px; border-top:1px solid var(--line); }
   .hint { color:var(--muted); margin:0 0 12px; font-size:14px; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
@@ -83,8 +84,7 @@
 <nav id="menu" aria-label="Screens">
   <h1>Tuner Setup</h1>
   <p class="sub">Novaler 4K PRO</p>
-  <a href="#tuners" data-screen="tuners">Tuners and dishes</a>
-  <a href="#scan" data-screen="scan">Scan channels</a>
+  <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#favourites" data-screen="favourites">Favourites lists</a>
   <a href="#export" data-screen="export">Export for IPTV apps</a>
   <a href="#softcam" data-screen="softcam">Softcam</a>
@@ -115,6 +115,11 @@
     <p class="hint">Current setup of the satellite tuners.</p>
     <table><thead><tr><th>Tuner</th><th>Mode</th><th>Port A</th><th>Port B</th><th>Port C</th><th>Port D</th></tr></thead>
       <tbody id="tuner-rows"></tbody></table>
+    <h3 class="part">Detect dishes</h3>
+    <p class="hint">Tries every DiSEqC switch port, recognises the satellite from what it broadcasts, and proposes a setup. Live TV stops while it runs (about 1 minute per empty port).</p>
+    <div class="row" id="detect-tuners"></div>
+    <div class="row"><button id="detect-btn" onclick="startDetect()">Detect</button></div>
+    <div id="detect-result"></div>
   </section>
 
   <section id="softcam-card" data-screen="softcam">
@@ -131,14 +136,6 @@
   </section>
 
   <section data-screen="tuners">
-    <h2>Detect dishes</h2>
-    <p class="hint">Tries every DiSEqC switch port, recognises the satellite from what it broadcasts, and proposes a setup. Live TV stops while it runs (about 1 minute per empty port).</p>
-    <div class="row" id="detect-tuners"></div>
-    <div class="row"><button id="detect-btn" onclick="startDetect()">Detect</button></div>
-    <div id="detect-result"></div>
-  </section>
-
-  <section data-screen="scan">
     <h2>Scan channels</h2>
     <p class="hint">Scans the satellites set up on the tuners and adds new channels to the channel list. Live TV stops during the scan.</p>
     <div class="sats" id="scan-sats"></div>
@@ -251,9 +248,9 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
-const SCREENS = { tuners: 'Tuners and dishes', scan: 'Scan channels', favourites: 'Favourites lists',
+const SCREENS = { tuners: 'Tuners and channels', favourites: 'Favourites lists',
                   export: 'Export for IPTV apps', softcam: 'Softcam', plugins: 'Plugins' };
-const JOB_SCREEN = { detect: 'tuners', scan: 'scan', softcam: 'softcam', plugins: 'plugins' };
+const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins' };
 let currentScreen = 'tuners';
 function showScreen() {
   const name = location.hash.slice(1);
