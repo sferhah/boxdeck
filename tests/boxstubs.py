@@ -130,7 +130,7 @@ class FakeBox(object):
         core.E2DIR = self.dir
         export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
         export.PICON_DIR = self.picons
-        export._picons.update(mtime=None, files=set())
+        export._PiconCache.mtime, export._PiconCache.files = None, set()
         core._controller = core.Controller(None)
         EPG.events, EPG.nownext = [], {}
         self._write()

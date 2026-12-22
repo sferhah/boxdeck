@@ -1,3 +1,7 @@
+import re
+from collections.abc import Callable
+from typing import Any
+
 from enigma import eTimer
 
 from Components.ActionMap import ActionMap
@@ -7,12 +11,12 @@ from Plugins.Plugin import PluginDescriptor
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 
-from .core import Busy, get_controller, log, tuner_letter
+from .core import Busy, Session, controller, get_controller, log, tuner_letter
 
 VERSION = "1.0"
 
 
-def _ip():
+def _ip() -> str:
     try:
         from Components.Network import iNetwork
         for adapter in ("eth0", "wlan0"):
@@ -34,18 +38,17 @@ _SKIN = """
     </screen>"""
 
 
-def _scaled_skin():
+def _scaled_skin() -> str:
     """The skin above is for a 1280 wide desktop; scale numbers for HD/FHD/UHD skins."""
-    import re
     try:
         from enigma import getDesktop
-        f = getDesktop(0).size().width() / 1280.0
+        f = float(getDesktop(0).size().width()) / 1280.0
     except Exception:
         f = 1.0
     if abs(f - 1.0) < 0.05:
         return _SKIN
 
-    def scale(m):
+    def scale(m: re.Match[str]) -> str:
         return "%s=\"%s\"" % (m.group(1), ",".join(v if not v.isdigit() else str(int(round(int(v) * f))) for v in m.group(2).split(",")))
     s = re.sub(r'(position|size)="([^"]+)"', scale, _SKIN)
     return re.sub(r'font="Regular;(\d+)"', lambda m: 'font="Regular;%d"' % round(int(m.group(1)) * f), s)
@@ -54,10 +57,11 @@ def _scaled_skin():
 class TunerSetupScreen(Screen):
     skin = _scaled_skin()
 
-    def __init__(self, session):
+    def __init__(self, session: Session) -> None:
         Screen.__init__(self, session)
         self.setTitle("Tuner Setup %s" % VERSION)
-        self.ctl = get_controller(session)
+        get_controller(session)
+        self.ctl = controller()
         self["info"] = Label("")
         self["key_red"] = StaticText("Close / Cancel job")
         self["key_green"] = StaticText("Detect dishes")
@@ -77,7 +81,7 @@ class TunerSetupScreen(Screen):
         self.timer.start(1000, False)
         self.onClose.append(self.timer.stop)
 
-    def refresh(self):
+    def refresh(self) -> None:
         lines = ["Web page and API: http://%s/tunersetup/  (or port 8099)" % _ip(), ""]
         for t in self.ctl.tuners():
             if not t.get("dvbs"):
@@ -98,40 +102,40 @@ class TunerSetupScreen(Screen):
             lines += job.log[-6:]
         self["info"].setText("\n".join(lines))
 
-    def _run(self, fn):
+    def _run(self, fn: Callable[[], object]) -> None:
         try:
             fn()
         except (Busy, ValueError) as e:
             self.session.open(MessageBox, str(e), MessageBox.TYPE_ERROR, timeout=8)
         self.refresh()
 
-    def red(self):
+    def red(self) -> None:
         if self.ctl.busy():
             self.ctl.cancel()
             self.refresh()
         else:
             self.close()
 
-    def detect(self):
+    def detect(self) -> None:
         self._run(lambda: self.ctl.start_detect())
 
-    def apply(self):
-        def done():
+    def apply(self) -> None:
+        def done() -> None:
             r = self.ctl.apply()
             self.session.open(MessageBox, "Tuner setup applied.\n" + "\n".join(
                 "Tuner %s: %s" % (tuner_letter(int(s)), q["summary"]) for s, q in sorted(r["tuners"].items())),
                 MessageBox.TYPE_INFO, timeout=10)
         self._run(done)
 
-    def scan(self):
+    def scan(self) -> None:
         self._run(lambda: self.ctl.start_scan())
 
 
-def main(session, **kwargs):
+def main(session: Session, **kwargs: Any) -> None:
     session.open(TunerSetupScreen)
 
 
-def sessionstart(reason, session=None, **kwargs):
+def sessionstart(reason: int, session: Session = None, **kwargs: Any) -> None:
     if reason == 0 and session is not None:
         get_controller(session)
         try:
@@ -141,10 +145,10 @@ def sessionstart(reason, session=None, **kwargs):
             log("web registration failed: %s" % e)
 
 
-def Plugins(**kwargs):
+def Plugins(**kwargs: Any) -> list[Any]:
     import os
     icon = "plugin.png" if os.path.exists(os.path.join(os.path.dirname(__file__), "plugin.png")) else None
-    menu = dict(name="Tuner Setup", description="Detect dishes, set up tuners, scan, check favourites",
+    menu: dict[str, Any] = dict(name="Tuner Setup", description="Detect dishes, set up tuners, scan, check favourites",
                 where=PluginDescriptor.WHERE_PLUGINMENU, fnc=main)
     if icon:
         menu["icon"] = icon

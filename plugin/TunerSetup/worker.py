@@ -21,6 +21,20 @@ import struct
 import sys
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
+from typing import Any, TypedDict
+
+Transponder = tuple[int, int, int, int, int]  # (frequency kHz, symbol rate kS/s, polarisation, system, modulation)
+Job = dict[str, Any]  # the job file (see above)
+Info = dict[str, Any]  # what a port shows: SDT/NIT data, signal, candidates (sent as JSON)
+
+
+class Satellite(TypedDict):
+    name: str
+    tps: list[Transponder]
+
+
+Satellites = dict[int, Satellite]  # {orbital position: satellite}
 
 # ioctl numbers (Linux DVB API v5, 32-bit ARM)
 FE_SET_TONE = 0x6F42
@@ -50,61 +64,74 @@ PORTS = "ABCD"
 POPULAR = [192, 130, 3530, 282, 235, 3592, 3550, 3300, 260, 420, 70, 90, 160, 48, 390, 360,
            305, 315, 3520, 3560, 100, 255, 450, 3450]
 
-_keep = []
+_keep: list[Any] = []  # the ioctl's property buffer, kept alive while the kernel reads it
 
 
-def emit(**kw):
+def emit(**kw: Any) -> None:
     sys.stdout.write(json.dumps(kw) + "\n")
     sys.stdout.flush()
 
 
-def norm_pos(p):
-    p = int(p)
-    return p + 3600 if p < 0 else p
+def norm_pos(p: int | str) -> int:
+    n = int(p)
+    return n + 3600 if n < 0 else n
 
 
-def pos_name(p):
+def pos_name(p: int) -> str:
     return "%.1f%s" % ((p if p <= 1800 else 3600 - p) / 10.0, "E" if p <= 1800 else "W")
 
 
-def pos_dist(a, b):
+def pos_dist(a: int, b: int) -> int:
     d = abs(a - b) % 3600
     return min(d, 3600 - d)
 
 
 # ---------------------------------------------------------------- satellites.xml
 
-def load_sats(path):
-    sats = {}
+def _int_attr(e: ET.Element, name: str, default: int | None = None) -> int:
+    """An integer attribute; ValueError if it is missing (and has no default) or not a number."""
+    v = e.get(name)
+    if v is None:
+        if default is None:
+            raise ValueError("%s has no %s" % (e.tag, name))
+        return default
+    return int(v)
+
+
+def load_sats(path: str) -> Satellites:
+    sats: Satellites = {}
     for s in ET.parse(path).getroot().findall("sat"):
-        pos = norm_pos(s.get("position"))
+        try:
+            pos = norm_pos(_int_attr(s, "position"))
+        except ValueError:
+            continue
         tps = []
         for t in s.findall("transponder"):
             try:
-                pol = int(t.get("polarization", 0))
-                system = int(t.get("system", 0))
-                mod = int(t.get("modulation", 1))
-                if pol > 1 or mod not in (0, 1, 2) or int(t.get("is_id", -1)) not in (-1, 0, 255):
+                pol = _int_attr(t, "polarization", 0)
+                system = _int_attr(t, "system", 0)
+                mod = _int_attr(t, "modulation", 1)
+                if pol > 1 or mod not in (0, 1, 2) or _int_attr(t, "is_id", -1) not in (-1, 0, 255):
                     continue  # circular, APSK or multistream: skip as probes
-                tps.append((int(t.get("frequency")), int(t.get("symbol_rate")) // 1000, pol, system, mod))
-            except (TypeError, ValueError):
+                tps.append((_int_attr(t, "frequency"), _int_attr(t, "symbol_rate") // 1000, pol, system, mod))
+            except ValueError:
                 continue
         if tps:
-            sats[pos] = {"name": s.get("name", pos_name(pos)), "tps": tps}
+            sats[pos] = {"name": s.get("name") or pos_name(pos), "tps": tps}
     return sats
 
 
-def ku(tp):
+def ku(tp: Transponder) -> bool:
     return 10700000 <= tp[0] <= 12750000
 
 
-def spread(tps, n):
+def spread(tps: list[Transponder], n: int) -> list[Transponder]:
     """Pick n transponders spread over band/polarisation, preferring high symbol rates."""
-    groups = {}
+    groups: dict[tuple[bool, int], list[Transponder]] = {}  # {(high band, polarisation): transponders}
     for tp in sorted((t for t in tps if ku(t) and t[1] >= 20000), key=lambda t: -t[1]):
         groups.setdefault((tp[0] >= 11700000, tp[2]), []).append(tp)
     order = [(True, 0), (False, 1), (True, 1), (False, 0)]
-    out = []
+    out: list[Transponder] = []
     while len(out) < n and any(groups.get(k) for k in order):
         for k in order:
             if groups.get(k) and len(out) < n:
@@ -112,7 +139,7 @@ def spread(tps, n):
     return out
 
 
-def build_probes(sats, first, per_sat, first_n=4):
+def build_probes(sats: Satellites, first: list[int], per_sat: int, first_n: int = 4) -> list[tuple[int, Transponder]]:
     """Satellites already configured get first_n transponders up front (some listed ones are
     dead), then one transponder of every popular satellite per round."""
     first = [p for p in dict.fromkeys(first) if p in sats]
@@ -126,11 +153,11 @@ def build_probes(sats, first, per_sat, first_n=4):
     return probes
 
 
-def same_tp(a, b):
+def same_tp(a: Transponder, b: Transponder) -> bool:
     return a[2] == b[2] and abs(a[0] - b[0]) <= 4000
 
 
-def unique_tps(sats, pos, others, n):
+def unique_tps(sats: Satellites, pos: int, others: list[int], n: int) -> list[Transponder]:
     mine = [t for t in sats[pos]["tps"] if ku(t) and t[1] >= 10000]
     uniq = [t for t in mine if not any(same_tp(t, o) for q in others for o in sats[q]["tps"])]
     return spread(uniq, n) or spread(mine, n)
@@ -138,27 +165,28 @@ def unique_tps(sats, pos, others, n):
 
 # ---------------------------------------------------------------- DVB access
 
-def set_props(fd, props):
+def set_props(fd: int, props: list[tuple[int, int]]) -> None:
     raw = b"".join(struct.pack("<I12sI48sI", cmd, bytes(12), val, bytes(48), 0) for cmd, val in props)
     arr = ctypes.create_string_buffer(raw, len(raw))
     _keep[:] = [arr]
     fcntl.ioctl(fd, FE_SET_PROPERTY, struct.pack("<II", len(props), ctypes.addressof(arr)))
 
 
-def read_u(fd, req, fmt):
+def read_u(fd: int, req: int, fmt: str) -> int | None:
     b = bytearray(struct.calcsize(fmt))
     try:
         fcntl.ioctl(fd, req, b)
     except OSError:
         return None
-    return struct.unpack(fmt, b)[0]
+    return int(struct.unpack(fmt, b)[0])
 
 
-def pct(v):
+def pct(v: int | None) -> float | None:
     return None if v is None else round(v * 100.0 / 65535, 1)
 
 
-def tune(fd, job, port, tp):
+def tune(fd: int, job: Job, port: int, tp: Transponder) -> int | None:
+    """Send the DiSEqC command for the port and tune; milliseconds to lock, or None."""
     freq_khz, sr, pol, system, mod = tp
     f = freq_khz // 1000
     high = f >= job.get("switch", 11700)
@@ -191,7 +219,7 @@ def tune(fd, job, port, tp):
     return None
 
 
-def read_section(job, pid, table_id, timeout=3.0):
+def read_section(job: Job, pid: int, table_id: int, timeout: float = 3.0) -> bytes | None:
     path = "/dev/dvb/adapter%d/demux%d" % (job.get("adapter", 0), job.get("demux", 4))
     fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
     try:
@@ -212,13 +240,14 @@ def read_section(job, pid, table_id, timeout=3.0):
         os.close(fd)
 
 
-def text(b):
+def text(b: bytes) -> str:
     if b and b[0] < 0x20:
         b = b[1:]
     return bytes(c for c in b if c >= 0x20 and c not in (0x86, 0x87)).decode("latin-1").strip()
 
 
-def parse_sdt(sec):
+def parse_sdt(sec: bytes) -> tuple[int, int, list[str]]:
+    """(tsid, onid, service names) from an SDT section."""
     tsid = (sec[3] << 8) | sec[4]
     onid = (sec[8] << 8) | sec[9]
     names = []
@@ -240,12 +269,13 @@ def parse_sdt(sec):
     return tsid, onid, names
 
 
-def bcd(b):
+def bcd(b: bytes) -> int | None:
     s = "".join("%02x" % x for x in b)
     return int(s) if s.isdigit() else None
 
 
-def parse_nit(sec):
+def parse_nit(sec: bytes) -> tuple[str | None, list[tuple[int, int, int]]]:
+    """(network name, [(tsid, onid, orbital position)]) from a NIT section."""
     net_len = ((sec[8] & 0x0F) << 8) | sec[9]
     name = None
     j = 10
@@ -276,8 +306,8 @@ def parse_nit(sec):
     return name, out
 
 
-def identify(job):
-    info = {}
+def identify(job: Job) -> Info:
+    info: Info = {}
     sdt = read_section(job, 0x11, 0x42)
     if sdt:
         tsid, onid, names = parse_sdt(sdt)
@@ -297,18 +327,19 @@ def identify(job):
 
 # ---------------------------------------------------------------- detection
 
-def confirm(fd, job, sats, port, pname, hint, probe_sat, locked_tp):
+def confirm(fd: int, job: Job, sats: Satellites, port: int, pname: str, hint: int | None, probe_sat: int,
+            locked_tp: Transponder) -> tuple[Info | None, list[Info]]:
     """Decide which satellite a port sees. Candidates: satellites near the position the network
     announces (hint, can be wrong) and near the satellite whose transponder locked. Each one is
     scored by probing transponders that only it carries; the first lock counts for every
     candidate that lists that transponder. Returns (best or None, scores)."""
-    near = lambda c: [p for p in sats if pos_dist(p, c) <= 15]
-    cands = set(near(probe_sat))
+    near: Callable[[int], list[int]] = lambda c: [p for p in sats if pos_dist(p, c) <= 15]
+    nearby = set(near(probe_sat))
     if hint is not None:
-        cands |= set(near(hint))
+        nearby |= set(near(hint))
     centre = probe_sat
-    cands = sorted(cands, key=lambda q: (min(pos_dist(q, probe_sat), pos_dist(q, hint) if hint is not None else 9999), q))[:8]
-    scores = []
+    cands = sorted(nearby, key=lambda q: (min(pos_dist(q, probe_sat), pos_dist(q, hint) if hint is not None else 9999), q))[:8]
+    scores: list[Info] = []
     for p in cands:
         others = [q for q in cands if q != p]
         tps = unique_tps(sats, p, others, job.get("confirm", 4))
@@ -327,7 +358,7 @@ def confirm(fd, job, sats, port, pname, hint, probe_sat, locked_tp):
     return best, scores
 
 
-def detect(job):
+def detect(job: Job) -> None:
     sats = load_sats(job.get("satellites_xml", "/etc/tuxbox/satellites.xml"))
     probes = build_probes(sats, [norm_pos(p) for p in job.get("first", [])], job.get("per_sat", 2))
     path = "/dev/dvb/adapter%d/frontend%d" % (job.get("adapter", 0), job["frontend"])
@@ -368,7 +399,7 @@ def detect(job):
         os.close(fd)
 
 
-def main():
+def main() -> None:
     with open(sys.argv[1]) as f:
         job = json.load(f)
     try:

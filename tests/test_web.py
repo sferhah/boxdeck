@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from boxstubs import FakeBox, Request, ref
-from TunerSetup import export, web
+from TunerSetup import core, export, web
 
 FR2, TV5 = ref(0x245A), ref(0x1B03, 0x3FE, stype=1)
 
@@ -88,6 +88,31 @@ class ExportApi(Base):
             req, data = self.call("POST", body)
             self.assertEqual(req.code, 400, body)
             self.assertIn("error", data)
+
+    def test_post_body_must_be_a_json_object(self):
+        for raw in (b"[1, 2]", b"\"text\"", b"{broken"):
+            req = Request("POST", body=raw, postpath=["export"])
+            data = json.loads(web.Api().render(req))
+            self.assertEqual(req.code, 400, raw)
+            self.assertIn("error", data)
+
+
+class BeforeThePluginStarts(Base):
+    """Enigma2 can serve OpenWebif before our session start has created the controller."""
+
+    def setUp(self):
+        super().setUp()
+        core._controller = None  # FakeBox.close() puts it back
+
+    def test_api_answers_503(self):
+        req = Request(postpath=["status"])
+        self.assertEqual(json.loads(web.Api().render(req)), {"error": "Plugin not started yet"})
+        self.assertEqual(req.code, 503)
+
+    def test_stream_answers_503(self):
+        req = Request(args={"ref": FR2})
+        self.assertEqual(web.Stream().render_GET(req), b"Plugin not started yet")
+        self.assertEqual(req.code, 503)
 
 
 if __name__ == "__main__":

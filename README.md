@@ -136,9 +136,13 @@ Save.
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
   stream relay), `export.py` (M3U playlist and XMLTV guide), `web/index.html` (setup page),
   `web/watch.html` (Watch page).
-- `deploy.ps1`: runs the test suite, uploads the plugin, syntax-checks it on the box, restarts the
-  GUI. It stops before uploading if a test fails. `.\deploy.ps1 -NoRestart` skips the restart
-  (changes then load at the next GUI restart).
+- `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
+  box, restarts the GUI. It stops before uploading if a test or the type check fails.
+  `.\deploy.ps1 -NoRestart` skips the restart (changes then load at the next GUI restart).
+- `mypy.ini`: the type check, `python -m mypy` (install once: `python -m pip install --user mypy`;
+  it runs on the PC only, nothing extra goes on the box). Every function in the plugin has type
+  hints and the check is strict. Enigma2's and Twisted's modules exist only on the box, so mypy
+  treats them as untyped (`Any`).
 - `tests/`: the test suite, `python tests/run.py` (Python's own unittest, no packages to install).
   `boxstubs.py` stands in for the receiver: fake `enigma`, `Components` and `twisted` modules, a fake
   EPG cache, and `FakeBox`, a temporary `/etc/enigma2` with real-format files (bouquets.tv,

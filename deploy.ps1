@@ -6,6 +6,10 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 # The test suite runs on this PC first (fakes stand in for the receiver): no deploy if it fails.
 python (Join-Path $here 'tests\run.py')
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed: nothing deployed' }
+# Then the type check (mypy.ini; install once with: python -m pip install --user mypy).
+Push-Location $here
+try { python -m mypy } finally { Pop-Location }
+if ($LASTEXITCODE -ne 0) { throw 'Type check failed (or mypy is not installed): nothing deployed' }
 $src = Join-Path $here 'plugin\TunerSetup'
 $dst = '/usr/lib/enigma2/python/Plugins/Extensions/TunerSetup'
 $puts = @()

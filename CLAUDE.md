@@ -12,6 +12,8 @@ password the user gives; never store it). Main piece: the TunerSetup Enigma2 plu
   receiver's modules (enigma, Components, twisted) and builds a temporary /etc/enigma2
   (`FakeBox`) that the real Controller reads. `deploy.ps1` runs the suite first and stops if it
   fails; a file left open also fails it. Add or update tests with every change.
+- Types: every plugin function has type hints, checked by `python -m mypy` (strict, `mypy.ini`; the
+  PC only). `deploy.ps1` runs it after the tests and stops on any error. Type new code too.
 - Test every change on the real box, confirming satellites by network ID (SDT/NIT), never by the
   signal reading alone.
 - The user doesn't want third-party Enigma2 plugins used or suggested; build on our own code.

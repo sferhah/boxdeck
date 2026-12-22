@@ -3,18 +3,20 @@ Mounted into OpenWebif when possible, otherwise served on its own port."""
 import json
 import os
 import traceback
+from typing import Any
 
 from twisted.web import resource, server
 
-from .core import Busy, PLUGIN_DIR, get_controller, log
+from .core import Busy, Controller, Json, PLUGIN_DIR, get_controller, log
 
 WEB_DIR = os.path.join(PLUGIN_DIR, "web")
 PAGE = os.path.join(WEB_DIR, "index.html")
 WATCH_PAGE = os.path.join(WEB_DIR, "watch.html")
 FALLBACK_PORT = 8099
+Request = Any  # a twisted.web request (Twisted has no type information on this PC)
 
 
-def _json(request, code, obj):
+def _json(request: Request, code: int, obj: object) -> bytes:
     request.setResponseCode(code)
     request.setHeader(b"Content-Type", b"application/json; charset=utf-8")
     request.setHeader(b"Cache-Control", b"no-store")
@@ -24,20 +26,21 @@ def _json(request, code, obj):
 class Api(resource.Resource):
     isLeaf = True
 
-    def render(self, request):
+    def render(self, request: Request) -> bytes:
         ctl = get_controller()
         path = "/".join(p.decode("utf-8", "replace") for p in request.postpath if p)
         method = request.method.decode()
-        body = {}
+        body: Json = {}
         if method == "POST":
             raw = request.content.read() if request.content else b""
             if raw.strip():
                 try:
-                    body = json.loads(raw.decode("utf-8"))
+                    parsed = json.loads(raw.decode("utf-8"))
                 except ValueError:
                     return _json(request, 400, {"error": "Body is not valid JSON"})
-            if not isinstance(body, dict):
-                return _json(request, 400, {"error": "Body must be a JSON object"})
+                if not isinstance(parsed, dict):
+                    return _json(request, 400, {"error": "Body must be a JSON object"})
+                body = parsed
         if ctl is None:
             return _json(request, 503, {"error": "Plugin not started yet"})
         try:
@@ -53,7 +56,8 @@ class Api(resource.Resource):
             log("API error on %s %s: %s" % (method, path, traceback.format_exc()))
             return _json(request, 500, {"error": "%s: %s" % (type(e).__name__, e)})
 
-    def dispatch(self, ctl, method, path, body, request=None):
+    def dispatch(self, ctl: Controller, method: str, path: str, body: Json, request: Request = None) -> object:
+        """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
         if route == ("GET", "export"):
             from . import export
@@ -108,9 +112,13 @@ class Stream(resource.Resource):
     relays its stream (MPEG-TS), transcoded, or as broadcast with q=raw."""
     isLeaf = True
 
-    def render_GET(self, request):
+    def render_GET(self, request: Request) -> object:
+        """bytes for an error, or NOT_DONE_YET: the relay writes the stream as it comes."""
         from . import watch
         ctl = get_controller()
+        if ctl is None:
+            request.setResponseCode(503)
+            return b"Plugin not started yet"
         ref = (request.args.get(b"ref") or [b""])[0].decode("utf-8", "replace")
         quality = (request.args.get(b"q") or [b"hd"])[0].decode("ascii", "replace")
         if quality not in watch.QUALITIES and quality != "raw":
@@ -121,14 +129,14 @@ class Stream(resource.Resource):
             return b"Give ref= with a satellite channel reference"
         if ctl.busy():
             request.setResponseCode(409)
-            return ("A %s is running on the receiver: watching is not possible until it ends" % ctl.job.kind).encode("utf-8")
+            return ("A %s is running on the receiver: watching is not possible until it ends" % ctl.current_job().kind).encode("utf-8")
         request.setHeader(b"Content-Type", b"video/mp2t")
         request.setHeader(b"Cache-Control", b"no-store")
         watch.Relay(request, ref, quality).start()
         return server.NOT_DONE_YET
 
 
-def _base(request):
+def _base(request: Request) -> str:
     """http://<receiver address as the client used it>, on OpenWebif's port (logos are served there)."""
     host = request.getRequestHostname() if request else "127.0.0.1"
     if isinstance(host, bytes):
@@ -143,14 +151,17 @@ class Export(resource.Resource):
     Without q: raw."""
     isLeaf = True
 
-    def __init__(self, kind):
+    def __init__(self, kind: str) -> None:
         resource.Resource.__init__(self)
         self.kind = kind
 
-    def render_GET(self, request):
+    def render_GET(self, request: Request) -> bytes:
         from . import export
-        arg = lambda k: (request.args.get(k) or [b""])[0].decode("utf-8", "replace")
+
+        def arg(k: bytes) -> str:
+            return str((request.args.get(k) or [b""])[0].decode("utf-8", "replace"))
         bouquets = [b for b in arg(b"bouquets").split(",") if b] or None
+        qualities: list[str] | None
         try:
             base = _base(request)
             if self.kind == "m3u":
@@ -184,12 +195,12 @@ class StaticFile(resource.Resource):
     TYPES = {".html": b"text/html; charset=utf-8", ".js": b"application/javascript; charset=utf-8",
              ".css": b"text/css; charset=utf-8", ".txt": b"text/plain; charset=utf-8"}
 
-    def __init__(self, path, cache=False):
+    def __init__(self, path: str, cache: bool = False) -> None:
         resource.Resource.__init__(self)
         self.path = path
         self.cache = cache
 
-    def render_GET(self, request):
+    def render_GET(self, request: Request) -> bytes:
         request.setHeader(b"Content-Type", self.TYPES.get(os.path.splitext(self.path)[1], b"application/octet-stream"))
         request.setHeader(b"Cache-Control", b"max-age=86400" if self.cache else b"no-store")
         with open(self.path, "rb") as f:
@@ -197,7 +208,7 @@ class StaticFile(resource.Resource):
 
 
 class Root(resource.Resource):
-    def __init__(self):
+    def __init__(self) -> None:
         resource.Resource.__init__(self)
         self.putChild(b"api", Api())
         self.putChild(b"stream", Stream())
@@ -206,12 +217,12 @@ class Root(resource.Resource):
         self.putChild(b"watch", StaticFile(WATCH_PAGE))
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
 
-    def getChild(self, path, request):
+    def getChild(self, path: bytes, request: Request) -> Any:
         if path in (b"", b"index.html"):
             return self
         return resource.NoResource()
 
-    def render_GET(self, request):
+    def render_GET(self, request: Request) -> bytes:
         if not request.path.endswith(b"/") and not request.path.endswith(b"index.html"):
             request.redirect(request.path + b"/")
             return b""
@@ -221,7 +232,7 @@ class Root(resource.Resource):
             return f.read()
 
 
-def register():
+def register() -> bool:
     root = Root()
     mounted = False
     try:
@@ -243,16 +254,16 @@ def register():
 class _Wrapper(resource.Resource):
     """Serves the same tree at / and at /tunersetup/ on the fallback port."""
 
-    def __init__(self, root):
+    def __init__(self, root: Root) -> None:
         resource.Resource.__init__(self)
         self.root = root
         self.putChild(b"tunersetup", root)
 
-    def getChild(self, path, request):
+    def getChild(self, path: bytes, request: Request) -> Any:
         if path == b"":
             return self
         return resource.Resource.getChild(self, path, request)
 
-    def render_GET(self, request):
+    def render_GET(self, request: Request) -> bytes:
         request.redirect(b"/tunersetup/")
         return b""

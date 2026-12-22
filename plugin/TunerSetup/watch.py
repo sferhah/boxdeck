@@ -2,15 +2,27 @@
 the EPG cache, and a relay for the receiver's hardware-transcoded stream (port 8001), so the
 page's player can read it from the same origin as the page."""
 import time
+from typing import Any, TypedDict
 
 from enigma import eEPGCache, eServiceReference
 from twisted.internet import protocol, reactor
 
-from .core import fix_mojibake, get_controller, log
+from .core import Json, controller, fix_mojibake, log
 
 STREAM_PORT = 8001
+EpgEvent = tuple[int, int, str]  # (begin, duration in seconds, title)
+Request = Any  # a twisted.web request (Twisted has no type information on this PC)
+
+
+class Preset(TypedDict):
+    label: str
+    bitrate: int
+    width: int
+    height: int
+
+
 # Encoder presets (H.264 + AAC, which browsers play). Values as the Enigma2 stream server expects.
-QUALITIES = {
+QUALITIES: dict[str, Preset] = {
     "hd": {"label": "HD 720p", "bitrate": 2500000, "width": 1280, "height": 720},
     "sd": {"label": "SD 576p", "bitrate": 1200000, "width": 1024, "height": 576},
     "low": {"label": "Low 360p", "bitrate": 600000, "width": 640, "height": 360},
@@ -20,13 +32,13 @@ PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
 
 
-def _epg_lookup(refs, which):
+def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
     """{ref: (begin, duration, title)} for 'now' (0) or 'next' (1)."""
     if not refs:
         return {}
     epg = eEPGCache.getInstance()
-    query = ["RBDT"] + [(r, which, -1) for r in refs]
-    out = {}
+    query: list[Any] = ["RBDT"] + [(r, which, -1) for r in refs]
+    out: dict[str, EpgEvent] = {}
     try:
         for row in epg.lookupEvent(query) or []:
             if row and row[0] and row[3]:
@@ -36,9 +48,9 @@ def _epg_lookup(refs, which):
     return out
 
 
-def bouquets():
+def bouquets() -> Json:
     """Favourites lists with at least one channel that is in the channel list."""
-    ctl = get_controller()
+    ctl = controller()
     services = ctl._load_services()
     out = []
     for name in ctl._bouquet_files():
@@ -52,18 +64,18 @@ def bouquets():
     return {"bouquets": out}
 
 
-def channels(bouquet):
-    ctl = get_controller()
+def channels(bouquet: str) -> Json:
+    ctl = controller()
     if bouquet not in ctl._bouquet_files():
         raise ValueError("Unknown favourites list: %s" % bouquet)
     services = ctl._load_services()
     _, _, entries = ctl._parse_bouquet(bouquet)
-    items = []
+    items: list[Json] = []
     for _, ref, desc in entries:
         kind, key = ctl._classify(ref)
         if kind == "marker":
             items.append({"type": "section", "name": desc or ref.split(":")[-1]})
-        elif kind == "dvb":
+        elif key is not None:  # dvb
             name = services.get(key) or desc or ref
             items.append({"type": "channel", "ref": ref, "name": name, "available": key in services,
                           "sat": ctl._sat_of(key)})
@@ -79,13 +91,16 @@ def channels(bouquet):
     return {"bouquet": bouquet, "items": items, "time": int(time.time())}
 
 
-def epg(ref):
-    ctl = get_controller()
+def _event(e: EpgEvent | None) -> Json | None:
+    return {"begin": e[0], "duration": e[1], "title": e[2]} if e else None
+
+
+def epg(ref: str) -> Json:
+    ctl = controller()
     now, nxt = _epg_lookup([ref], 0), _epg_lookup([ref], 1)
-    fmt = lambda e: {"begin": e[0], "duration": e[1], "title": e[2]} if e else None
-    kind, key = ctl._classify(ref)
-    name = ctl._load_services().get(key) if kind == "dvb" else None
-    return {"ref": ref, "name": name, "now": fmt(now.get(ref)), "next": fmt(nxt.get(ref)), "time": int(time.time())}
+    _, key = ctl._classify(ref)
+    name = ctl._load_services().get(key) if key is not None else None
+    return {"ref": ref, "name": name, "now": _event(now.get(ref)), "next": _event(nxt.get(ref)), "time": int(time.time())}
 
 
 # ---------------------------------------------------------------- stream relay
@@ -94,17 +109,17 @@ def epg(ref):
 class _Upstream(protocol.Protocol):
     """Reads the stream server's response and writes the body to the browser request."""
 
-    def __init__(self, relay):
+    def __init__(self, relay: "Relay") -> None:
         self.relay = relay
         self.head = b""
         self.started = False
 
-    def connectionMade(self):
+    def connectionMade(self) -> None:
         self.transport.write(b"GET " + self.relay.path + b" HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: TunerSetup\r\n\r\n")
         self.relay.upstream = self.transport
         self.relay.request.registerProducer(self.transport, True)
 
-    def dataReceived(self, data):
+    def dataReceived(self, data: bytes) -> None:
         if not self.started:
             self.head += data
             if b"\r\n\r\n" not in self.head:
@@ -123,23 +138,23 @@ class _Upstream(protocol.Protocol):
         if data and not self.relay.closed:
             self.relay.feed(data)
 
-    def connectionLost(self, reason):
+    def connectionLost(self, reason: Any) -> None:
         self.relay.upstream_lost()
 
 
 class _Factory(protocol.ClientFactory):
-    def __init__(self, relay):
+    def __init__(self, relay: "Relay") -> None:
         self.relay = relay
 
-    def buildProtocol(self, addr):
+    def buildProtocol(self, addr: Any) -> _Upstream:
         return _Upstream(self.relay)
 
-    def clientConnectionFailed(self, connector, reason):
+    def clientConnectionFailed(self, connector: Any, reason: Any) -> None:
         self.relay.fail(502, "Could not reach the receiver's stream server")
 
 
 class Relay(object):
-    def __init__(self, request, ref, quality):
+    def __init__(self, request: Request, ref: str, quality: str) -> None:
         self.request = request
         self.ref = ref
         if quality == "raw":  # as broadcast, for IPTV apps (browsers can't play its sound)
@@ -148,18 +163,18 @@ class Relay(object):
             q = QUALITIES[quality]
             params = "?bitrate=%d?width=%d?height=%d?vcodec=h264?aspectratio=2?interlaced=0" % (q["bitrate"], q["width"], q["height"])
         self.path = ("/" + ref + params).encode("utf-8")
-        self.upstream = None
+        self.upstream: Any = None  # the connection to the stream server
         self.closed = False
         self.counted = False
         # Hold the response until real picture data arrives: a channel the receiver can't
         # unlock gives the encoder nothing, and the browser would otherwise wait forever.
         self.flowing = False
-        self.prebuf = []
+        self.prebuf: list[bytes] = []
         self.prebuf_len = 0
-        self.watchdog = None
+        self.watchdog: Any = None  # a reactor.callLater call
         request.notifyFinish().addBoth(self._client_gone)
 
-    def feed(self, data):
+    def feed(self, data: bytes) -> None:
         if self.flowing:
             self.request.write(data)
             return
@@ -172,13 +187,13 @@ class Relay(object):
             self.request.write(b"".join(self.prebuf))
             self.prebuf = []
 
-    def _no_picture(self):
+    def _no_picture(self) -> None:
         if not self.flowing and not self.closed:
             log("watch: no picture from %s (%d bytes)" % (self.ref, self.prebuf_len))
             self.fail(504, "No picture from this channel: it is probably encrypted and the receiver can't unlock it, or the signal is too weak")
 
-    def start(self):
-        ctl = get_controller()
+    def start(self) -> None:
+        ctl = controller()
         ctl.active_streams += 1
         self.counted = True
         cur = ctl.session.nav.getCurrentlyPlayingServiceOrGroup()
@@ -189,13 +204,13 @@ class Relay(object):
         else:
             self._connect()
 
-    def _connect(self):
+    def _connect(self) -> None:
         if self.closed:
             return
         self.watchdog = reactor.callLater(NO_PICTURE_TIMEOUT, self._no_picture)
         reactor.connectTCP("127.0.0.1", STREAM_PORT, _Factory(self), timeout=10)
 
-    def fail(self, code, msg):
+    def fail(self, code: int, msg: str) -> None:
         if self.closed:
             return
         try:
@@ -207,10 +222,10 @@ class Relay(object):
             pass
         self._finish()
 
-    def upstream_lost(self):
+    def upstream_lost(self) -> None:
         self._finish()
 
-    def _client_gone(self, _):
+    def _client_gone(self, _: Any) -> None:
         self.closed = True
         if self.watchdog and self.watchdog.active():
             self.watchdog.cancel()
@@ -218,7 +233,7 @@ class Relay(object):
             self.upstream.loseConnection()
         self._uncount()
 
-    def _finish(self):
+    def _finish(self) -> None:
         if self.watchdog and self.watchdog.active():
             self.watchdog.cancel()
         if self.upstream is not None:
@@ -235,8 +250,8 @@ class Relay(object):
                 pass
         self._uncount()
 
-    def _uncount(self):
+    def _uncount(self) -> None:
         if self.counted:
             self.counted = False
-            ctl = get_controller()
+            ctl = controller()
             ctl.active_streams = max(0, ctl.active_streams - 1)

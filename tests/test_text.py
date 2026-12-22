@@ -31,7 +31,7 @@ class FixMojibake(unittest.TestCase):
 
     def test_correct_text_is_unchanged(self):
         for s in ("Fran\u00e7ois Mitterrand", "\u00ab Caf\u00e9 \u00bb 20\u00b0", "No\u00ebl \u00e0 l'\u00e9cole",
-                  "\u0627\u0644\u062c\u0632\u064a\u0631\u0629", "plain ASCII", "", None):
+                  "\u0627\u0644\u062c\u0632\u064a\u0631\u0629", "plain ASCII", ""):
             self.assertEqual(fix_mojibake(s), s)
 
     def test_is_idempotent(self):
