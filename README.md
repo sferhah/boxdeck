@@ -144,8 +144,9 @@ Section 4 of the setup page: tick favourites lists, then Save: it stores them in
 `/etc/enigma2/tunersetup-export.json` (before any save: every TV list except "Last Scanned").
 Below Save, tick one or more streams (Original, or transcoded HD/SD/Low): they are not saved on the
 receiver, they only change the playlist address (the browser remembers them). The page shows the
-two addresses with a copy icon; while the list ticks differ from what is saved, it says "Not saved
-yet" and the copy icons are disabled, so a copied address always matches what the receiver gives.
+two addresses with a copy icon; while the list ticks differ from what is saved, a **Cancel** button
+next to Save ticks the saved lists again, and the copy icons are disabled, so a copied address
+always matches what the receiver gives.
 In the app on the other device (Apple TV…) enter:
 
 - Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?q=5`, the saved lists once per stream

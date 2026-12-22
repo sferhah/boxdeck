@@ -162,7 +162,8 @@
     <div class="sats" id="exp-lists"></div>
     <div class="row">
       <button id="exp-save" onclick="saveExport()" disabled>Save</button>
-      <span id="exp-state"></span>
+      <button class="secondary" id="exp-cancel" onclick="cancelExport()" title="Tick the saved lists again" hidden>Cancel</button>
+      <span id="exp-state" class="ok" role="status"></span>
     </div>
     <div class="row">
       <span>Streams</span><span id="exp-quality" class="row" style="margin:0"></span>
@@ -501,9 +502,8 @@ function showExport() {
   const dirty = exportKey() !== exp.saved;
   document.getElementById('exp-msg').textContent = noList || noStream ? '' : exportCount(n, streams.length);
   document.getElementById('exp-save').disabled = !dirty || !!noList;
-  const state = document.getElementById('exp-state');
-  state.textContent = dirty ? 'Not saved yet' : '';
-  state.className = dirty ? 'error' : '';
+  document.getElementById('exp-cancel').hidden = !dirty;
+  if (dirty) document.getElementById('exp-state').textContent = '';
   const q = streams.reduce((s, i) => s | exp.flags[i.value], 0);
   const show = (id, url, problem) => {
     const code = document.getElementById(id), btn = document.getElementById(id + '-copy');
@@ -548,6 +548,12 @@ async function copyAddress(id, btn) {
   btn.title = ok ? 'Copied' : 'Copy failed: select the address and copy it by hand';
   clearTimeout(btn.reset);
   btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; showExport(); }, 1500);
+}
+// Cancel: back to the saved lists (the streams are not saved on the receiver, so they stay as ticked)
+function cancelExport() {
+  const saved = new Set(JSON.parse(exp.saved));
+  for (const i of document.querySelectorAll('#exp-lists input')) i.checked = saved.has(i.value);
+  showExport();
 }
 function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists input')) i.checked = on; showExport(); }  // lists only, not streams
 async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
