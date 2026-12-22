@@ -28,13 +28,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - The code is on GitHub (https://github.com/sferhah/novaler-setup, **public**): commit and push
   each change once it's tested on the box, so it can be reverted. Never commit the password or
   other secrets. `.gitattributes` keeps LF endings, since the files run on the Linux box.
-
-## To do
-
-- **A proper icon for the plugin** (asked 2026-12-22). The TV's Plugin Browser shows a generic
-  "PLUGIN" tile, since there is no `plugin.png`: `Plugins()` in `plugin.py` already uses one if it
-  exists. Check the size the browser's tiles use (the other plugins' icons), add the file to
-  `deploy.ps1`'s list, and screenshot the Plugin Browser to confirm.
+- Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
+  change them there and run it again, never edit the PNGs.
 
 ## To do at the end: security
 

@@ -288,5 +288,48 @@ class BeforeThePluginStarts(Base):
         self.assertEqual(req.code, 503)
 
 
+class Icons(unittest.TestCase):
+    """The icons: the Plugin Browser's, and each page's for the browser tab and phone home screens."""
+
+    def png_size(self, path):
+        with open(path, "rb") as f:
+            head = f.read(24)
+        self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n", path)  # a CRLF conversion would break this
+        return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+    def test_plugin_browser_icon_has_the_skins_size(self):
+        import os
+        self.assertEqual(self.png_size(os.path.join(core.PLUGIN_DIR, "plugin.png")), (150, 60))
+
+    def test_each_page_links_its_icons_and_they_exist(self):
+        import os
+        for page, name in ((web.PAGE, "app"), (web.WATCH_PAGE, "watch"), (os.path.join(web.WEB_DIR, "remote.html"), "remote")):
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            for link in ('rel="icon" href="icons/%s.svg"', 'rel="apple-touch-icon" href="icons/%s.png"',
+                         'rel="manifest" href="icons/%s.webmanifest"'):
+                self.assertIn(link % name, text, page)
+            self.assertEqual(self.png_size(os.path.join(web.ICON_DIR, name + ".png")), (512, 512))
+            with open(os.path.join(web.ICON_DIR, name + ".webmanifest"), encoding="utf-8") as f:
+                manifest = json.load(f)
+            for icon in manifest["icons"]:  # relative to the manifest, in icons/
+                self.assertTrue(os.path.exists(os.path.join(web.ICON_DIR, icon["src"])), icon)
+            self.assertEqual(manifest["start_url"], "../" if name == "app" else "../" + name)
+
+    def test_served_with_their_types(self):
+        for name, ctype in (("app.svg", b"image/svg+xml"), ("watch.png", b"image/png"),
+                            ("remote.webmanifest", b"application/manifest+json")):
+            req = Request("GET", postpath=[name])
+            self.assertTrue(web.Icons().render_GET(req))
+            self.assertEqual((req.code, req.headers[b"Content-Type"]), (200, ctype), name)
+        self.assertIn(b"icons", web.Root().children)
+
+    def test_only_files_of_the_icons_folder(self):
+        for bad in ("../index.html", "nothere.png", "x/../../web.py", ""):
+            req = Request("GET", postpath=bad.split("/"))
+            web.Icons().render_GET(req)
+            self.assertEqual(req.code, 404, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

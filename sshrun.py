@@ -26,7 +26,10 @@ c.connect(host, username=user, password=password, timeout=10,
 
 args = sys.argv[1:]
 while args and args[0] == "--put":
-    data = open(args[1], "rb").read().replace(b"\r\n", b"\n")
+    with open(args[1], "rb") as src:
+        data = src.read()
+    if b"\0" not in data:  # text: LF endings for the box; binaries (PNG...) as they are
+        data = data.replace(b"\r\n", b"\n")
     sftp = c.open_sftp()
     with sftp.open(args[2], "wb") as f:
         f.write(data)

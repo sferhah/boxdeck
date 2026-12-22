@@ -15,6 +15,7 @@ from .core import Busy, Controller, Json, PLUGIN_DIR, get_controller, log
 WEB_DIR = os.path.join(PLUGIN_DIR, "web")
 PAGE = os.path.join(WEB_DIR, "index.html")
 WATCH_PAGE = os.path.join(WEB_DIR, "watch.html")
+ICON_DIR = os.path.join(WEB_DIR, "icons")
 FALLBACK_PORT = 8099
 MOUNT = b"boxdeck"  # the plugin's folder in OpenWebif (port 80): /boxdeck/
 # The plugin's own port, as register() left it: shown on the page and the TV screen when it failed
@@ -319,7 +320,8 @@ def top_level() -> dict[bytes, Any]:
 class StaticFile(resource.Resource):
     isLeaf = True
     TYPES = {".html": b"text/html; charset=utf-8", ".js": b"application/javascript; charset=utf-8",
-             ".css": b"text/css; charset=utf-8", ".txt": b"text/plain; charset=utf-8"}
+             ".css": b"text/css; charset=utf-8", ".txt": b"text/plain; charset=utf-8",
+             ".svg": b"image/svg+xml", ".png": b"image/png", ".webmanifest": b"application/manifest+json"}
 
     def __init__(self, path: str, cache: bool = False) -> None:
         resource.Resource.__init__(self)
@@ -333,6 +335,18 @@ class StaticFile(resource.Resource):
             return f.read()
 
 
+class Icons(resource.Resource):
+    """/icons/NAME: the pages' icons (browser tab, phone home screen) and web app manifests, made by
+    tools/make_icons.py. Only files of the icons folder are served."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> bytes:
+        name = "/".join(p.decode("utf-8", "replace") for p in request.postpath)
+        if name not in os.listdir(ICON_DIR):
+            return _text(request, 404, "No such icon")
+        return StaticFile(os.path.join(ICON_DIR, name), cache=True).render_GET(request)
+
+
 class Root(resource.Resource):
     def __init__(self) -> None:
         resource.Resource.__init__(self)
@@ -342,6 +356,7 @@ class Root(resource.Resource):
         self.putChild(b"remote", StaticFile(os.path.join(WEB_DIR, "remote.html")))
         self.putChild(b"screen", TvPicture())
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
+        self.putChild(b"icons", Icons())
 
     def getChild(self, path: bytes, request: Request) -> Any:
         if path in (b"", b"index.html"):

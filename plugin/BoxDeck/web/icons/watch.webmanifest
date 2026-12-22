@@ -1,0 +1,22 @@
+{
+ "name": "BoxDeck Watch",
+ "short_name": "Watch",
+ "start_url": "../watch",
+ "scope": "../",
+ "display": "browser",
+ "background_color": "#111418",
+ "theme_color": "#111418",
+ "icons": [
+  {
+   "src": "watch.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "watch.svg",
+   "sizes": "any",
+   "type": "image/svg+xml"
+  }
+ ]
+}

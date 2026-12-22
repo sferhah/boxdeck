@@ -269,6 +269,11 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
 - `tools/browsertest.py [URL] [seconds] [shot.png] [js]`: runs the Watch page in headless Edge
   and prints the player state every 3 s (`$env:BT_SIZE='390,844'` for a phone-sized window).
 - `tools/syntax_check.py`: used by `deploy.ps1` (the box's Python has no `py_compile`).
+- `tools/make_icons.py`: draws the icons (SVG in the script) and renders the PNGs with headless
+  Edge: `plugin.png` for the TV's Plugin Browser (150x60, the size the pDreamy-FHD skin's tiles
+  show), and in `web/icons/` the page's, Watch's and Remote's icons for the browser tab (SVG) and
+  phone home screens (512x512 PNG, also used by iOS's "Add to Home Screen"), with a web app
+  manifest each. Pinned on a phone, the three get their own icon and name (BoxDeck, Watch, Remote).
 
 To uninstall: `python sshrun.py "rm -rf /usr/lib/enigma2/python/Plugins/Extensions/BoxDeck; init 4; sleep 5; init 3"`.
 

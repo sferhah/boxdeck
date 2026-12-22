@@ -1,0 +1,22 @@
+{
+ "name": "BoxDeck",
+ "short_name": "BoxDeck",
+ "start_url": "../",
+ "scope": "../",
+ "display": "browser",
+ "background_color": "#f4f5f7",
+ "theme_color": "#1a4fae",
+ "icons": [
+  {
+   "src": "app.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "app.svg",
+   "sizes": "any",
+   "type": "image/svg+xml"
+  }
+ ]
+}
