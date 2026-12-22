@@ -570,29 +570,44 @@ async function loadPlugins() {
     renderPlugins(); renderBackups();
   } catch (e) { showError(e); }
 }
-// what removing p takes with it: the plugins that need it or share its package (ticked along)
-const pluginsWith = p => [...p.needed_by, ...p.same_package];
-function tickPlugin(id, on) {
-  const todo = [id];
-  while (todo.length) {
-    const x = todo.pop();
-    if (on ? plug.ticked.has(x) : !plug.ticked.has(x)) continue;
-    if (on) { plug.ticked.add(x); todo.push(...pluginsWith(plug.byId[x] || { needed_by: [], same_package: [] })); }
-    else { plug.ticked.delete(x); todo.push(...plug.list.filter(p => pluginsWith(p).includes(x)).map(p => p.id)); }  // what it was ticked for
+// plug.ticked holds only what was ticked here. Removing a plugin also removes the plugins that need
+// it or share its package: those are "along", shown ticked but greyed, with the plugins that bring them.
+function pluginsAlong() {
+  const along = new Map();  // id -> the ticked plugins that bring it
+  for (const id of plug.ticked) {
+    const todo = [id], seen = new Set([id]);
+    while (todo.length) {
+      const p = plug.byId[todo.pop()];
+      for (const x of p ? [...p.needed_by, ...p.same_package] : []) {
+        if (seen.has(x)) continue;
+        seen.add(x); todo.push(x);
+        if (!plug.ticked.has(x)) along.set(x, [...(along.get(x) || []), id]);
+      }
+    }
   }
+  return along;
+}
+const pluginsToRemove = () => [...plug.ticked, ...pluginsAlong().keys()].map(id => plug.byId[id]).filter(Boolean);
+function tickPlugin(id, on) {
+  if (on) plug.ticked.add(id); else plug.ticked.delete(id);
   renderPlugins();
 }
 function renderPlugins() {
   const q = document.getElementById('plug-search').value.trim().toLowerCase();
   const system = document.getElementById('plug-system').checked;
-  const shown = plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id)) &&
+  const along = pluginsAlong();
+  const shown = plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id) || along.has(p.id)) &&
     (!q || [p.title, p.name, p.description, ...p.packages].some(t => (t || '').toLowerCase().includes(q))));
   // another plugin, named so it can be found in the list (some titles are just "Plugin")
   const name = id => { const p = plug.byId[id]; return !p ? id : p.title === p.name ? p.title : `${p.title} (${p.name})`; };
   document.getElementById('plug-list').replaceChildren(...shown.map(p => {
+    const brought = along.get(p.id);
     const box = p.needed ? '' : el('input', Object.assign({ type: 'checkbox', 'aria-label': 'Remove ' + p.title,
-      onchange: e => tickPlugin(p.id, e.target.checked) }, plug.ticked.has(p.id) ? { checked: '' } : {}));
+      onchange: e => tickPlugin(p.id, e.target.checked) },
+      plug.ticked.has(p.id) || brought ? { checked: '' } : {},
+      brought ? { disabled: '', title: 'Removed with ' + brought.map(name).join(', ') + ': untick that to keep it' } : {}));
     const notes = [];
+    if (brought) notes.push(el('div', { class: 'warn' }, 'Removed with ' + brought.map(name).join(', ') + ': it needs it or shares its package'));
     if (p.needed) notes.push(el('div', { class: 'ok' }, 'Needed: ' + p.needed));
     if (p.caution) notes.push(el('div', { class: 'warn' }, 'Careful: ' + p.caution));
     if (p.needed_by.length) notes.push(el('div', {}, 'Needed by ' + p.needed_by.map(name).join(', ') + ' (removed with it)'));
@@ -613,7 +628,7 @@ function renderPlugins() {
 function pluginsChanged() {
   if (!plug) return;
   const busy = !!(state.job && state.job.state === 'running');
-  const ticked = [...plug.ticked].map(id => plug.byId[id]).filter(Boolean);
+  const ticked = pluginsToRemove();
   const btn = document.getElementById('plug-remove');
   btn.disabled = busy || !ticked.length;
   btn.textContent = ticked.length ? `Remove ticked (${ticked.length}, ${fmtSize(ticked.reduce((s, p) => s + p.size, 0))})` : 'Remove ticked';
@@ -638,10 +653,12 @@ function renderBackups() {
   pluginsChanged();
 }
 async function removePlugins() {
-  const ticked = [...plug.ticked].map(id => plug.byId[id]).filter(Boolean);
+  const ticked = pluginsToRemove();
   const extra = [...new Set(ticked.flatMap(p => p.also_removes))];
   const careful = ticked.filter(p => p.caution).map(p => `${p.title}: ${p.caution}`);
-  if (!confirm(`Remove ${ticked.length} plugin${ticked.length > 1 ? 's' : ''}: ${ticked.map(p => p.title).join(', ')}?` +
+  const along = pluginsAlong(), own = ticked.filter(p => !along.has(p.id)), with_ = ticked.filter(p => along.has(p.id));
+  if (!confirm(`Remove ${ticked.length} plugin${ticked.length > 1 ? 's' : ''}: ${own.map(p => p.title).join(', ')}?` +
+      (with_.length ? `\n\nAlso removed, since they need them or share their package: ${with_.map(p => p.title).join(', ')}.` : '') +
       (extra.length ? `\n\nAlso removes the package${extra.length > 1 ? 's' : ''} ${extra.join(', ')} (needed by them only).` : '') +
       (careful.length ? '\n\nCareful:\n' + careful.join('\n') : '') +
       `\n\nEach is backed up first in ${plug.dir}; Restore puts it back. The TV's menus change once the TV interface restarts.`)) return;
