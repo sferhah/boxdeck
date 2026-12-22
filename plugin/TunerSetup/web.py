@@ -65,6 +65,12 @@ class Api(resource.Resource):
         if route == ("POST", "export"):  # the page's Save: the ticked lists
             from . import export
             return export.save_settings(body.get("bouquets"))
+        if route == ("GET", "softcam"):
+            from . import softcam
+            return softcam.summary()
+        if route == ("POST", "softcam"):  # {"name": "oscam-emu"}: switch, as a job
+            from . import softcam
+            return {"job": softcam.switch(body.get("name")).to_dict()}
         if route == ("GET", "status"):
             return ctl.status()
         if route == ("GET", "tuners"):

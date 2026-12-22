@@ -112,6 +112,16 @@
       <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><button class="copy" id="exp-epg-copy" onclick="copyAddress('exp-epg', this)" title="Copy the address" aria-label="Copy the TV guide address"></button></td></tr>
     </tbody></table>
   </section>
+
+  <section>
+    <h2>5. Softcam</h2>
+    <p class="hint">The program that decrypts channels with the card in the receiver's card reader. The one chosen here also starts after a restart. Channels being watched lose their picture for a few seconds while it switches.</p>
+    <div class="row">
+      <select id="cam-list" onchange="camChanged()" aria-label="Softcam"></select>
+      <button id="cam-btn" onclick="switchCam()" disabled>Switch</button>
+      <span class="msg" id="cam-state"></span>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -163,19 +173,23 @@ function renderTuners() {
 }
 
 function renderJob(job) {
+  state.job = job;
   const card = document.getElementById('job-card');
   if (!job) { card.hidden = true; return; }
   card.hidden = false;
   const running = job.state === 'running';
-  document.getElementById('job-title').textContent = (job.kind === 'detect' ? 'Detecting dishes' : 'Scanning channels') + ' — ' + job.state;
+  const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam' };
+  document.getElementById('job-title').textContent = (titles[job.kind] || job.kind) + ' — ' + job.state;
   document.getElementById('job-bar').style.width = job.progress + '%';
   document.getElementById('job-pct').textContent = Math.round(job.progress) + '%';
   document.getElementById('job-msg').textContent = job.message || '';
-  document.getElementById('cancel').hidden = !running;
+  document.getElementById('cancel').hidden = !running || job.kind === 'softcam';  // a switch can't be stopped halfway
   if (job.log) document.getElementById('job-log').textContent = job.log.join('\n');
   for (const b of ['detect-btn', 'scan-btn']) document.getElementById(b).disabled = running;
   if (job.kind === 'detect') renderDetect(job);
   if (job.kind === 'scan') renderScan(job);
+  if (job.kind === 'softcam' && !running && cam.shownJob !== job.id) { cam.shownJob = job.id; loadSoftcam(); }
+  camChanged();
 }
 
 function renderDetect(job) {
@@ -398,10 +412,33 @@ async function copyAddress(id, btn) {
 function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists input')) i.checked = on; showExport(); }  // lists only, not streams
 async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
 
+// Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
+let cam = { current: null, shownJob: null };
+async function loadSoftcam() {
+  try {
+    const s = await api('softcam');
+    cam.current = s.current;
+    document.getElementById('cam-list').replaceChildren(...s.softcams.map(n =>
+      el('option', Object.assign({ value: n }, n === s.current ? { selected: '' } : {}), n === 'None' ? 'None (no softcam)' : n)));
+    document.getElementById('cam-state').textContent = 'Active: ' + (s.current === 'None' ? 'none' : s.current);
+    camChanged();
+  } catch (e) { showError(e); }
+}
+function camChanged() {
+  const busy = !!(state.job && state.job.state === 'running');
+  document.getElementById('cam-btn').disabled = busy || cam.current === null || document.getElementById('cam-list').value === cam.current;
+}
+async function switchCam() {
+  const name = document.getElementById('cam-list').value;
+  try { renderJob((await api('softcam', { name })).job); poll(); }
+  catch (e) { showError(e); }
+}
+
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
   refresh();
   loadExport();
+  loadSoftcam();
 })();
 </script>
 </body>

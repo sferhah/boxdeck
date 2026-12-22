@@ -70,7 +70,32 @@ class _DB(object):
         pass
 
 
-_module("enigma", eComponentScan=object, eConsoleAppContainer=object, eDVBDB=_DB,
+class FakeContainer(object):
+    """eConsoleAppContainer stand-in: records the command instead of running it. A test plays the
+    program's part: output() for what it prints, closed() when it ends."""
+    last = None  # the latest container, for the test to drive
+
+    def __init__(self):
+        self.dataAvail, self.appClosed = [], []
+        self.command, self.killed = None, False
+        FakeContainer.last = self
+
+    def execute(self, command):
+        self.command = command
+
+    def kill(self):
+        self.killed = True
+
+    def output(self, data):
+        for cb in list(self.dataAvail):
+            cb(data)
+
+    def closed(self, retval):
+        for cb in list(self.appClosed):
+            cb(retval)
+
+
+_module("enigma", eComponentScan=object, eConsoleAppContainer=FakeContainer, eDVBDB=_DB,
         eDVBResourceManager=object, eTimer=_Timer, eServiceReference=lambda ref: ref,
         eEPGCache=types.SimpleNamespace(getInstance=lambda: EPG), getDesktop=lambda n: None)
 _module("Components")
@@ -100,7 +125,14 @@ _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, Clie
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
 
-from TunerSetup import core, export  # noqa: E402  (needs the fakes above)
+from TunerSetup import core, export, softcam  # noqa: E402  (needs the fakes above)
+
+
+class FakeNav(object):
+    RecordTimer = types.SimpleNamespace(isRecording=lambda: False)
+
+
+FAKE_SESSION = types.SimpleNamespace(nav=FakeNav())
 
 # ---------------------------------------------------------------- a fake receiver
 
@@ -126,18 +158,37 @@ class FakeBox(object):
         os.mkdir(self.picons)
         self.services = {}  # ref -> name, written to lamedb5
         self.lists = []  # [(file, title, lines)], written to bouquets.tv in this order
-        self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller)
+        self.init_d = os.path.join(self.dir, "init.d")  # stands in for /etc/init.d
+        os.mkdir(self.init_d)
+        self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR)
         core.E2DIR = self.dir
         export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
         export.PICON_DIR = self.picons
         export._PiconCache.mtime, export._PiconCache.files = None, set()
-        core._controller = core.Controller(None)
+        softcam.INIT_DIR = self.init_d
+        softcam._active = None
+        core._controller = core.Controller(FAKE_SESSION)
         EPG.events, EPG.nownext = [], {}
         self._write()
 
     def close(self):
-        core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller = self._saved
+        core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR = self._saved
         shutil.rmtree(self.dir, ignore_errors=True)
+
+    def softcams(self, *names, active=None):
+        """Start scripts softcam.<name> in init.d; active: where the softcam link points (None: no link)."""
+        for n in names:
+            with open(os.path.join(self.init_d, "softcam." + n), "w") as f:
+                f.write("#!/bin/sh\n")
+        if active is not None:
+            self.point_softcam(active)
+
+    def point_softcam(self, name):
+        """What the switch command does on the box: (re)point the link."""
+        link = os.path.join(self.init_d, "softcam")
+        if os.path.lexists(link):
+            os.remove(link)
+        os.symlink("softcam." + name, link)
 
     def channel(self, service_ref, name):
         """A channel the receiver has in its channel list (lamedb5)."""

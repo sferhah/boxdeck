@@ -38,6 +38,12 @@ Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the 
 4. **Favourites:** for each favourites list counts playable entries, dead entries (on a satellite
    you receive but no longer broadcast) and entries for satellites this box isn't set up for.
    "Remove dead" removes only the dead ones, after a backup.
+5. **Softcam:** chooses which softcam runs (the program that decrypts channels with the card in
+   the receiver's card reader), from the start scripts `/etc/init.d/softcam.<name>` on the box. It
+   works the openATV way: stops the running softcam, points the link `/etc/init.d/softcam` to the
+   chosen script and starts it, so the choice also holds after a restart. Runs as a job (the log
+   shows the script's output) and can't be cancelled halfway. Refused while a recording, a job or
+   a browser stream runs.
 
 Live TV stops during detection and scans and comes back afterwards. Jobs refuse to start while a
 recording is running. Detection needs the tuner free: stop streams first.
@@ -58,7 +64,8 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `POST cancel` | Stops the running job, hands the tuner back, restores live TV |
 | `GET favourites` | Per list: playable, dead, other satellites, IPTV |
 | `POST favourites/clean` | `{"files":["userbouquet.x.tv"]}` removes dead entries (backup kept) |
-
+| `GET softcam` | The softcams installed and the active one (`"None"`: no softcam) |
+| `POST softcam` | `{"name":"oscam-emu"}` switches to that softcam; starts a job |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
@@ -134,7 +141,7 @@ Save.
 - `plugin/TunerSetup/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (M3U playlist and XMLTV guide), `web/index.html` (setup page),
+  stream relay), `export.py` (M3U playlist and XMLTV guide), `softcam.py` (softcam choice), `web/index.html` (setup page),
   `web/watch.html` (Watch page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.
