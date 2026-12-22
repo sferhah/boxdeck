@@ -430,7 +430,7 @@ function renderScan(job) {
 function showPortWarning(p) {
   const w = document.getElementById('port-warning');
   w.hidden = !p || p.listening;
-  if (!w.hidden) w.textContent = `${p.error || 'Port ' + p.port + ' is not open'}: the plugin works only through OpenWebif's port (this address) until that program stops using it and the TV interface restarts. IPTV apps set up with :${p.port} don't work meanwhile.`;
+  if (!w.hidden) w.textContent = `${p.error || 'Port ' + p.port + ' is not open'}: the plugin works only through OpenWebif's port (this address) until that program stops using it and the TV interface restarts. IPTV apps don't work meanwhile (their addresses are on port ${p.port} only).`;
 }
 
 async function refresh() {

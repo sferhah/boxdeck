@@ -27,9 +27,9 @@ Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
 Open **http://192.168.52.184:8099/tunersetup/**, the plugin's own port and its main address: it
 works without OpenWebif, and the TV screen, its QR code and the IPTV profiles screen give it.
 On OpenWebif's port 80, http://192.168.52.184/tunersetup/… sends the browser to the same address on
-port 8099 (307, query kept); the IPTV addresses and channel logos at the top of port 80 still work.
+port 8099 (307, query kept). The IPTV addresses are on port 8099 only.
 If another program has port 8099, port 80 serves the plugin itself as the fallback: the page there
-and the TV screen then say so, and show port 80 addresses. Or on the TV: Plugin Browser →
+and the TV screen then say so, and show port 80 addresses (IPTV apps don't work meanwhile). Or on the TV: Plugin Browser →
 Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 
@@ -160,8 +160,8 @@ directly (by `id`, else by name), and back/forward move between channels.
 The "IPTV profiles" screen of the page. A profile is a login for an IPTV app's **Xtream Codes**
 option (most apps have one): a username, a password, the favourites lists it gets and the streams
 (Original, or transcoded HD/SD/Low). In the app enter the server `http://192.168.52.184:8099` (the
-plugin's own port, which the page shows; `http://192.168.52.184` works too while OpenWebif runs, and
-the links the app gets keep the port it used), the username and the password; the app then reads,
+plugin's own port, which the page shows; these addresses are not on port 80), the username and the
+password; the app then reads,
 at the top of the server:
 
 - `player_api.php?username=…&password=…`: the account (`auth: 0` for a wrong login), then with
@@ -176,9 +176,8 @@ at the top of the server:
 - `get.php?username=…&password=…&type=m3u_plus&output=ts`: the same channels as an M3U playlist,
   for apps without the Xtream login (the page's **M3U** button shows it and the guide address).
 
-The plugin mounts these four through OpenWebif's `addExternalChild`, like `/tunersetup/`, and
-serves them on its own port 8099 too, with `/picon/NAME.png` for the logos (OpenWebif serves that
-address on port 80; the plugin serves only files the picon folder lists).
+The plugin serves these four on its own port 8099 only (not through OpenWebif), with
+`/picon/NAME.png` for the logos (only files the picon folder lists).
 Profiles are saved in `/etc/enigma2/tunersetup-profiles.json`, with a number for each channel and
 list, given the first time they're seen and kept: stream id = channel number × 10 + stream (raw 1,
 hd 2, sd 3, low 4), so the app's favourites survive changes to the lists. A channel in two lists

@@ -1,6 +1,7 @@
-"""HTTP side of TunerSetup: a JSON API under /tunersetup/api/ and the web page at /tunersetup/,
-plus the IPTV apps' Xtream addresses at the top (player_api.php, get.php, xmltv.php, live/).
-Mounted into OpenWebif when possible, otherwise served on its own port."""
+"""HTTP side of TunerSetup, on the plugin's own port 8099 (the main address; it works without
+OpenWebif): a JSON API under /tunersetup/api/, the web page at /tunersetup/, and at the top the IPTV
+apps' Xtream addresses (player_api.php, get.php, xmltv.php, live/) and the logos (picon/).
+In OpenWebif (port 80), /tunersetup/ redirects to port 8099, or serves the plugin if that port isn't open."""
 import json
 import os
 import traceback
@@ -193,10 +194,8 @@ def _base(request: Request) -> str:
 
 def _app_base(request: Request) -> str:
     """The server address the page tells people to enter in IPTV apps: the plugin's own port, the
-    main one (it works without OpenWebif), wherever the page was opened; port 80 if it isn't open."""
-    if OWN_PORT["listening"]:
-        return "http://%s:%d" % (_hostname(request), OWN_PORT["port"])
-    return "http://" + _hostname(request)
+    only one that has the IPTV addresses, wherever the page was opened."""
+    return "http://%s:%d" % (_hostname(request), OWN_PORT["port"])
 
 
 def _args(request: Request) -> dict[str, str]:
@@ -281,7 +280,8 @@ class Picon(resource.Resource):
 
 
 def top_level() -> dict[bytes, Any]:
-    """What goes at the top of the server besides /tunersetup/: the IPTV apps' addresses."""
+    """What goes at the top of the plugin's own port besides /tunersetup/: the IPTV apps' addresses
+    (not on OpenWebif's port 80: IPTV apps use port 8099 only)."""
     return {b"player_api.php": Xtream("api"), b"get.php": Xtream("m3u"), b"xmltv.php": Xtream("xmltv"),
             b"live": Live()}
 
@@ -357,14 +357,9 @@ def register() -> bool:
         from Plugins.Extensions.WebInterface.WebChilds.Toplevel import addExternalChild
         mounted = bool(addExternalChild(("tunersetup", ToOwnPort(root), "Tuner Setup", "1", True)))
         log("registered with OpenWebif: %s" % mounted)
-        # IPTV apps' Xtream login looks for these at the top of the server (no entry in OpenWebif's menu)
-        for path, child in top_level().items():
-            name = path.decode()
-            if not addExternalChild((name, child, "Tuner Setup: " + name, "1", False)):
-                log("could not register /%s with OpenWebif" % name)
     except Exception as e:
         log("OpenWebif hook not available: %s" % e)
-    # Own port as well, with everything (IPTV addresses and logos too): the plugin works without OpenWebif.
+    # The plugin's own port, the main one, with everything (IPTV addresses and logos only there).
     listen_own_port(root)
     return mounted
 

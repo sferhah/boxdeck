@@ -37,7 +37,7 @@ class ProfilesApi(Base):
         self.assertEqual(data["profiles"], [])
         self.assertEqual([b["file"] for b in data["bouquets"]], ["userbouquet.fr.tv", "userbouquet.mix.tv"])
         self.assertEqual(data["qualities"], ["raw", "hd", "sd", "low"])
-        self.assertEqual(data["server"], "http://192.168.52.184")
+        self.assertEqual(data["server"], "http://192.168.52.184:8099")  # the IPTV addresses are on 8099 only
 
     def test_add_change_rename_and_delete(self):
         req, data = self.call("POST", body=self.profile())
@@ -158,8 +158,26 @@ class OwnPortConflict(Base):
         self.listen()
         req = Request("GET", postpath=["profiles"])  # the page opened on port 80
         self.assertEqual(json.loads(web.Api().render(req))["server"], "http://192.168.52.184:8099")
-        self.listen(OSError("Address already in use"))
-        self.assertEqual(json.loads(web.Api().render(Request("GET", postpath=["profiles"])))["server"], "http://192.168.52.184")
+        self.listen(OSError("Address already in use"))  # the IPTV addresses are on 8099 only, taken or not
+        self.assertEqual(json.loads(web.Api().render(Request("GET", postpath=["profiles"])))["server"], "http://192.168.52.184:8099")
+
+    def test_openwebif_gets_only_the_redirect(self):
+        import sys
+        import types
+        mounted = []
+        names = ["Plugins.Extensions", "Plugins.Extensions.WebInterface", "Plugins.Extensions.WebInterface.WebChilds",
+                 "Plugins.Extensions.WebInterface.WebChilds.Toplevel"]
+        for n in names:
+            sys.modules[n] = types.ModuleType(n)
+        sys.modules[names[-1]].addExternalChild = lambda child: mounted.append(child) or True
+        try:
+            self.reactor.listenTCP = lambda port, site: None
+            self.assertTrue(web.register())
+        finally:
+            for n in names:
+                del sys.modules[n]
+        self.assertEqual([c[0] for c in mounted], ["tunersetup"])  # no player_api.php, get.php... on port 80
+        self.assertIsInstance(mounted[0][1], web.ToOwnPort)
 
     def test_port_80_sends_browsers_to_the_own_port(self):
         self.listen()

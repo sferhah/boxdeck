@@ -44,8 +44,8 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   no authentication and bypasses OpenWebif's password even when that is on. Design a login for it
   (the page and API; the IPTV addresses keep their profile logins). Port 8099 is the main address,
   and `/tunersetup/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
-  which serves the plugin itself if 8099 isn't open). Still to decide: whether the IPTV addresses
-  at the top of port 80 stay.
+  which serves the plugin itself if 8099 isn't open). The IPTV addresses are on 8099 only
+  (decided 2026-12-22).
 - **The API has no authentication of its own.** Through OpenWebif it follows OpenWebif's setting,
   which is currently off: anyone on the LAN can run detection/scans, apply a tuner setup, remove
   favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones
@@ -53,8 +53,8 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   plugins the list shows), or restart the TV interface. Discuss with the user: enable OpenWebif
   HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
   extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
-- **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of ports
-  80 and 8099, plus `/picon/` on 8099) check a profile's own username and password, not root's; `/tunersetup/stream` (Watch page)
+- **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of port
+  8099 only, plus `/picon/`) check a profile's own username and password, not root's; `/tunersetup/stream` (Watch page)
   is open. Xtream apps can't send HTTP Basic auth: if OpenWebif's authentication is turned on,
   check these still work, or keep them reachable on purpose.
 - Found on 2026-12-22, to discuss when doing this: the API reads any POST body as JSON and checks
