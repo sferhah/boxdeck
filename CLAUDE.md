@@ -27,6 +27,13 @@ password the user gives; never store it). Main piece: the TunerSetup Enigma2 plu
   each change once it's tested on the box, so it can be reverted. Never commit the password or
   other secrets. `.gitattributes` keeps LF endings, since the files run on the Linux box.
 
+## To do
+
+- **A proper icon for the plugin** (asked 2026-12-22). The TV's Plugin Browser shows a generic
+  "PLUGIN" tile, since there is no `plugin.png`: `Plugins()` in `plugin.py` already uses one if it
+  exists. Check the size the browser's tiles use (the other plugins' icons), add the file to
+  `deploy.ps1`'s list, and screenshot the Plugin Browser to confirm.
+
 ## To do at the end: security
 
 Deferred on 2026-12-21 at the user's request. Do these before calling the project finished:
