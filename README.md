@@ -26,7 +26,8 @@ Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
 
 Open **http://192.168.52.184/tunersetup/** (OpenWebif's port), or
 **http://192.168.52.184:8099/tunersetup/** (the plugin's own port, which works without OpenWebif:
-everything below is on both, IPTV addresses and channel logos included), or on the TV: Plugin Browser →
+everything below is on both, IPTV addresses and channel logos included; if another program has
+port 8099, the page on port 80 and the TV screen say so), or on the TV: Plugin Browser →
 Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 

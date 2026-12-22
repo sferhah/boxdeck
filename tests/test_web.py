@@ -109,6 +109,56 @@ class OwnPort(Base):
             self.assertEqual(req.code, 404, bad)
 
 
+class OwnPortConflict(Base):
+    """When another program has port 8099, the API's status, the page and the TV screen say so."""
+
+    def setUp(self):
+        super().setUp()
+        import sys
+        self.reactor = sys.modules["twisted.internet"].reactor
+        self.saved = (self.reactor.listenTCP, dict(web.OWN_PORT))
+
+    def tearDown(self):
+        self.reactor.listenTCP = self.saved[0]
+        web.OWN_PORT.clear()
+        web.OWN_PORT.update(self.saved[1])
+        super().tearDown()
+
+    def listen(self, error=None):
+        def fake(port, site):
+            if error:
+                raise error
+        self.reactor.listenTCP = fake
+        web.listen_own_port(web.Root())
+
+    def status(self):
+        req = Request("GET", postpath=["status"])
+        return json.loads(web.Api().render(req))["own_port"]
+
+    def test_a_taken_port_is_reported(self):
+        self.listen(OSError("Couldn't listen on any:8099: [Errno 98] Address already in use."))
+        self.assertEqual(self.status(), {"port": 8099, "listening": False, "error": "Port 8099 is taken by another program"})
+        from TunerSetup import plugin
+        self.assertIn("Port 8099 is taken by another program", plugin.url_line())
+
+    def test_another_failure_gives_its_reason(self):
+        self.listen(OSError("Permission denied"))
+        self.assertIn("could not be opened: Permission denied", self.status()["error"])
+
+    def test_an_open_port(self):
+        self.listen()
+        self.assertEqual(self.status(), {"port": 8099, "listening": True, "error": None})
+        from TunerSetup import plugin
+        self.assertIn("(or port 8099)", plugin.url_line())
+
+    def test_the_page_shows_the_warning_on_every_screen(self):
+        with open(web.PAGE, encoding="utf-8") as f:
+            page = f.read()
+        warning = page.index('id="port-warning"')
+        self.assertLess(warning, page.index('<section'))  # outside the screens' sections
+        self.assertIn("showPortWarning(s.own_port)", page)
+
+
 class PageScreens(unittest.TestCase):
     """index.html: the menu's screens and the sections that make them up must match."""
 

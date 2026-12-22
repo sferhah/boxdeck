@@ -14,6 +14,8 @@ WEB_DIR = os.path.join(PLUGIN_DIR, "web")
 PAGE = os.path.join(WEB_DIR, "index.html")
 WATCH_PAGE = os.path.join(WEB_DIR, "watch.html")
 FALLBACK_PORT = 8099
+# The plugin's own port, as register() left it: shown on the page and the TV screen when it failed
+OWN_PORT: Json = {"port": FALLBACK_PORT, "listening": False, "error": None}
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
 
 
@@ -100,7 +102,7 @@ class Api(resource.Resource):
             if route == ("POST", "restart"):  # the GUI, so the TV's menus follow
                 return plugins.restart()
         if route == ("GET", "status"):
-            return ctl.status()
+            return dict(ctl.status(), own_port=dict(OWN_PORT))
         if route == ("GET", "tuners"):
             return {"tuners": ctl.tuners()}
         if route == ("GET", "satellites"):
@@ -331,13 +333,22 @@ def register() -> bool:
     except Exception as e:
         log("OpenWebif hook not available: %s" % e)
     # Own port as well, with everything (IPTV addresses and logos too): the plugin works without OpenWebif.
+    listen_own_port(root)
+    return mounted
+
+
+def listen_own_port(root: "Root") -> None:
+    """Opens the plugin's own port; a failure (another program has it) goes to OWN_PORT."""
     try:
         from twisted.internet import reactor
         reactor.listenTCP(FALLBACK_PORT, server.Site(_Wrapper(root)))
+        OWN_PORT.update(listening=True, error=None)
         log("listening on port %d" % FALLBACK_PORT)
     except Exception as e:
+        taken = "in use" in str(e).lower() or getattr(getattr(e, "socketError", None), "errno", None) in (98, 48, 10048)
+        OWN_PORT.update(listening=False, error="Port %d is taken by another program" % FALLBACK_PORT if taken
+                        else "Port %d could not be opened: %s" % (FALLBACK_PORT, e))
         log("could not listen on %d: %s" % (FALLBACK_PORT, e))
-    return mounted
 
 
 class _Wrapper(resource.Resource):

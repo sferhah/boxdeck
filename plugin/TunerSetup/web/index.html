@@ -117,6 +117,7 @@
   <b id="screen-title">Tuner Setup</b>
 </div>
 <main>
+  <div id="port-warning" class="error" role="alert" hidden></div>
   <div id="global-error" class="error" hidden></div>
 
   <!-- the running job, on every screen while it runs -->
@@ -424,9 +425,18 @@ function renderScan(job) {
       el('td', { class: 'num' }, p.services), el('td', { class: 'msg' }, (p.names || []).slice(0, 8).join(', ')))))));
 }
 
+// The plugin's own port (8099) could not be opened, usually because another program has it: the
+// plugin then works only through OpenWebif's port. On every screen, apart from other errors.
+function showPortWarning(p) {
+  const w = document.getElementById('port-warning');
+  w.hidden = !p || p.listening;
+  if (!w.hidden) w.textContent = `${p.error || 'Port ' + p.port + ' is not open'}: the plugin works only through OpenWebif's port (this address) until that program stops using it and the TV interface restarts. IPTV apps set up with :${p.port} don't work meanwhile.`;
+}
+
 async function refresh() {
   try {
     const s = await api('status');
+    showPortWarning(s.own_port);
     state.tuners = s.tuners;
     renderTuners();
     if (s.job) {

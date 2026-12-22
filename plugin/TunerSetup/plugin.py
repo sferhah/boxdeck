@@ -34,6 +34,15 @@ def page_url() -> str:
     return "http://%s/tunersetup/" % _ip()
 
 
+def url_line() -> str:
+    """The TV screen's address line; it says so when the plugin's own port could not be opened."""
+    from . import web
+    own = web.OWN_PORT
+    if own["listening"]:
+        return "Web page and API: %s  (or port %d)" % (page_url(), own["port"])
+    return "Web page: %s  (%s)" % (page_url(), own["error"] or "port %d is not open" % own["port"])
+
+
 QR_FILE = "/tmp/tunersetup-qr.png"
 
 
@@ -75,7 +84,7 @@ class TunerSetupScreen(Screen):
         get_controller(session)
         self.ctl = controller()
         self["info"] = Label("")
-        self["url"] = Label("Web page and API: %s  (or port 8099)" % page_url())
+        self["url"] = Label(url_line())
         self["qr"] = Pixmap()
         self["qr_hint"] = Label("Scan to open the page\non a phone or tablet")
         self.onLayoutFinish.append(self.show_qr)

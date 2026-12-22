@@ -130,7 +130,17 @@ _module("Screens")
 _module("Screens.Standby", inStandby=None)  # a test sets a standby screen (with onClose) to mean "in standby"
 _module("Components")
 _module("Components.config", config=types.SimpleNamespace(), configfile=types.SimpleNamespace(save=lambda: None))
-_module("Components.NimManager", nimmanager=types.SimpleNamespace(getSatListForNim=lambda slot: []))
+_module("Components.NimManager", nimmanager=types.SimpleNamespace(getSatListForNim=lambda slot: [], nim_slots=[]))
+# what plugin.py's TV screen imports, so its helpers can be tested
+_module("Components.ActionMap", ActionMap=object)
+_module("Components.Label", Label=object)
+_module("Components.Pixmap", Pixmap=object)
+_module("Components.Sources")
+_module("Components.Sources.StaticText", StaticText=object)
+_module("Screens.MessageBox", MessageBox=object)
+_module("Screens.Screen", Screen=object)
+_module("Plugins")
+_module("Plugins.Plugin", PluginDescriptor=object)
 
 # ---------------------------------------------------------------- twisted
 
