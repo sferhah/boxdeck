@@ -17,6 +17,10 @@ password the user gives; never store it). Main piece: the TunerSetup Enigma2 plu
 - Test every change on the real box, confirming satellites by network ID (SDT/NIT), never by the
   signal reading alone.
 - The user doesn't want third-party Enigma2 plugins used or suggested; build on our own code.
+- Overlap with OpenWebif is intended: where both do the same thing (watching, channel lists and
+  EPG, export, softcam), the user finds the plugin's version much better (decided 2026-12-22).
+  Don't argue against overlap; build what the user asks to the plugin's standard. Each new action
+  adds to the unauthenticated API (see the security to-do below).
 - The code is on GitHub (https://github.com/sferhah/novaler-setup, **public**): commit and push
   each change once it's tested on the box, so it can be reverted. Never commit the password or
   other secrets. `.gitattributes` keeps LF endings, since the files run on the Linux box.
