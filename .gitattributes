@@ -1,0 +1,4 @@
+# Files are deployed to the Linux receiver: keep LF line endings in the working copy too,
+# so a checkout or revert on Windows never turns them into CRLF.
+* text=auto eol=lf
+*.ps1 text eol=crlf

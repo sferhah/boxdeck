@@ -1,0 +1,753 @@
+"""TunerSetup controller: detect dishes per DiSEqC port, apply the tuner setup, scan, and
+check favourites lists. Everything runs on the Enigma2 main loop (timers and callbacks);
+the only blocking work, tuning the frontend directly, runs in worker.py as a child process."""
+import json
+import os
+import shutil
+import time
+
+from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceManager, eTimer
+
+from Components.config import config, configfile
+from Components.NimManager import nimmanager
+
+PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+WORKER = os.path.join(PLUGIN_DIR, "worker.py")
+E2DIR = "/etc/enigma2"
+BACKUP_DIR = os.path.join(E2DIR, "tunersetup-backup")
+PORTS = "ABCD"
+NOTHING = 3601
+LOG_LINES = 300
+
+
+def log(msg):
+    print("[TunerSetup] %s" % msg)
+
+
+def pos_label(p):
+    p = int(p)
+    return "%.1f°%s" % ((p if p <= 1800 else 3600 - p) / 10.0, "E" if p <= 1800 else "W")
+
+
+def tuner_letter(slot):
+    return chr(ord("A") + slot)
+
+
+class Job(object):
+    _next = 1
+
+    def __init__(self, kind, params):
+        self.id = Job._next
+        Job._next += 1
+        self.kind = kind
+        self.params = params
+        self.state = "running"  # running, done, error, cancelled
+        self.progress = 0.0
+        self.message = ""
+        self.log = []
+        self.result = {}
+        self.started = time.time()
+        self.finished = None
+
+    def add(self, line):
+        self.log.append(time.strftime("%H:%M:%S ") + line)
+        del self.log[:-LOG_LINES]
+        self.message = line
+        log("job %d: %s" % (self.id, line))
+
+    def end(self, state, message=None):
+        self.state = state
+        self.finished = time.time()
+        if state == "done":
+            self.progress = 100.0
+        if message:
+            self.add(message)
+
+    def to_dict(self, with_log=True):
+        d = {"id": self.id, "kind": self.kind, "params": self.params, "state": self.state,
+             "progress": round(self.progress, 1), "message": self.message, "result": self.result,
+             "started": self.started, "finished": self.finished}
+        if with_log:
+            d["log"] = self.log
+        return d
+
+
+class Busy(Exception):
+    pass
+
+
+class Controller(object):
+    def __init__(self, session):
+        self.session = session
+        self.job = None
+        self.active_streams = 0  # browser streams relayed by watch.py
+        self.last_detect = None  # {slot: proposal}
+        self._old_service = None
+        self._service_stopped = False
+        # detect state
+        self._container = None
+        self._raw = None
+        self._fe = None
+        self._queue = []
+        self._ports = list(PORTS)
+        self._buf = b""
+        self._retry_timer = eTimer()
+        self._retry_timer.callback.append(self._detect_open)
+        # restoring live TV is deferred: from inside a scan/tuner callback the tuner is still held
+        self._restore_timer = eTimer()
+        self._restore_timer.callback.append(self._restore_now)
+        self._tries = 0
+        # scan state
+        self._scan = None
+        self._passes = []
+        self._pass_index = 0
+        self._found_total = 0
+
+    # ------------------------------------------------------------ info
+
+    def satellites(self):
+        return [{"orbital": int(s[0]), "name": s[1], "label": pos_label(s[0])} for s in nimmanager.satList]
+
+    def sat_name(self, pos):
+        for s in nimmanager.satList:
+            if int(s[0]) == int(pos):
+                return s[1]
+        return pos_label(pos)
+
+    def dvbs_slots(self):
+        return [s.slot for s in nimmanager.nim_slots if s.isCompatible("DVB-S")]
+
+    def _nimconf(self, slot):
+        nim = config.Nims[slot]
+        return getattr(nim, "dvbs", nim)
+
+    def tuners(self):
+        out = []
+        for s in nimmanager.nim_slots:
+            t = {"slot": s.slot, "name": "Tuner %s" % tuner_letter(s.slot),
+                 "description": getattr(s, "description", ""), "dvbs": s.isCompatible("DVB-S")}
+            if t["dvbs"]:
+                c = self._nimconf(s.slot)
+                t["configMode"] = c.configMode.value
+                if c.configMode.value == "simple":
+                    t["diseqcMode"] = c.diseqcMode.value
+                    ports = {}
+                    for x in PORTS:
+                        v = int(str(getattr(c, "diseqc" + x).value))
+                        ports[x] = None if v >= 3600 else {"orbital": v, "name": self.sat_name(v), "label": pos_label(v)}
+                    if c.diseqcMode.value == "single":
+                        ports = {"A": ports["A"]}
+                    t["ports"] = ports
+                t["satellites"] = [int(p[0]) for p in nimmanager.getSatListForNim(s.slot)]
+            out.append(t)
+        return out
+
+    def status(self):
+        return {"busy": self.busy(), "streams": self.active_streams,
+                "job": self.job.to_dict(with_log=False) if self.job else None,
+                "tuners": self.tuners(), "has_detect": bool(self.last_detect)}
+
+    def busy(self):
+        return bool(self.job and self.job.state == "running")
+
+    # ------------------------------------------------------------ service handling
+
+    def _check_free(self):
+        if self.busy():
+            raise Busy("Another job is running: %s" % self.job.kind)
+        rt = getattr(self.session.nav, "RecordTimer", None)
+        if rt and rt.isRecording():
+            raise Busy("A recording is in progress")
+        if self.active_streams:
+            raise Busy("A channel is being watched in a browser: stop it first")
+
+    def _stop_service(self):
+        self._restore_timer.stop()
+        if not self._service_stopped:
+            self._old_service = self.session.nav.getCurrentlyPlayingServiceOrGroup()
+            self.session.nav.stopService()
+            self._service_stopped = True
+
+    def _restore_service(self):
+        if self._service_stopped:
+            self._restore_timer.start(800, True)
+
+    def _restore_now(self):
+        if self._service_stopped and not self.busy():
+            self._service_stopped = False
+            if self._old_service:
+                log("restoring live service %s" % self._old_service.toString())
+                self.session.nav.playService(self._old_service)
+
+    # ------------------------------------------------------------ detection
+
+    def start_detect(self, slots=None, apply=False, ports=None):
+        self._check_free()
+        all_slots = self.dvbs_slots()
+        slots = [int(s) for s in (slots if slots is not None else all_slots)]
+        bad = [s for s in slots if s not in all_slots]
+        if bad or not slots:
+            raise ValueError("Not a satellite tuner: %s" % bad if bad else "No tuner selected")
+        ports = [str(p).upper() for p in (ports or PORTS)]
+        if any(p not in PORTS for p in ports):
+            raise ValueError("Ports must be among A, B, C, D")
+        if len(ports) < 4 and apply:
+            raise ValueError("Apply needs all four ports detected")
+        self._ports = ports
+        self.job = Job("detect", {"tuners": slots, "apply": bool(apply), "ports": ports})
+        self.job.result = {"tuners": {}}
+        self._queue = list(slots)
+        self._nslots = len(slots)
+        self._stop_service()
+        self.job.add("Detecting dishes on %s" % ", ".join("Tuner %s" % tuner_letter(s) for s in slots))
+        self._detect_next()
+        return self.job
+
+    def _detect_next(self):
+        if self.job.state != "running":
+            return self._detect_finish()
+        if not self._queue:
+            return self._detect_finish()
+        self._slot = self._queue.pop(0)
+        self._tries = 0
+        self._buf = b""
+        self.job.result["tuners"][str(self._slot)] = {"ports": {}}
+        self._detect_open()
+
+    def _detect_open(self):
+        self._retry_timer.stop()
+        slot = self._slot
+        res_mgr = eDVBResourceManager.getInstance()
+        raw = res_mgr.allocateRawChannel(slot) if res_mgr else None
+        if isinstance(raw, tuple):
+            raw = raw[-1]
+        fe = None
+        if raw:
+            fe = raw.getFrontend()
+            if isinstance(fe, tuple):
+                fe = fe[-1]
+        if not fe:
+            self._raw = None
+            self._tries += 1
+            if self._tries < 8:
+                self._retry_timer.start(500, True)
+                return
+            self.job.add("Tuner %s is busy (streaming or recording?), skipped" % tuner_letter(slot))
+            self.job.result["tuners"][str(slot)]["error"] = "tuner busy"
+            return self._detect_next()
+        self._raw, self._fe = raw, fe
+        rc = fe.closeFrontend()
+        if rc not in (0, None):
+            rc = fe.closeFrontend(True)
+        if rc not in (0, None):
+            self.job.add("Could not release Tuner %s from Enigma2 (%s), skipped" % (tuner_letter(slot), rc))
+            self.job.result["tuners"][str(slot)]["error"] = "frontend in use"
+            self._release_frontend()
+            return self._detect_next()
+        jobfile = "/tmp/tunersetup-job%d.json" % slot
+        first = []
+        try:
+            c = self._nimconf(slot)
+            if c.configMode.value == "simple":
+                first = [int(str(getattr(c, "diseqc" + x).value)) for x in PORTS]
+                first = [p for p in first if p < 3600]
+        except Exception:
+            pass
+        with open(jobfile, "w") as f:
+            json.dump({"frontend": slot, "adapter": 0, "demux": 4, "first": first, "ports": self._ports}, f)
+        self._container = eConsoleAppContainer()
+        self._container.dataAvail.append(self._detect_data)
+        self._container.appClosed.append(self._detect_closed)
+        self.job.add("Tuner %s: probing port%s %s" % (tuner_letter(slot), "s" if len(self._ports) > 1 else "", ", ".join(self._ports)))
+        self._container.execute("python3 %s %s" % (WORKER, jobfile))
+
+    def _detect_data(self, data):
+        if isinstance(data, str):
+            data = data.encode("utf-8", "replace")
+        self._buf += data
+        while b"\n" in self._buf:
+            line, self._buf = self._buf.split(b"\n", 1)
+            try:
+                ev = json.loads(line.decode("utf-8", "replace"))
+            except ValueError:
+                continue
+            self._detect_event(ev)
+
+    def _detect_event(self, ev):
+        slot = self._slot
+        tres = self.job.result["tuners"][str(slot)]
+        kind = ev.get("event")
+        done_slots = self._nslots - len(self._queue) - 1
+        if kind == "probe":
+            frac = (ev["port_index"] + float(ev["i"]) / ev["n"]) / ev["ports"]
+            self.job.progress = 100.0 * (done_slots + frac) / self._nslots
+            self.job.message = "Tuner %s port %s: trying %s %d%s (%d/%d)" % (
+                tuner_letter(slot), ev["port"], pos_label(ev["sat"]), ev["freq"], ev["pol"], ev["i"], ev["n"])
+        elif kind == "confirm":
+            self.job.message = "Tuner %s port %s: confirming %s" % (tuner_letter(slot), ev["port"], pos_label(ev["sat"]))
+        elif kind == "port":
+            found = ev.get("found")
+            tres["ports"][ev["port"]] = found
+            if found and found.get("orbital") is not None:
+                extra = ", ".join("%s %d/%d" % (pos_label(c["orbital"]), c["hits"], c["tried"]) for c in found.get("candidates", [])
+                                  if c["orbital"] == found["orbital"] or c.get("confirmed"))
+                self.job.add("Tuner %s port %s: %s (%s) - %s" % (
+                    tuner_letter(slot), ev["port"], pos_label(found["orbital"]), found.get("name", ""), extra or "no confirmation"))
+            elif found:
+                self.job.add("Tuner %s port %s: signal but satellite not confirmed (network %s, announces %s)" % (
+                    tuner_letter(slot), ev["port"], found.get("network") or found.get("onid"),
+                    pos_label(found["nit_orbital"]) if found.get("nit_orbital") is not None else "no position"))
+            else:
+                self.job.add("Tuner %s port %s: nothing found" % (tuner_letter(slot), ev["port"]))
+        elif kind == "note":
+            self.job.add("Tuner %s: %s" % (tuner_letter(slot), ev.get("msg")))
+        elif kind == "error":
+            tres["error"] = ev.get("msg")
+            self.job.add("Tuner %s: error %s" % (tuner_letter(slot), ev.get("msg")))
+
+    def _release_frontend(self):
+        if self._fe:
+            try:
+                self._fe.reopenFrontend()
+            except Exception as e:
+                log("reopenFrontend: %s" % e)
+        self._fe = None
+        self._raw = None
+
+    def _detect_closed(self, retval):
+        if self._container is None:
+            return  # already handled (cancel runs this itself, appClosed may follow)
+        if self._buf:
+            self._detect_data(b"\n")
+        self._container = None
+        self._release_frontend()
+        tres = self.job.result["tuners"][str(self._slot)]
+        if retval and "error" not in tres and self.job.state == "running":
+            tres["error"] = "worker exited with %s" % retval
+        if len(self._ports) == 4:
+            tres["proposal"] = self._proposal(self._slot, tres.get("ports", {}))
+        self._detect_next()
+
+    def _proposal(self, slot, ports):
+        known = set(int(s[0]) for s in nimmanager.satList)
+        found = {}
+        warnings = []
+        for x in PORTS:
+            r = ports.get(x)
+            o = r.get("orbital") if r else None
+            if o is not None and int(o) not in known:
+                warnings.append("Port %s: %s is not in this receiver's satellite list" % (x, pos_label(o)))
+                o = None
+            found[x] = int(o) if o is not None else None
+        sats = [o for o in found.values() if o is not None]
+        if not sats:
+            p = {"configMode": "nothing"}
+        elif len(sats) == 4 and len(set(sats)) == 1:
+            p = {"configMode": "simple", "diseqcMode": "single", "diseqcA": sats[0]}
+        else:
+            p = {"configMode": "simple", "diseqcMode": "diseqc_a_b_c_d"}
+            seen = set()
+            for x in PORTS:
+                o = found[x]
+                if o is not None and o in seen:
+                    warnings.append("Port %s: %s already on an earlier port, left empty" % (x, pos_label(o)))
+                    o = None
+                if o is not None:
+                    seen.add(o)
+                p["diseqc" + x] = o if o is not None else NOTHING
+        p["summary"] = self.describe(p)
+        if warnings:
+            p["warnings"] = warnings
+        return p
+
+    @staticmethod
+    def mode_label(config_mode, diseqc_mode=None):
+        if config_mode == "nothing":
+            return "not connected"
+        if config_mode != "simple":
+            return config_mode
+        return {"single": "single LNB", "toneburst_a_b": "toneburst A/B", "diseqc_a_b": "DiSEqC A/B",
+                "diseqc_a_b_c_d": "DiSEqC A/B/C/D", "positioner": "motor"}.get(diseqc_mode, diseqc_mode)
+
+    def describe(self, p):
+        if p.get("configMode") == "nothing":
+            return "not connected"
+        if p.get("diseqcMode") == "single":
+            return "single LNB: %s" % pos_label(p["diseqcA"])
+        parts = ["%s=%s" % (x, pos_label(p["diseqc" + x])) for x in PORTS if int(p.get("diseqc" + x, NOTHING)) < 3600]
+        return "DiSEqC A/B/C/D: " + ", ".join(parts)
+
+    def _detect_finish(self):
+        if self.job.state == "running":
+            found = {slot: tres["proposal"] for slot, tres in self.job.result["tuners"].items()
+                     if "proposal" in tres and "error" not in tres}
+            if found:  # a partial (single-port) detection keeps the previous proposal
+                self.last_detect = found
+            if self.job.params.get("apply") and self.last_detect:
+                try:
+                    self.job.result["applied"] = self.apply(self.last_detect)
+                    self.job.add("Applied: " + "; ".join("Tuner %s %s" % (tuner_letter(int(s)), p["summary"]) for s, p in self.last_detect.items()))
+                except Exception as e:
+                    self.job.end("error", "Apply failed: %s" % e)
+            if self.job.state == "running":
+                self.job.end("done", "Detection finished")
+        self._restore_service()
+
+    # ------------------------------------------------------------ apply
+
+    def backup_settings(self):
+        if not os.path.isdir(BACKUP_DIR):
+            os.makedirs(BACKUP_DIR)
+        dst = os.path.join(BACKUP_DIR, "settings." + time.strftime("%Y%m%d-%H%M%S"))
+        shutil.copy2(os.path.join(E2DIR, "settings"), dst)
+        return dst
+
+    def apply(self, proposals=None):
+        if self.busy() and self.job.kind != "detect":
+            raise Busy("Another job is running: %s" % self.job.kind)
+        proposals = proposals or self.last_detect
+        if not proposals:
+            raise ValueError("Nothing to apply: run a detection first or pass a setup")
+        known = set(int(s[0]) for s in nimmanager.satList)
+        dvbs = self.dvbs_slots()
+        clean = {}
+        for slot, p in proposals.items():
+            slot = int(slot)
+            if slot not in dvbs:
+                raise ValueError("Tuner %s is not a satellite tuner" % tuner_letter(slot))
+            mode = p.get("configMode")
+            if mode == "nothing":
+                clean[slot] = {"configMode": "nothing"}
+                continue
+            if mode != "simple" or p.get("diseqcMode") not in ("single", "diseqc_a_b_c_d"):
+                raise ValueError("Tuner %s: unsupported setup %s" % (tuner_letter(slot), p))
+            q = {"configMode": "simple", "diseqcMode": p["diseqcMode"]}
+            for x in PORTS:
+                v = int(p.get("diseqc" + x, NOTHING))
+                if v != NOTHING and v not in known:
+                    raise ValueError("Tuner %s port %s: unknown satellite %s" % (tuner_letter(slot), x, v))
+                q["diseqc" + x] = v
+            clean[slot] = q
+        backup = self.backup_settings()
+        for slot, q in clean.items():
+            c = self._nimconf(slot)
+            c.configMode.value = q["configMode"]
+            if q["configMode"] == "simple":
+                c.diseqcMode.value = q["diseqcMode"]
+                for x in PORTS:
+                    getattr(c, "diseqc" + x).value = "%d" % q["diseqc" + x]
+            config.Nims[slot].save()
+        configfile.save()
+        nimmanager.sec.update()
+        log("applied %s (backup %s)" % (clean, backup))
+        return {"backup": backup, "tuners": {str(s): dict(q, summary=self.describe(q)) for s, q in clean.items()}}
+
+    # ------------------------------------------------------------ scan
+
+    def start_scan(self, slot=None, positions=None, network=True, clear=False, onlyfree=False):
+        self._check_free()
+        dvbs = self.dvbs_slots()
+        configured = {}
+        for s in dvbs:
+            for p in nimmanager.getSatListForNim(s):
+                configured.setdefault(int(p[0]), s)
+        if positions:
+            positions = [int(p) for p in positions]
+        elif slot is not None:
+            positions = [int(p[0]) for p in nimmanager.getSatListForNim(int(slot))]
+        else:
+            positions = sorted(configured)
+        if not positions:
+            raise ValueError("No satellites configured: run detection first")
+        passes = []
+        for pos in positions:
+            s = int(slot) if slot is not None else configured.get(pos)
+            if s is None or pos not in [int(p[0]) for p in nimmanager.getSatListForNim(s)]:
+                raise ValueError("%s is not configured on %s" % (pos_label(pos), "Tuner %s" % tuner_letter(s) if s is not None else "any tuner"))
+            passes.append((s, pos))
+        flags = 0
+        if network:
+            flags |= eComponentScan.scanNetworkSearch
+        if clear:
+            flags |= eComponentScan.scanRemoveServices | eComponentScan.scanDontRemoveUnscanned
+            if hasattr(eComponentScan, "scanDontRemoveFeeds"):
+                flags |= eComponentScan.scanDontRemoveFeeds
+        if onlyfree:
+            flags |= eComponentScan.scanOnlyFree
+        self.job = Job("scan", {"passes": [{"tuner": s, "orbital": p, "label": pos_label(p)} for s, p in passes],
+                                "network": bool(network), "clear": bool(clear), "onlyfree": bool(onlyfree)})
+        self.job.result = {"passes": [], "services": 0}
+        self._passes = passes
+        self._pass_index = 0
+        self._flags = flags
+        self._found_total = 0
+        self._stop_service()
+        self._scan_run()
+        return self.job
+
+    def _scan_run(self):
+        from Screens.ScanSetup import getInitialTransponderList
+        slot, pos = self._passes[self._pass_index]
+        tlist = []
+        getInitialTransponderList(tlist, pos)
+        self._pass_found = 0
+        self._pass_names = []
+        self.job.add("Scanning %s (%s) on Tuner %s: %d transponders%s" % (
+            pos_label(pos), self.sat_name(pos), tuner_letter(slot), len(tlist), ", network search" if self._flags & eComponentScan.scanNetworkSearch else ""))
+        scan = eComponentScan()
+        scan.newService.get().append(self._scan_new)
+        scan.statusChanged.get().append(self._scan_status)
+        for tp in tlist:
+            scan.addInitial(tp)
+        self._scan = scan
+        if scan.start(slot, self._flags, 0):
+            self._scan_detach()
+            self.job.end("error", "The scan of %s failed to start" % pos_label(pos))
+            self._restore_service()
+
+    def _scan_new(self):
+        self._pass_found += 1
+        try:
+            name = self._scan.getLastServiceName()
+            if name and len(self._pass_names) < 2000:
+                self._pass_names.append(name)
+        except Exception:
+            pass
+
+    def _scan_detach(self):
+        if self._scan:
+            for sig, cb in ((self._scan.newService, self._scan_new), (self._scan.statusChanged, self._scan_status)):
+                try:
+                    sig.get().remove(cb)
+                except ValueError:
+                    pass
+        self._scan = None
+
+    def _scan_status(self):
+        scan = self._scan
+        if not scan or not self.job or self.job.kind != "scan":
+            return
+        n = len(self._passes)
+        slot, pos = self._passes[self._pass_index]
+        if scan.isDone():
+            if scan.getError():
+                self._scan_detach()
+                self.job.end("error", "Scan of %s failed (error %s)" % (pos_label(pos), scan.getError()))
+                return self._restore_service()
+            found = scan.getNumServices() if hasattr(scan, "getNumServices") else self._pass_found
+            self._scan_detach()
+            self._found_total += found
+            self.job.result["passes"].append({"tuner": slot, "orbital": pos, "label": pos_label(pos),
+                                              "services": found, "names": self._pass_names[:500]})
+            self.job.result["services"] = self._found_total
+            self.job.add("%s: %d services found" % (pos_label(pos), found))
+            self._pass_index += 1
+            if self._pass_index < n:
+                return self._scan_run()
+            try:
+                eDVBDB.getInstance().saveServicelist()
+            except Exception as e:
+                log("saveServicelist: %s" % e)
+            self.job.end("done", "Scan finished: %d services" % self._found_total)
+            return self._restore_service()
+        progress = scan.getProgress()
+        self.job.progress = (self._pass_index + progress / 100.0) * 100.0 / n
+        self.job.message = "Scanning %s: %d%%, %d services" % (pos_label(pos), progress, self._pass_found)
+
+    # ------------------------------------------------------------ cancel
+
+    def cancel(self):
+        if not self.busy():
+            return False
+        self.job.end("cancelled", "Cancelled")
+        if self.job.kind == "detect":
+            self._queue = []
+            self._retry_timer.stop()
+            if self._container:
+                try:
+                    self._container.appClosed.remove(self._detect_closed)
+                    self._container.dataAvail.remove(self._detect_data)
+                except ValueError:
+                    pass
+                try:
+                    self._container.kill()
+                except Exception as e:
+                    log("kill worker: %s" % e)
+                # kill() does not always emit appClosed: hand the tuner back and restore TV here
+                self._detect_closed(-1)
+            else:
+                self._release_frontend()
+                self._restore_service()
+        elif self.job.kind == "scan":
+            self._scan_detach()  # dropping the eComponentScan stops it
+            self._restore_service()
+        return True
+
+    # ------------------------------------------------------------ favourites
+
+    def _load_services(self):
+        """{(sid, tsid, onid, ns): name} from the channel database on disk."""
+        try:
+            eDVBDB.getInstance().saveServicelist()
+        except Exception:
+            pass
+        services = {}
+        l5 = os.path.join(E2DIR, "lamedb5")
+        if os.path.exists(l5):
+            for line in open(l5, encoding="utf-8", errors="replace"):
+                if line.startswith("s:"):
+                    head, _, rest = line[2:].partition(",")
+                    f = head.split(":")
+                    try:
+                        key = (int(f[0], 16), int(f[2], 16), int(f[3], 16), int(f[1], 16))
+                    except (IndexError, ValueError):
+                        continue
+                    name = rest.split('"')[1] if rest.count('"') >= 2 else ""
+                    services[key] = name
+            return services
+        lines = open(os.path.join(E2DIR, "lamedb"), encoding="utf-8", errors="replace").read().split("\n")
+        try:
+            i = lines.index("services") + 1
+        except ValueError:
+            return services
+        while i + 1 < len(lines) and lines[i] != "end":
+            f = lines[i].split(":")
+            try:
+                services[(int(f[0], 16), int(f[2], 16), int(f[3], 16), int(f[1], 16))] = lines[i + 1]
+            except (IndexError, ValueError):
+                pass
+            i += 3
+        return services
+
+    def _bouquet_files(self):
+        files = []
+        for top in ("bouquets.tv", "bouquets.radio"):
+            path = os.path.join(E2DIR, top)
+            if not os.path.exists(path):
+                continue
+            for line in open(path, encoding="utf-8", errors="replace"):
+                if 'FROM BOUQUET "' in line:
+                    name = line.split('FROM BOUQUET "', 1)[1].split('"', 1)[0]
+                    if name not in files and os.path.exists(os.path.join(E2DIR, name)):
+                        files.append(name)
+        return files
+
+    @staticmethod
+    def _classify(ref):
+        f = ref.split(":")
+        if len(f) < 10:
+            return "other", None
+        try:
+            rtype, flags = int(f[0]), int(f[1])
+        except ValueError:
+            return "other", None
+        path = ":".join(f[10:]).strip()
+        if flags & 64:
+            return "marker", None
+        if flags & 7 == 7 or "FROM BOUQUET" in ref:
+            return "bouquet", None
+        if rtype != 1 or (path and path != ""):
+            return "iptv", None
+        try:
+            return "dvb", (int(f[3], 16), int(f[4], 16), int(f[5], 16), int(f[6], 16))
+        except ValueError:
+            return "other", None
+
+    def _parse_bouquet(self, name):
+        lines = open(os.path.join(E2DIR, name), encoding="utf-8", errors="replace").read().split("\n")
+        title, entries = name, []
+        for i, line in enumerate(lines):
+            if line.startswith("#NAME "):
+                title = line[6:].strip()
+            elif line.startswith("#SERVICE "):
+                ref = line[9:].strip()
+                desc = lines[i + 1][13:].strip() if i + 1 < len(lines) and lines[i + 1].startswith("#DESCRIPTION ") else ""
+                entries.append((i, ref, desc))
+        return title, lines, entries
+
+    def _configured_positions(self):
+        pos = set()
+        for s in self.dvbs_slots():
+            pos.update(int(p[0]) for p in nimmanager.getSatListForNim(s))
+        return pos
+
+    @staticmethod
+    def _sat_of(key):
+        """Orbital position encoded in a DVB-S namespace, or None for cable/terrestrial."""
+        top = (key[3] >> 16) & 0xFFFF
+        return top if top < 3600 else None
+
+    def _missing_kind(self, key, configured):
+        """'dead' if the channel should be on a satellite we receive, else 'elsewhere'."""
+        sat = self._sat_of(key)
+        return "dead" if sat is not None and sat in configured else "elsewhere"
+
+    def favourites(self):
+        services = self._load_services()
+        configured = self._configured_positions()
+        out = []
+        for name in self._bouquet_files():
+            title, _, entries = self._parse_bouquet(name)
+            ok, dead, elsewhere, iptv = 0, [], {}, 0
+            for _, ref, desc in entries:
+                kind, key = self._classify(ref)
+                if kind == "dvb":
+                    if key in services:
+                        ok += 1
+                    elif self._missing_kind(key, configured) == "dead":
+                        dead.append({"ref": ref, "name": desc})
+                    else:
+                        sat = self._sat_of(key)
+                        label = pos_label(sat) if sat is not None else "cable/terrestrial"
+                        elsewhere[label] = elsewhere.get(label, 0) + 1
+                elif kind == "iptv":
+                    iptv += 1
+            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "playable": ok,
+                        "dead": len(dead), "dead_entries": dead, "elsewhere": sum(elsewhere.values()),
+                        "elsewhere_satellites": elsewhere, "iptv": iptv})
+        return {"bouquets": out, "services_in_db": len(services),
+                "satellites_received": sorted(pos_label(p) for p in configured)}
+
+    def clean_favourites(self, files):
+        if self.busy() and self.job.kind == "scan":
+            raise Busy("A scan is running")
+        services = self._load_services()
+        configured = self._configured_positions()
+        valid = set(self._bouquet_files())
+        result = []
+        for name in files:
+            if name not in valid or "/" in name:
+                raise ValueError("Unknown favourites file: %s" % name)
+            _, lines, entries = self._parse_bouquet(name)
+            drop = set()
+            for i, ref, _ in entries:
+                kind, key = self._classify(ref)
+                if kind == "dvb" and key not in services and self._missing_kind(key, configured) == "dead":
+                    drop.add(i)
+                    if i + 1 < len(lines) and lines[i + 1].startswith("#DESCRIPTION "):
+                        drop.add(i + 1)
+            if not drop:
+                result.append({"file": name, "removed": 0})
+                continue
+            if not os.path.isdir(BACKUP_DIR):
+                os.makedirs(BACKUP_DIR)
+            backup = os.path.join(BACKUP_DIR, "%s.%s" % (name, time.strftime("%Y%m%d-%H%M%S")))
+            shutil.copy2(os.path.join(E2DIR, name), backup)
+            kept = [l for i, l in enumerate(lines) if i not in drop]
+            tmp = os.path.join(E2DIR, name + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write("\n".join(kept))
+            os.rename(tmp, os.path.join(E2DIR, name))
+            result.append({"file": name, "removed": len([i for i in drop if lines[i].startswith("#SERVICE")]), "backup": backup})
+        eDVBDB.getInstance().reloadBouquets()
+        return {"files": result}
+
+
+_controller = None
+
+
+def get_controller(session=None):
+    global _controller
+    if _controller is None and session is not None:
+        _controller = Controller(session)
+    return _controller

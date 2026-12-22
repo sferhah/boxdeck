@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch — Tuner Setup</title>
+<style>
+  :root { --bg:#101317; --panel:#181c22; --ink:#e8ebf0; --muted:#8e97a6; --line:#272d36; --accent:#5b9bff; --sel:#22324d; --bad:#ff7b72; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:16px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  header a { color:var(--accent); text-decoration:none; }
+  .layout { flex:1; display:grid; grid-template-columns:340px 1fr; min-height:0; }
+  aside { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--panel); }
+  .controls { padding:10px; display:grid; gap:8px; border-bottom:1px solid var(--line); }
+  select, input[type=search] { width:100%; font:inherit; padding:7px 9px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  #list { overflow-y:auto; flex:1; }
+  .section { padding:10px 12px 4px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .ch { padding:7px 12px; cursor:pointer; border-bottom:1px solid var(--line); }
+  .ch:hover { background:#1f252e; }
+  .ch.sel { background:var(--sel); }
+  .ch.na { opacity:.4; cursor:not-allowed; }
+  .ch .name { font-weight:600; }
+  .ch .now { color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prog { height:2px; background:var(--line); margin-top:4px; }
+  .prog > div { height:100%; background:var(--accent); }
+  main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .stage { flex:1; background:#000; display:flex; align-items:center; justify-content:center; min-height:0; position:relative; }
+  video { width:100%; height:100%; background:#000; }
+  #overlay { position:absolute; color:var(--muted); font-size:15px; text-align:center; padding:20px; pointer-events:none; }
+  .info { padding:12px 16px; border-top:1px solid var(--line); display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+  .info .title { font-size:18px; font-weight:600; }
+  .info .epg { color:var(--muted); }
+  .info .right { margin-left:auto; display:flex; gap:10px; align-items:center; }
+  .info select { width:auto; }
+  .err { color:var(--bad); }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+    aside { order:2; }
+    .stage { flex:none; aspect-ratio:16/9; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Watch</h1>
+  <a href="./">Tuner Setup</a>
+  <span id="status" style="color:var(--muted)"></span>
+</header>
+<div class="layout">
+  <aside>
+    <div class="controls">
+      <select id="bouquet" aria-label="Favourites list"></select>
+      <input type="search" id="search" placeholder="Search channels" aria-label="Search channels">
+    </div>
+    <div id="list"></div>
+  </aside>
+  <main>
+    <div class="stage">
+      <video id="video" controls playsinline></video>
+      <div id="overlay">Choose a channel</div>
+    </div>
+    <div class="info">
+      <div>
+        <div class="title" id="ch-name">—</div>
+        <div class="epg" id="ch-now"></div>
+        <div class="epg" id="ch-next"></div>
+      </div>
+      <div class="right">
+        <label for="quality" style="color:var(--muted)">Quality</label>
+        <select id="quality"></select>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="mpegts.js"></script>
+<script>
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+let player = null, items = [], current = null, epgTimer = null, errored = false;
+let bouquets = [], applying = false;
+const bsel = () => document.getElementById('bouquet');
+
+// The URL fragment says where we are, as URLSearchParams:
+//   watch#list=7-0-w-fav-algeria&ch=berbere-tv&id=1f4.3e8.2.e080000
+// list: the list name as a slug (its file name if the slug is empty or shared by another list).
+// ch:   the channel name as a slug, for reading; id decides, ch is the fallback if id no longer matches.
+// id:   SID.TSID.ONID.namespace from the service ref; the whole ref for IPTV entries (no DVB IDs).
+// watch#ref=REF plays a service that is in no list.
+const slug = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const playable = () => items.filter(i => i.type === 'channel' && i.available);
+function chId(ref) {
+  const f = ref.split(':');
+  const dvb = f.length >= 10 && !f[10] && f.slice(3, 7).some(x => x !== '0');
+  return dvb ? f.slice(3, 7).join('.').toLowerCase() : ref;
+}
+function listToken(b) {
+  const s = slug(b.name);
+  return s && bouquets.filter(x => slug(x.name) === s).length === 1 ? s : b.file;
+}
+function setHash(replace) {
+  if (applying) return;
+  const p = new URLSearchParams();
+  const b = bouquets.find(x => x.file === bsel().value);
+  if (b) p.set('list', listToken(b));
+  const inList = current && items.find(i => i.ref === current.ref);
+  if (inList) {
+    const s = slug(inList.name);
+    if (s) p.set('ch', s);
+    p.set('id', chId(inList.ref));
+  } else if (current && current.name === current.ref) {
+    p.delete('list'); p.set('ref', current.ref);  // linked, not in a list
+  }
+  document.title = (current ? current.name + ' — ' : '') + 'Watch — Tuner Setup';
+  const h = p.toString();
+  if (location.hash.slice(1) === h) return;
+  history[replace ? 'replaceState' : 'pushState'](null, '', '#' + h);
+}
+// Go to the place the fragment names; returns true when it named a channel that was found.
+async function applyHash() {
+  const p = new URLSearchParams(location.hash.slice(1));  // never throws: a malformed % is kept as text
+  if (![...p.keys()].length) return false;
+  applying = true;
+  try {
+    const ref = p.get('ref');
+    if (ref) {
+      if (!current || current.ref !== ref) play(items.find(i => i.ref === ref) || { ref, name: ref, available: true, type: 'channel' });
+      return true;
+    }
+    const l = p.get('list'), id = p.get('id'), ch = p.get('ch');
+    const b = l && (bouquets.find(x => x.file === l) || bouquets.find(x => listToken(x) === l));
+    if (b && b.file !== bsel().value) { bsel().value = b.file; await loadBouquet(b.file); }
+    const it = (id && playable().find(i => chId(i.ref) === id.toLowerCase() || i.ref === id))
+            || (ch && playable().find(i => slug(i.name) === ch));
+    if (!it) return false;
+    if (!current || current.ref !== it.ref) play(it);
+    return true;
+  } finally { applying = false; setHash(true); }
+}
+window.addEventListener('hashchange', applyHash);
+
+async function api(path) {
+  const r = await fetch('api/' + path);
+  const d = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function setOverlay(text, isErr) { overlay.textContent = text || ''; overlay.className = isErr ? 'err' : ''; overlay.style.display = text ? '' : 'none'; }
+function progress(e) { const now = Date.now() / 1000; return Math.max(0, Math.min(100, (now - e.begin) * 100 / e.duration)); }
+
+function renderList() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const list = document.getElementById('list');
+  list.replaceChildren();
+  let pendingSection = null;  // a section header is shown only if a channel follows it
+  for (const it of items) {
+    if (it.type === 'section') { if (!q) pendingSection = it.name; continue; }
+    if (!it.available) continue;  // not in the channel list: nothing to play
+    if (q && !it.name.toLowerCase().includes(q) && !(it.now && it.now.title.toLowerCase().includes(q))) continue;
+    if (pendingSection) { list.append(Object.assign(document.createElement('div'), { className: 'section', textContent: pendingSection })); pendingSection = null; }
+    const row = document.createElement('div');
+    row.className = 'ch' + (it.available ? '' : ' na') + (current && current.ref === it.ref ? ' sel' : '');
+    row.title = it.available ? '' : 'Not in the channel list (no longer broadcast here, or satellite not received)';
+    const name = Object.assign(document.createElement('div'), { className: 'name', textContent: it.name });
+    row.append(name);
+    if (it.now) {
+      row.append(Object.assign(document.createElement('div'), { className: 'now', textContent: `${hm(it.now.begin)} ${it.now.title}` }));
+      const p = document.createElement('div'); p.className = 'prog';
+      const b = document.createElement('div'); b.style.width = progress(it.now) + '%'; p.append(b); row.append(p);
+    }
+    if (it.available) row.onclick = () => play(it);
+    list.append(row);
+  }
+}
+
+async function loadBouquet(file) {
+  localStorage.setItem('ts.bouquet', file);
+  try {
+    const d = await api('channels?bouquet=' + encodeURIComponent(file));
+    items = d.items; renderList();
+  } catch (e) { setOverlay(e.message, true); }
+  setHash();
+}
+
+function stopPlayer() {
+  if (player) { try { player.pause(); player.unload(); player.detachMediaElement(); player.destroy(); } catch (e) {} player = null; }
+}
+
+async function showEpg() {
+  if (!current) return;
+  try {
+    const d = await api('epg?ref=' + encodeURIComponent(current.ref));
+    if (d.name && current.name === current.ref) { current.name = d.name; document.getElementById('ch-name').textContent = d.name; }
+    document.getElementById('ch-now').textContent = d.now ? `Now ${hm(d.now.begin)}–${hm(d.now.begin + d.now.duration)}  ${d.now.title}` : 'No programme information';
+    document.getElementById('ch-next').textContent = d.next ? `Next ${hm(d.next.begin)}  ${d.next.title}` : '';
+  } catch (e) {}
+}
+
+function play(it) {
+  current = it;
+  localStorage.setItem('ts.channel', it.ref);
+  document.getElementById('ch-name').textContent = it.name;
+  document.getElementById('ch-now').textContent = ''; document.getElementById('ch-next').textContent = '';
+  renderList(); showEpg(); setHash();
+  clearInterval(epgTimer); epgTimer = setInterval(showEpg, 60000);
+  stopPlayer();
+  if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) { setOverlay('This browser cannot play live streams (no Media Source Extensions).', true); return; }
+  setOverlay('Tuning ' + it.name + '…');
+  const q = document.getElementById('quality').value;
+  // absolute URL: the player fetches from a Web Worker, which can't resolve relative URLs
+  const url = new URL('stream?ref=' + encodeURIComponent(it.ref) + '&q=' + q, location.href).href;
+  player = mpegts.createPlayer({ type: 'mpegts', isLive: true, url },
+    { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
+      liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1 });
+  errored = false;
+  player.on(mpegts.Events.ERROR, (type, detail, info) => {
+    const code = info && info.code;
+    errored = true;
+    setTimeout(stopPlayer, 0);  // no retries; the message stays until another channel is chosen
+    setOverlay(code === 409 ? 'The receiver is busy (detection or scan running).'
+             : code === 502 ? 'The receiver could not stream this channel (no signal or tuner busy).'
+             : code === 504 ? 'No picture from this channel: it is probably encrypted and the receiver can\'t unlock it.'
+             : `Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
+  });
+  player.attachMediaElement(video);
+  player.load();
+  video.play().catch(() => {});
+}
+video.addEventListener('playing', () => { if (!errored) setOverlay(''); });
+video.addEventListener('waiting', () => { if (current && !errored) setOverlay('Buffering…'); });
+
+document.getElementById('search').addEventListener('input', renderList);
+document.getElementById('bouquet').addEventListener('change', e => loadBouquet(e.target.value));
+document.getElementById('quality').addEventListener('change', e => { localStorage.setItem('ts.quality', e.target.value); if (current) play(current); });
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || !current) return;
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const ok = items.filter(i => i.type === 'channel' && i.available);
+  const i = ok.findIndex(c => c.ref === current.ref);
+  const n = ok[(i + (e.key === 'ArrowDown' ? 1 : -1) + ok.length) % ok.length];
+  if (n) { e.preventDefault(); play(n); }
+});
+setInterval(() => { const f = document.getElementById('bouquet').value; if (f) api('channels?bouquet=' + encodeURIComponent(f)).then(d => { items = d.items; renderList(); }).catch(() => {}); }, 120000);
+
+(async () => {
+  try {
+    const qs = (await api('qualities')).qualities;
+    const qsel = document.getElementById('quality');
+    for (const q of qs) qsel.append(new Option(q.label, q.id));
+    qsel.value = localStorage.getItem('ts.quality') || 'hd';
+    const b = bouquets = (await api('bouquets')).bouquets;
+    const sel = bsel();
+    for (const x of b) sel.append(new Option(`${x.name} (${x.channels})`, x.file));
+    const saved = localStorage.getItem('ts.bouquet');
+    if (saved && b.some(x => x.file === saved)) sel.value = saved;
+    applying = true;  // the fragment, if any, decides the list: don't overwrite it yet
+    try { await loadBouquet(sel.value); } finally { applying = false; }
+    const st = await api('status');
+    document.getElementById('status').textContent = st.busy ? 'Receiver busy: ' + st.job.kind : '';
+    if (await applyHash()) return;  // watch#list/channel (or #ref=...) plays directly
+    const last = localStorage.getItem('ts.channel');
+    const it = items.find(i => i.ref === last && i.available);
+    if (it) { current = it; document.getElementById('ch-name').textContent = it.name; renderList(); showEpg(); setOverlay('Click the channel to resume ' + it.name); }
+    setHash(true);
+  } catch (e) { setOverlay(e.message, true); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuner Setup</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --muted:#6a7282; --line:#e2e5ea; --accent:#1f5fbf; --ok:#1d7a3a; --warn:#a35b00; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --ink:#e7eaf0; --muted:#98a1b0; --line:#2d333c; --accent:#6ea2ff; --ok:#5cc27f; --warn:#e0a24a; --bad:#ff7b72; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:18px 24px 6px; max-width:1100px; margin:auto; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:22px; margin:0; }
+  header .sub { color:var(--muted); }
+  main { max-width:1100px; margin:auto; padding:8px 24px 40px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  section h2 { font-size:17px; margin:0 0 4px; }
+  .hint { color:var(--muted); margin:0 0 12px; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--accent); }
+  button.danger { border-color:var(--bad); background:transparent; color:var(--bad); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  label { display:inline-flex; gap:6px; align-items:center; }
+  select { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
+  .bar > div { height:100%; background:var(--accent); width:0; transition:width .4s; }
+  .msg { color:var(--muted); font-size:14px; min-height:1.4em; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .tag { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; border:1px solid var(--line); color:var(--muted); }
+  details summary { cursor:pointer; color:var(--accent); }
+  pre { background:var(--bg); padding:10px; border-radius:6px; max-height:220px; overflow:auto; font-size:12.5px; margin:8px 0 0; white-space:pre-wrap; }
+  .error { color:var(--bad); font-weight:600; }
+  .sats { display:flex; gap:14px; flex-wrap:wrap; }
+  .nowrap, #tuners td:first-child { white-space:nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tuner Setup</h1>
+  <span class="sub" id="boxinfo">Detect dishes, set up tuners, scan, check favourites</span>
+  <a href="watch" style="margin-left:auto; color:var(--accent); font-weight:600; text-decoration:none">▶ Watch channels</a>
+</header>
+<main>
+  <div id="global-error" class="error" hidden></div>
+
+  <section id="tuners-card">
+    <h2>Tuners</h2>
+    <p class="hint">Current setup of the satellite tuners.</p>
+    <table><thead><tr><th>Tuner</th><th>Mode</th><th>Port A</th><th>Port B</th><th>Port C</th><th>Port D</th></tr></thead>
+      <tbody id="tuners"></tbody></table>
+  </section>
+
+  <section id="job-card" hidden>
+    <h2 id="job-title">Job</h2>
+    <div class="row"><div class="bar"><div id="job-bar"></div></div><span id="job-pct" class="num">0%</span>
+      <button class="danger" id="cancel" onclick="cancelJob()">Cancel</button></div>
+    <div class="msg" id="job-msg"></div>
+    <details><summary>Log</summary><pre id="job-log"></pre></details>
+  </section>
+
+  <section>
+    <h2>1. Detect dishes</h2>
+    <p class="hint">Tries every DiSEqC switch port, recognises the satellite from what it broadcasts, and proposes a setup. Live TV stops while it runs (about 1 minute per empty port).</p>
+    <div class="row" id="detect-tuners"></div>
+    <div class="row"><button id="detect-btn" onclick="startDetect()">Detect</button></div>
+    <div id="detect-result"></div>
+  </section>
+
+  <section>
+    <h2>2. Scan channels</h2>
+    <p class="hint">Scans the satellites set up on the tuners and adds new channels to the channel list. Live TV stops during the scan.</p>
+    <div class="sats" id="scan-sats"></div>
+    <div class="row">
+      <label><input type="checkbox" id="scan-network" checked> Network scan (finds all transponders)</label>
+      <label><input type="checkbox" id="scan-clear"> Remove old channels of these satellites first</label>
+      <label><input type="checkbox" id="scan-free"> Free-to-air only</label>
+    </div>
+    <div class="row"><button id="scan-btn" onclick="startScan()">Scan</button></div>
+    <div id="scan-result"></div>
+  </section>
+
+  <section>
+    <h2>3. Favourites lists</h2>
+    <p class="hint">Checks which entries of each favourites list still exist in the channel list. Dead entries are channels that are no longer broadcast where the list expects them.</p>
+    <div class="row"><button class="secondary" onclick="loadFavourites()">Check favourites</button></div>
+    <div id="fav-result"></div>
+  </section>
+
+  <section>
+    <h2>4. Export for IPTV apps</h2>
+    <p class="hint">One playlist (M3U) with the chosen favourites lists, plus a TV guide (XMLTV), for an IPTV app on another device. Tick lists and streams, then enter the two addresses below in the app. The addresses hold the whole choice and the receiver builds the playlist and guide from them on each request, so after changing the ticks, enter the new addresses in the app.</p>
+    <div class="row"><button class="secondary" onclick="exportAll(true)">All</button><button class="secondary" onclick="exportAll(false)">None</button></div>
+    <div class="sats" id="exp-lists"></div>
+    <div class="row">
+      <span>Streams</span><span id="exp-quality" class="row" style="margin:0"></span>
+      <span class="msg" id="exp-msg"></span>
+    </div>
+    <table id="exp-urls" hidden><tbody>
+      <tr><th>Playlist</th><td><code id="exp-m3u"></code></td><td><a id="exp-m3u-dl">Download</a></td></tr>
+      <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><a id="exp-epg-dl">Download</a></td></tr>
+    </tbody></table>
+  </section>
+</main>
+
+<script>
+const API = location.pathname.replace(/\/?(index\.html)?$/, '/') + 'api/';
+let state = { tuners: [], sats: {}, job: null, polling: false, lastJobId: null };
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(API + path, opts);
+  let data; try { data = await r.json(); } catch { data = { error: 'HTTP ' + r.status }; }
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+function showError(e) {
+  const g = document.getElementById('global-error');
+  g.textContent = e ? String(e.message || e) : ''; g.hidden = !e;
+}
+function posLabel(p) { p = +p; return ((p <= 1800 ? p : 3600 - p) / 10).toFixed(1) + '°' + (p <= 1800 ? 'E' : 'W'); }
+function satName(p) { return state.sats[p] || posLabel(p); }
+
+function renderTuners() {
+  const tb = document.getElementById('tuners'); tb.replaceChildren();
+  const dt = document.getElementById('detect-tuners'); dt.replaceChildren();
+  const ss = document.getElementById('scan-sats'); ss.replaceChildren();
+  const seen = new Set();
+  for (const t of state.tuners.filter(t => t.dvbs)) {
+    const cells = ['A', 'B', 'C', 'D'].map(x => {
+      const p = t.ports && t.ports[x];
+      return el('td', {}, p ? el('span', { title: p.name }, p.label, ' ', el('span', { class: 'tag' }, p.name.replace(/^[\d.]+[EW]\s*/, '').slice(0, 26))) : '—');
+    });
+    const mode = t.configMode === 'simple' ? (t.diseqcMode === 'single' ? 'single LNB' : 'DiSEqC ' + (t.diseqcMode || '').replace('diseqc_', '').replace(/_/g, '/').toUpperCase())
+               : t.configMode === 'nothing' ? 'not connected' : t.configMode;
+    tb.append(el('tr', {}, el('td', {}, el('b', {}, t.name), ' ', el('span', { class: 'tag' }, t.description || '')), el('td', {}, mode), cells));
+    dt.append(el('label', {}, el('input', { type: 'checkbox', value: t.slot, checked: '' }), t.name));
+    for (const p of t.satellites || []) {
+      if (seen.has(p)) continue; seen.add(p);
+      ss.append(el('label', {}, el('input', { type: 'checkbox', value: p, checked: '' }), posLabel(p) + ' ' + satName(p).replace(/^[\d.]+[EW]\s*/, '')));
+    }
+  }
+  if (!seen.size) ss.append(el('span', { class: 'hint' }, 'No satellites set up yet: run the detection first.'));
+}
+
+function renderJob(job) {
+  const card = document.getElementById('job-card');
+  if (!job) { card.hidden = true; return; }
+  card.hidden = false;
+  const running = job.state === 'running';
+  document.getElementById('job-title').textContent = (job.kind === 'detect' ? 'Detecting dishes' : 'Scanning channels') + ' — ' + job.state;
+  document.getElementById('job-bar').style.width = job.progress + '%';
+  document.getElementById('job-pct').textContent = Math.round(job.progress) + '%';
+  document.getElementById('job-msg').textContent = job.message || '';
+  document.getElementById('cancel').hidden = !running;
+  if (job.log) document.getElementById('job-log').textContent = job.log.join('\n');
+  for (const b of ['detect-btn', 'scan-btn']) document.getElementById(b).disabled = running;
+  if (job.kind === 'detect') renderDetect(job);
+  if (job.kind === 'scan') renderScan(job);
+}
+
+function renderDetect(job) {
+  const box = document.getElementById('detect-result'); box.replaceChildren();
+  const tuners = (job.result || {}).tuners || {};
+  if (!Object.keys(tuners).length) return;
+  const tbl = el('table', {}, el('thead', {}, el('tr', {}, ['Tuner', 'Port', 'Satellite', 'Confidence', 'Seen on it', 'Signal'].map(h => el('th', {}, h)))));
+  const tb = el('tbody'); tbl.append(tb);
+  const proposals = {};
+  for (const [slot, r] of Object.entries(tuners)) {
+    const name = 'Tuner ' + String.fromCharCode(65 + +slot);
+    if (r.error) tb.append(el('tr', {}, el('td', {}, name), el('td', { colspan: 5, class: 'bad' }, r.error)));
+    for (const x of ['A', 'B', 'C', 'D']) {
+      if (!(x in (r.ports || {}))) continue;
+      const f = r.ports[x];
+      if (!f) { tb.append(el('tr', {}, el('td', {}, name), el('td', {}, x), el('td', { colspan: 4, class: 'msg' }, 'nothing found'))); continue; }
+      const best = (f.candidates || []).find(c => c.orbital === f.orbital);
+      const others = (f.candidates || []).filter(c => c.orbital !== f.orbital && c.confirmed > 0);
+      const short = n => (n || '').replace(/^[\d.]+[EW]\s*/, '');
+      tb.append(el('tr', {}, el('td', { class: 'nowrap' }, name), el('td', {}, x),
+        el('td', {}, f.orbital != null ? el('b', {}, posLabel(f.orbital)) : el('span', { class: 'warn' }, 'not confirmed'), ' ',
+          f.orbital != null ? short(f.name) : `(network ${f.network || f.onid} announces ${f.nit_orbital != null ? posLabel(f.nit_orbital) : 'no position'})`),
+        el('td', {}, best ? `${best.hits}/${best.tried} transponders` : '—', others.length ? el('div', { class: 'msg' }, 'also sees ' + others.map(c => `${posLabel(c.orbital)} (${c.hits}/${c.tried})`).join(', ')) : null),
+        el('td', {}, (f.services || []).slice(0, 4).join(', '), f.network ? el('div', { class: 'msg' }, 'network: ' + f.network) : null),
+        el('td', { class: 'num' }, f.snr != null ? `SNR ${f.snr}%` : '')));
+    }
+    if (r.proposal) proposals[slot] = r.proposal;
+  }
+  box.append(tbl);
+  if (job.state === 'done' && Object.keys(proposals).length) {
+    const list = el('ul');
+    for (const [slot, p] of Object.entries(proposals)) {
+      list.append(el('li', {}, el('b', {}, 'Tuner ' + String.fromCharCode(65 + +slot)), ': ', p.summary,
+        ...(p.warnings || []).map(w => el('div', { class: 'warn' }, w))));
+    }
+    const btn = el('button', { onclick: () => applySetup(proposals, btn) }, 'Apply this setup');
+    box.append(el('h3', {}, 'Proposed setup'), list, el('div', { class: 'row' }, btn,
+      el('span', { class: 'msg' }, 'The current settings are backed up first.')));
+  }
+}
+
+function renderScan(job) {
+  const box = document.getElementById('scan-result'); box.replaceChildren();
+  const passes = (job.result || {}).passes || [];
+  if (!passes.length) return;
+  box.append(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Satellite'), el('th', { class: 'num' }, 'Channels found'), el('th', {}, 'Examples'))),
+    el('tbody', {}, passes.map(p => el('tr', {}, el('td', {}, el('b', {}, p.label), ' ', satName(p.orbital).replace(/^[\d.]+[EW]\s*/, '')),
+      el('td', { class: 'num' }, p.services), el('td', { class: 'msg' }, (p.names || []).slice(0, 8).join(', ')))))));
+}
+
+async function refresh() {
+  try {
+    const s = await api('status');
+    state.tuners = s.tuners;
+    renderTuners();
+    if (s.job) {
+      const j = await api('job');
+      state.job = j.job; renderJob(j.job);
+      if (j.job.state === 'running') poll();
+    }
+    showError(null);
+  } catch (e) { showError(e); }
+}
+
+async function poll() {
+  if (state.polling) return; state.polling = true;
+  try {
+    while (true) {
+      await new Promise(r => setTimeout(r, 1000));
+      let j;
+      try { j = (await api('job')).job; } catch (e) { showError(e); continue; }
+      showError(null);
+      state.job = j; renderJob(j);
+      if (!j || j.state !== 'running') break;
+    }
+    const s = await api('status'); state.tuners = s.tuners; renderTuners(); renderJob(state.job);
+  } finally { state.polling = false; }
+}
+
+async function startDetect() {
+  const tuners = [...document.querySelectorAll('#detect-tuners input:checked')].map(i => +i.value);
+  if (!tuners.length) return showError('Choose at least one tuner.');
+  try { document.getElementById('detect-result').replaceChildren(); renderJob((await api('detect', { tuners })).job); poll(); }
+  catch (e) { showError(e); }
+}
+async function applySetup(proposals, btn) {
+  btn.disabled = true;
+  try {
+    const r = await api('apply', { tuners: proposals });
+    btn.replaceWith(el('span', { class: 'ok' }, 'Applied. Backup: ' + r.backup));
+    refresh();
+  } catch (e) { btn.disabled = false; showError(e); }
+}
+async function startScan() {
+  const positions = [...document.querySelectorAll('#scan-sats input:checked')].map(i => +i.value);
+  if (!positions.length) return showError('Choose at least one satellite.');
+  const body = { positions, network: document.getElementById('scan-network').checked,
+                 clear: document.getElementById('scan-clear').checked, onlyfree: document.getElementById('scan-free').checked };
+  if (body.clear && !confirm('Remove the existing channels of the selected satellites before scanning?')) return;
+  try { document.getElementById('scan-result').replaceChildren(); renderJob((await api('scan', body)).job); poll(); }
+  catch (e) { showError(e); }
+}
+async function cancelJob() { try { await api('cancel', {}); } catch (e) { showError(e); } }
+
+async function loadFavourites() {
+  const box = document.getElementById('fav-result');
+  box.replaceChildren(el('span', { class: 'msg' }, 'Checking…'));
+  try {
+    const f = await api('favourites');
+    const rows = f.bouquets.map(b => {
+      const dead = b.dead ? el('details', {}, el('summary', {}, b.dead + ' dead'),
+        el('pre', {}, b.dead_entries.map(d => (d.name ? d.name + '  ' : '') + d.ref).join('\n'))) : el('span', { class: 'ok' }, '0');
+      const btn = b.dead ? el('button', { class: 'danger', onclick: () => cleanFav(b, btn) }, 'Remove dead') : '';
+      const other = b.elsewhere ? el('span', { class: 'msg', title: 'Channels on satellites this receiver is not set up for' },
+        Object.entries(b.elsewhere_satellites).map(([s, n]) => `${n} on ${s}`).join(', ')) : '';
+      return el('tr', {}, el('td', {}, b.name, el('div', { class: 'msg' }, b.file)),
+        el('td', { class: 'num' }, b.playable), el('td', {}, dead), el('td', {}, other), el('td', { class: 'num' }, b.iptv || ''), el('td', {}, btn));
+    });
+    const sorted = rows.map((r, i) => [f.bouquets[i], r]).sort((a, b) => (b[0].playable + b[0].dead > 0) - (a[0].playable + a[0].dead > 0)).map(x => x[1]);
+    box.replaceChildren(el('p', { class: 'hint' }, `${f.services_in_db} channels in the channel list. Satellites received: ${f.satellites_received.join(', ') || 'none'}. ` +
+        '"Dead" entries are on these satellites but no longer broadcast; entries for other satellites are left alone.'),
+      el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Favourites list'), el('th', { class: 'num' }, 'Playable'), el('th', {}, 'Dead'), el('th', {}, 'Other satellites'), el('th', { class: 'num' }, 'IPTV'), el('th', {}, ''))),
+        el('tbody', {}, sorted)));
+  } catch (e) { box.replaceChildren(); showError(e); }
+}
+async function cleanFav(b, btn) {
+  if (!confirm(`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`)) return;
+  btn.disabled = true;
+  try { await api('favourites/clean', { files: [b.file] }); loadFavourites(); }
+  catch (e) { btn.disabled = false; showError(e); }
+}
+
+const QUALITY_LABELS = { raw: 'Original (as broadcast, best quality)', hd: 'Transcoded HD 720p', sd: 'Transcoded SD 576p', low: 'Transcoded low 360p' };
+function renderExport(x) {
+  const box = document.getElementById('exp-lists'); box.replaceChildren();
+  const chosen = new Set(x.selected), qs = new Set(x.selected_qualities);
+  for (const b of x.bouquets)
+    box.append(el('label', {}, el('input', Object.assign({ type: 'checkbox', value: b.file, onchange: showExport }, chosen.has(b.file) ? { checked: '' } : {})),
+      b.name, el('span', { class: 'tag', 'data-n': b.channels }, b.channels)));
+  const q = document.getElementById('exp-quality'); q.replaceChildren();
+  for (const id of x.qualities)
+    q.append(el('label', {}, el('input', Object.assign({ type: 'checkbox', value: id, onchange: showExport }, qs.has(id) ? { checked: '' } : {})),
+      QUALITY_LABELS[id] || id));
+  exp = { flags: x.quality_flags, m3u: x.playlist_url, epg: x.guide_url };
+  document.getElementById('exp-urls').hidden = false;
+  showExport(true);
+}
+// The addresses hold the whole choice: bouquets=a.tv,b.tv and, for the playlist, the ticked streams
+// as bit flags q (raw=1 hd=2 sd=4 low=8: q=5 is raw + sd). The ticks are also saved on the receiver
+// on each change, so the page shows them again (and plain addresses without a query use them).
+let exp = { flags: {}, m3u: '', epg: '' };
+// "46 channels", or "46 channels × 2 streams = 92 entries" when several qualities are chosen
+function exportCount(n, nq) { return nq > 1 ? `${n} channels × ${nq} streams = ${n * nq} entries` : `${n} channels`; }
+function showExport(loading) {
+  const lists = [...document.querySelectorAll('#exp-lists input:checked')];
+  const streams = [...document.querySelectorAll('#exp-quality input:checked')];
+  const n = lists.reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0);
+  const problem = !lists.length ? 'Choose at least one favourites list' : !streams.length ? 'Choose at least one stream quality' : '';
+  document.getElementById('exp-msg').textContent = problem ? '' : exportCount(n, streams.length);
+  const bq = 'bouquets=' + lists.map(i => encodeURIComponent(i.value)).join(',');
+  const q = streams.reduce((s, i) => s | exp.flags[i.value], 0);
+  const show = (id, url) => {
+    const code = document.getElementById(id), dl = document.getElementById(id + '-dl');
+    code.textContent = problem || url;
+    code.className = problem ? 'error' : '';
+    dl.hidden = !!problem;
+    if (!problem) dl.href = url + '&download=1';
+  };
+  show('exp-m3u', `${exp.m3u}?${bq}&q=${q}`);
+  show('exp-epg', `${exp.epg}?${bq}`);
+  if (!problem && loading !== true)
+    api('export', { bouquets: lists.map(i => i.value), qualities: streams.map(i => i.value) }).catch(showError);
+}
+function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists input')) i.checked = on; showExport(); }  // lists only, not streams
+async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
+
+(async () => {
+  try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
+  refresh();
+  loadExport();
+})();
+</script>
+</body>
+</html>
