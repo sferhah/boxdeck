@@ -24,6 +24,9 @@
   button.secondary { background:transparent; color:var(--accent); }
   button.danger { border-color:var(--bad); background:transparent; color:var(--bad); }
   button:disabled { opacity:.45; cursor:not-allowed; }
+  button.copy { background:transparent; border-color:transparent; color:var(--accent); padding:4px 6px; line-height:0; }
+  button.copy:hover { border-color:var(--accent); }
+  button.copy svg { width:18px; height:18px; }
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:8px 0; }
   label { display:inline-flex; gap:6px; align-items:center; }
   select { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
@@ -101,8 +104,8 @@
       <span class="msg" id="exp-msg"></span>
     </div>
     <table id="exp-urls" hidden><tbody>
-      <tr><th>Playlist</th><td><code id="exp-m3u"></code></td><td><a id="exp-m3u-dl">Download</a></td></tr>
-      <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><a id="exp-epg-dl">Download</a></td></tr>
+      <tr><th>Playlist</th><td><code id="exp-m3u"></code></td><td><button class="copy" id="exp-m3u-copy" onclick="copyAddress('exp-m3u', this)" title="Copy the address" aria-label="Copy the playlist address"></button></td></tr>
+      <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><button class="copy" id="exp-epg-copy" onclick="copyAddress('exp-epg', this)" title="Copy the address" aria-label="Copy the TV guide address"></button></td></tr>
     </tbody></table>
   </section>
 </main>
@@ -333,16 +336,38 @@ function showExport(loading) {
   const bq = 'bouquets=' + lists.map(i => encodeURIComponent(short(i.value))).join(',');
   const q = streams.reduce((s, i) => s | exp.flags[i.value], 0);
   const show = (id, url) => {
-    const code = document.getElementById(id), dl = document.getElementById(id + '-dl');
+    const code = document.getElementById(id), btn = document.getElementById(id + '-copy');
     code.textContent = problem || url;
     code.className = problem ? 'error' : '';
-    dl.hidden = !!problem;
-    if (!problem) dl.href = url + '&download=1';
+    btn.hidden = !!problem;
+    if (!btn.firstChild) btn.innerHTML = COPY_ICON;
   };
   show('exp-m3u', `${exp.m3u}?${bq}&q=${q}`);
   show('exp-epg', `${exp.epg}?${bq}`);
   if (!problem && loading !== true)
     api('export', { bouquets: lists.map(i => i.value), qualities: streams.map(i => i.value) }).catch(showError);
+}
+const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const DONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>';
+// navigator.clipboard only exists on HTTPS or localhost pages; this page is plain HTTP on the LAN,
+// so fall back to the older copy command, which still works there.
+async function copyAddress(id, btn) {
+  const text = document.getElementById(id).textContent;
+  let ok = false;
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+  }
+  if (!ok) {
+    const t = Object.assign(document.createElement('textarea'), { value: text });
+    t.style.cssText = 'position:fixed; opacity:0';
+    document.body.append(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    t.remove();
+  }
+  btn.innerHTML = ok ? DONE_ICON : COPY_ICON;
+  btn.title = ok ? 'Copied' : 'Copy failed: select the address and copy it by hand';
+  clearTimeout(btn.reset);
+  btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = 'Copy the address'; }, 1500);
 }
 function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists input')) i.checked = on; showExport(); }  // lists only, not streams
 async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
