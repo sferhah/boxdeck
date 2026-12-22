@@ -50,7 +50,10 @@ Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the 
    shows what actually runs, not just what the link says: the programs each start script launches
    (read from the script) matched against the box's processes. It warns when the chosen softcam
    isn't running, or when another softcam program runs next to it (two at once can black out
-   channels); a switch adds the same warnings to its log.
+   channels); a switch adds the same warnings to its log. **Stop all** (after a confirmation)
+   kills every softcam program running and any softcam start script still waiting on one, without
+   changing the choice: the chosen softcam starts again at the next restart, or with **Start**
+   (the Switch button's label when the chosen softcam isn't running). Refused while a job runs.
 
 Live TV stops during detection and scans and comes back afterwards. Jobs refuse to start while a
 recording is running. Detection needs the tuner free: stop streams first.
@@ -73,6 +76,7 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `POST favourites/clean` | `{"files":["userbouquet.x.tv"]}` removes dead entries (backup kept) |
 | `GET softcam` | The softcams installed, the active one (`"None"`: no softcam), the softcam programs running (`running`) and the active one's that aren't (`missing`) |
 | `POST softcam` | `{"name":"oscam-emu"}` switches to that softcam; starts a job |
+| `POST softcam/stop` | Kills every softcam program running (and leftover start scripts); keeps the choice. Returns `GET softcam` plus `stopped` and `scripts_ended` |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |

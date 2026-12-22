@@ -71,6 +71,9 @@ class Api(resource.Resource):
         if route == ("POST", "softcam"):  # {"name": "oscam-emu"}: switch, as a job
             from . import softcam
             return {"job": softcam.switch(body.get("name")).to_dict()}
+        if route == ("POST", "softcam/stop"):  # kill every softcam program running; the choice stays
+            from . import softcam
+            return softcam.stop_all()
         if route == ("GET", "status"):
             return ctl.status()
         if route == ("GET", "tuners"):

@@ -108,6 +108,54 @@ class Processes(Base):
         self.assertEqual(job.result["processes"]["missing"], ["oscam-emu"])
 
 
+class StopAll(Processes):
+    """Kill every softcam program running, leftover start scripts first; the choice stays."""
+
+    def test_kills_every_softcam_program_after_the_leftover_start_scripts(self):
+        link = os.path.join(self.box.init_d, "softcam")
+        self.box.process(200, "/usr/bin/novacampro")
+        self.box.process(300, "/usr/bin/oscam-emu")  # the stray one, with its watchdog
+        self.box.process(301, "/usr/bin/oscam-emu")
+        self.box.process(400, cmdline=["sh", link, "start"])  # a start script still waiting on its softcam
+        other = os.path.join(self.box.init_d, "other")
+        with open(other, "w") as f:
+            f.write("#!/bin/sh\n")
+        self.box.process(401, cmdline=["sh", other, "start"])  # not a softcam
+        self.box.process(402, cmdline=["sh", link, "stop"])  # not a start
+        rc = os.path.join(self.box.dir, "rc5.d")
+        os.mkdir(rc)
+        os.symlink(link, os.path.join(rc, "S50softcam"))
+        self.box.process(403, cmdline=["/bin/sh", os.path.join(rc, "S50softcam"), "start"])  # from boot
+        self.box.process(1, "/bin/busybox")
+        result = softcam.stop_all()
+        self.assertEqual([pid for pid, _ in self.box.killed], [400, 403, 200, 300, 301], "the scripts first")
+        self.assertEqual(set(sig for _, sig in self.box.killed), {softcam.SIGKILL})
+        self.assertEqual(result["stopped"], ["novacampro (200)", "oscam-emu (300, 301)"])
+        self.assertEqual(result["scripts_ended"], 2)
+        self.assertEqual((result["running"], result["missing"]), ([], ["novacampro"]))
+        self.assertEqual(softcam.current(), "novacampro", "the choice is kept")
+
+    def test_nothing_running(self):
+        result = softcam.stop_all()
+        self.assertEqual((result["stopped"], self.box.killed), ([], []))
+
+    def test_a_process_already_gone_is_fine(self):
+        self.box.process(200, "/usr/bin/novacampro")
+        softcam._kill = lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError(pid))
+        self.assertEqual(softcam.stop_all()["stopped"], ["novacampro (200)"])
+
+    def test_refused_while_a_switch_runs(self):
+        softcam.switch("oscam-emu")
+        with self.assertRaisesRegex(core.Busy, "softcam is running"):
+            softcam.stop_all()
+
+    def test_api(self):
+        self.box.process(200, "/usr/bin/novacampro")
+        req = Request("POST", body=b"{}", postpath=["softcam", "stop"])
+        data = json.loads(web.Api().render(req))
+        self.assertEqual((req.code, data["stopped"], data["current"]), (200, ["novacampro (200)"], "novacampro"))
+
+
 class Command(unittest.TestCase):
     def test_marks_each_step_and_checks_for_an_abort_between_them(self):
         link = os.path.join(softcam.INIT_DIR, "softcam")

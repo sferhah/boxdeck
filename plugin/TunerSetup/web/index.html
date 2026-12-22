@@ -77,6 +77,7 @@
       <button id="cam-btn" onclick="switchCam()" disabled>Switch</button>
       <span id="cam-state"></span>
       <button class="secondary" onclick="loadSoftcam()" title="Check again what runs">Refresh</button>
+      <button class="danger" id="cam-stop" onclick="stopAllCams()" title="Kill every softcam program running now; the choice is kept" disabled>Stop all</button>
     </div>
     <div id="cam-warn" class="warn" role="status"></div>
   </section>
@@ -441,7 +442,7 @@ function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists i
 async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
 
 // Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
-let cam = { current: null, shownJob: null, dialogJob: null, hiddenJob: null };
+let cam = { current: null, running: [], missing: [], shownJob: null, dialogJob: null, hiddenJob: null };
 async function loadSoftcam() {
   try {
     const s = await api('softcam');
@@ -463,12 +464,29 @@ async function loadSoftcam() {
     document.getElementById('cam-warn').textContent = others.length
       ? `Also running: ${others.map(pids).join(', ')}, not part of ${s.current === 'None' ? 'the choice (none)' : s.current}. Two softcams at once can black out channels.`
       : '';
+    cam.running = s.running; cam.missing = s.missing;
     camChanged();
   } catch (e) { showError(e); }
 }
 function camChanged() {
   const busy = !!(state.job && state.job.state === 'running');
-  document.getElementById('cam-btn').disabled = busy || cam.current === null || document.getElementById('cam-list').value === cam.current;
+  const same = document.getElementById('cam-list').value === cam.current;
+  const restart = same && cam.current !== 'None' && cam.missing.length > 0;  // chosen, but not running: start it
+  const btn = document.getElementById('cam-btn');
+  btn.textContent = restart ? 'Start' : 'Switch';
+  btn.disabled = busy || cam.current === null || (same && !restart);
+  document.getElementById('cam-stop').disabled = busy || !cam.running.length;
+}
+async function stopAllCams() {
+  const names = cam.running.map(p => p.program).join(', ');
+  const keep = cam.current === 'None' ? '' : ` The choice (${cam.current}) is kept: it starts again at the next restart, or with Start.`;
+  if (!confirm(`Stop every softcam program running now (${names})? Encrypted channels go black until a softcam runs again.${keep}`)) return;
+  const btn = document.getElementById('cam-stop'); btn.disabled = true;
+  try {
+    const r = await api('softcam/stop', {});
+    await loadSoftcam();
+    document.getElementById('cam-warn').textContent = r.stopped.length ? 'Stopped: ' + r.stopped.join(', ') : 'Nothing was running.';
+  } catch (e) { showError(e); camChanged(); }
 }
 async function switchCam() {
   const name = document.getElementById('cam-list').value;

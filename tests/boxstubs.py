@@ -165,9 +165,11 @@ class FakeBox(object):
         os.mkdir(self.root)
         os.mkdir(self.proc)
         self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
-                       softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR)
+                       softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR, softcam._kill)
         softcam.TMP_DIR = self.dir
         softcam.ROOT, softcam.PROC_DIR = self.root, self.proc
+        self.killed = []  # (pid, signal) of every kill, in order
+        softcam._kill = self.kill
         core.E2DIR = self.dir
         export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
         export.PICON_DIR = self.picons
@@ -180,7 +182,7 @@ class FakeBox(object):
 
     def close(self):
         (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
-         softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR) = self._saved
+         softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR, softcam._kill) = self._saved
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):
@@ -204,11 +206,24 @@ class FakeBox(object):
             f.write(content)
         return os.path.realpath(real)
 
-    def process(self, pid, path, deleted=False):
-        """A running process of the program at path (a /proc/<pid>/exe link)."""
+    def process(self, pid, path=None, deleted=False, cmdline=None):
+        """A running process: of the program at path (a /proc/<pid>/exe link), and/or with this
+        command line (a list of arguments, as /proc/<pid>/cmdline holds them)."""
         os.makedirs(os.path.join(self.proc, str(pid)))
-        target = os.path.realpath(os.path.join(self.root, path.lstrip("/"))) + (" (deleted)" if deleted else "")
-        os.symlink(target, os.path.join(self.proc, str(pid), "exe"))
+        if path:
+            target = os.path.realpath(os.path.join(self.root, path.lstrip("/"))) + (" (deleted)" if deleted else "")
+            os.symlink(target, os.path.join(self.proc, str(pid), "exe"))
+        if cmdline:
+            with open(os.path.join(self.proc, str(pid), "cmdline"), "wb") as f:
+                f.write(b"".join(a.encode() + b"\0" for a in cmdline))
+
+    def kill(self, pid, sig):
+        """os.kill stand-in: records the kill and ends the process."""
+        self.killed.append((pid, sig))
+        d = os.path.join(self.proc, str(pid))
+        if not os.path.isdir(d):
+            raise ProcessLookupError(pid)
+        shutil.rmtree(d)
 
     def point_softcam(self, name):
         """What the switch command does on the box: (re)point the link."""

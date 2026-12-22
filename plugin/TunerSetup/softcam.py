@@ -12,11 +12,12 @@ WAIT_MS the switch therefore stops waiting: done if the link points to the new s
 ever killed (that could leave no softcam running): abort means going back to the previous one."""
 import os
 import re
+import signal
 import time
 
 from enigma import eConsoleAppContainer, eTimer
 
-from .core import Job, Json, controller, log
+from .core import Busy, Job, Json, controller, log
 
 INIT_DIR = "/etc/init.d"
 TMP_DIR = "/tmp"
@@ -134,6 +135,66 @@ def running() -> Json:
 
 def summary() -> Json:
     return dict({"current": current(), "softcams": softcams()}, **running())
+
+
+# ---------------------------------------------------------------- force stop
+
+SIGKILL = getattr(signal, "SIGKILL", 9)
+_kill = os.kill  # replaced in the tests
+
+
+def _start_script_pids() -> list[int]:
+    """Shells still running a softcam start script ("sh /etc/init.d/softcam start" from a switch,
+    "/etc/rc5.d/S50softcam start" from boot, ...: any link resolving to a softcam.* script). Such a
+    script waits on its softcam (UltraCam's runs it in the foreground); killed, the softcam would
+    let it go on, and UltraCam-OScam's would then start oscam-emu."""
+    init_dir = os.path.realpath(INIT_DIR)
+    out: list[int] = []
+    try:
+        pids = [d for d in os.listdir(PROC_DIR) if d.isdigit()]
+    except OSError:
+        return out
+    for pid in pids:
+        try:
+            with open(os.path.join(PROC_DIR, pid, "cmdline"), "rb") as f:
+                args = f.read().decode("utf-8", "replace").split("\0")[:-1]
+        except OSError:
+            continue
+        if len(args) < 2 or args[-1] != "start":
+            continue
+        for arg in args[:-1]:
+            script = os.path.realpath(os.path.join(INIT_DIR, arg))  # arg may be relative to init.d
+            if os.path.dirname(script) == init_dir and os.path.basename(script).startswith(PREFIX):
+                out.append(int(pid))
+                break
+    return sorted(out)
+
+
+def stop_all() -> Json:
+    """Kill every softcam program running (any softcam's, found as in running()), after ending the
+    start scripts still running, which would otherwise go on and start their next program once
+    theirs dies. The choice (the link) is kept. Busy while a job runs (a switch would race this)."""
+    ctl = controller()
+    if ctl.busy():
+        raise Busy("A %s is running: wait for it to end" % ctl.current_job().kind)
+    scripts = _start_script_pids()
+    killed: list[str] = []
+    for pid in scripts:
+        _try_kill(pid)
+    for p in running()["running"]:
+        for pid in p["pids"]:
+            _try_kill(pid)
+        killed.append("%s (%s)" % (p["program"], ", ".join(str(pid) for pid in p["pids"])))
+    log("softcam: stop all: %s; start scripts ended: %s" % (", ".join(killed) or "nothing running", scripts or "none"))
+    time.sleep(0.2)  # killed processes are gone almost at once
+    return dict(summary(), stopped=killed, scripts_ended=len(scripts))
+
+
+def _try_kill(pid: int) -> None:
+    try:
+        _kill(pid, SIGKILL)
+    except OSError:  # already gone
+        pass
 
 
 def _label(name: str) -> str:
