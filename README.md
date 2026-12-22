@@ -135,7 +135,14 @@ directly (by `id`, else by name), and back/forward move between channels.
   H.264/AAC (HD 1280x720 2.5 Mbit/s, SD 1024x576 1.2 Mbit/s, Low 640x360 0.6 Mbit/s), and relays
   the stream from port 8001. Browsers can't read port 8001 directly: it sends no CORS headers and
   is a different origin, so the plugin relays it through OpenWebif's port. The page plays it with
-  mpegts.js 1.8.2 (Apache-2.0, `web/vendor/`).
+  mpegts.js 1.8.2 (Apache-2.0, `web/vendor/`), with two patches for Safari/WebKit (described at
+  the top of the file; keep them when updating the library, and raise the `?v=` number in
+  `watch.html`, since browsers cache the file a day). iPhone Safari stopped after ~4 s with
+  "Media failed to decode": the box's encoder sends a different SPS from its 2nd keyframe on
+  (same decoding fields, but its VUI block dropped), and mpegts.js passes in-band SPS/PPS on
+  to the decoder. On Safari they are now left out (the init segment's SPS stays in force), and
+  AAC is declared as plain AAC (`mp4a.40.2`) instead of HE-AAC, as on Android. `watch?debug` shows the player's log
+  under the picture, with a Copy button, for browsers that can't be inspected from a PC.
 - A channel starts in about 2–3 s. If the encoder produces nothing within 8 s, the stream answers
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels

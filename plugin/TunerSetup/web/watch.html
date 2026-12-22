@@ -40,6 +40,12 @@
   #overlay { position:absolute; color:#d5dae2; font-size:15px; text-align:center; padding:10px 16px; margin:20px; pointer-events:none;
              background:rgba(0,0,0,.6); border-radius:8px; }  /* readable over the picture too */
   .info { padding:12px 16px; border-top:1px solid var(--line); display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+  /* one short row, so the channel list keeps its room on phones */
+  #debug-panel:not([hidden]) { display:flex; gap:10px; align-items:flex-start; padding:6px 16px; border-top:1px solid var(--line); }
+  #debug-panel .bar { display:flex; flex-direction:column; gap:4px; color:var(--muted); font-size:12px; max-width:110px; }
+  #debug-copy { font:inherit; font-size:14px; padding:7px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  #debug { box-sizing:border-box; flex:1; min-width:0; height:calc(3 * 1.4em + 10px); margin:0; padding:4px 6px; font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;
+           border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); resize:vertical; }
   .info .title { font-size:18px; font-weight:600; }
   .info .epg { color:var(--muted); }
   .info .right { margin-left:auto; display:flex; gap:10px; align-items:center; }
@@ -90,12 +96,73 @@
         <select id="quality"></select>
       </div>
     </div>
+    <div id="debug-panel" hidden>
+      <div class="bar"><button id="debug-copy" type="button">Copy log</button><span id="debug-copied" role="status"></span></div>
+      <textarea id="debug" readonly spellcheck="false" aria-label="Player log"></textarea>
+    </div>
   </main>
 </div>
-<script src="mpegts.js"></script>
+<script src="mpegts.js?v=2"></script>  <!-- ?v: a new number after each change to the library (it is cached a day) -->
 <script>
 const video = document.getElementById('video');
 const overlay = document.getElementById('overlay');
+
+// Diagnostics: watch?debug shows what the player and the video element do, for browsers that can't
+// be tested from a PC (iPhone Safari). The first line is the state each second, then the newest event.
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const dbgBox = document.getElementById('debug');
+const dbgLines = [];
+const dbgT0 = performance.now();
+let dbgState = '', dbgSpeed = '';
+// not while the box has the focus: the user may be selecting text in it
+function dbgRender() { if (document.activeElement !== dbgBox) dbgBox.value = dbgText(); }
+function dbgText() { return dbgState + '\n' + dbgLines.map(l => l.t + '  ' + l.msg + (l.n > 1 ? '  ×' + l.n : '')).join('\n'); }
+function dbg(msg) {
+  if (!DEBUG) return;
+  if (dbgLines.length && dbgLines[0].msg === msg) dbgLines[0].n++;
+  else dbgLines.unshift({ t: ((performance.now() - dbgT0) / 1000).toFixed(1).padStart(6), msg, n: 1 });
+  dbgLines.length = Math.min(dbgLines.length, 200);
+  dbgRender();
+}
+if (DEBUG) {
+  document.getElementById('debug-panel').hidden = false;
+  // Copy: Safari has no navigator.clipboard over plain http, so select the text and use execCommand
+  document.getElementById('debug-copy').onclick = async () => {
+    const text = dbgText(), said = document.getElementById('debug-copied');
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+    if (!ok) {
+      dbgBox.value = text;
+      dbgBox.focus();
+      dbgBox.setSelectionRange(0, text.length);
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      dbgBox.blur();
+    }
+    said.textContent = ok ? 'Copied: paste it in the chat' : 'Copy failed: select the text and copy it';
+    setTimeout(() => { said.textContent = ''; }, 4000);
+  };
+  dbg(navigator.userAgent);
+  dbg('address: ' + location.pathname + location.search);
+  // the experiments asked in the address, shown beside the Copy button before anything plays
+  const asked = [...new URLSearchParams(location.search)].filter(([k]) => k !== 'debug').map(([k, v]) => k + '=' + v);
+  document.getElementById('debug-copied').textContent = asked.length ? 'Test: ' + asked.join(', ') : 'No test switch';
+  dbg('MediaSource: ' + typeof self.MediaSource + ', ManagedMediaSource: ' + typeof self.ManagedMediaSource
+      + (window.mpegts ? ', mpegts ' + (mpegts.version || '') + ' ' + JSON.stringify(mpegts.getFeatureList()) : ', mpegts not loaded'));
+  if (window.mpegts) {
+    mpegts.LoggingControl.enableAll = true;
+    mpegts.LoggingControl.addLogListener((type, str) => dbg(type + ' ' + str));
+  }
+  for (const ev of ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'playing', 'waiting', 'stalled', 'suspend',
+                    'pause', 'ended', 'seeking', 'seeked', 'durationchange', 'emptied', 'error'])
+    video.addEventListener(ev, () => dbg('video ' + ev + (ev === 'durationchange' ? ' ' + video.duration : '')
+      + (ev === 'error' && video.error ? ' ' + video.error.code + ' ' + video.error.message : '')));
+  setInterval(() => {
+    const b = [];
+    for (let i = 0; i < video.buffered.length; i++) b.push(video.buffered.start(i).toFixed(1) + '–' + video.buffered.end(i).toFixed(1));
+    dbgState = `time ${video.currentTime.toFixed(1)}  buffered ${b.join(' ') || 'none'}  duration ${video.duration}  ready ${video.readyState}  ${video.paused ? 'paused' : 'playing'}${dbgSpeed}`;
+    dbgRender();
+  }, 1000);
+}
 let player = null, items = [], current = null, epgTimer = null, errored = false;
 let bouquets = [], listFile = '', applying = false;  // listFile: the file of the list shown
 
@@ -254,12 +321,29 @@ function play(it) {
   const q = document.getElementById('quality').value;
   // absolute URL: the player fetches from a Web Worker, which can't resolve relative URLs
   const url = new URL('stream?ref=' + encodeURIComponent(it.ref) + '&q=' + q, location.href).href;
-  player = mpegts.createPlayer({ type: 'mpegts', isLive: true, url },
-    { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
-      liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1 });
+  const source = { type: 'mpegts', isLive: true, url };
+  const config = { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
+                   liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1 };
+  // with ?debug, experiments for a browser that fails: &fixgap=0 &worker=0 &chase=0 (mpegts.js ignores hasAudio/hasVideo for MPEG-TS)
+  const tries = [];
+  if (DEBUG) {
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('fixgap') === '0') { config.fixAudioTimestampGap = false; tries.push('no audio gap filling'); }
+    if (qs.get('worker') === '0') { config.enableWorker = false; tries.push('no worker'); }
+    if (qs.get('chase') === '0') { config.liveBufferLatencyChasing = false; tries.push('no latency chasing'); }
+  }
+  player = mpegts.createPlayer(source, config);
   errored = false;
+  if (DEBUG) {
+    dbg('play ' + it.name + ', quality ' + q + (tries.length ? ', trying: ' + tries.join(', ') : ''));
+    player.on(mpegts.Events.MEDIA_INFO, m => dbg(`media: ${m.mimeType} ${m.width}x${m.height} ${m.fps || '?'} fps, audio ${m.audioCodec} ${m.audioSampleRate || ''}`));
+    player.on(mpegts.Events.LOADING_COMPLETE, () => dbg('the stream ended (loading complete)'));
+    player.on(mpegts.Events.RECOVERED_EARLY_EOF, () => dbg('recovered early EOF'));
+    player.on(mpegts.Events.STATISTICS_INFO, s => { dbgSpeed = `  ${Math.round(s.speed || 0)} KB/s  frames ${s.decodedFrames || 0} dropped ${s.droppedFrames || 0}`; });
+  }
   player.on(mpegts.Events.ERROR, (type, detail, info) => {
     const code = info && info.code;
+    dbg(`player error: ${type} ${detail} ${JSON.stringify(info)}`);
     errored = true;
     setTimeout(stopPlayer, 0);  // no retries; the message stays until another channel is chosen
     setOverlay(code === 409 ? 'The receiver is busy (detection or scan running).'
