@@ -2,6 +2,7 @@
 import json
 import unittest
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 
 from boxstubs import FakeBox, Request, ref
 from TunerSetup import core, export, web
@@ -95,6 +96,50 @@ class ExportApi(Base):
             data = json.loads(web.Api().render(req))
             self.assertEqual(req.code, 400, raw)
             self.assertIn("error", data)
+
+
+class PageScreens(unittest.TestCase):
+    """index.html: the menu's screens and the sections that make them up must match."""
+
+    @classmethod
+    def setUpClass(cls):
+        class Collect(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.links, self.sections, self.ids = [], [], []
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if "id" in a:
+                    self.ids.append(a["id"])
+                if tag == "a" and "data-screen" in a:
+                    self.links.append((a["data-screen"], a.get("href")))
+                if tag == "section":
+                    self.sections.append(a.get("data-screen"))
+
+        with open(web.PAGE, encoding="utf-8") as f:
+            cls.text = f.read()
+        cls.page = Collect()
+        cls.page.feed(cls.text)
+
+    def test_every_menu_link_has_a_screen_and_every_screen_a_link(self):
+        linked = [s for s, _ in self.page.links]
+        self.assertEqual(len(linked), len(set(linked)))
+        self.assertEqual(set(linked), {s for s in self.page.sections if s})
+        for s, href in self.page.links:
+            self.assertEqual(href, "#" + s)
+
+    def test_the_script_knows_every_screen(self):
+        for s, _ in self.page.links:
+            self.assertRegex(self.text, r"\b%s: '" % s)
+
+    def test_only_the_job_card_is_on_every_screen(self):
+        self.assertEqual(self.page.sections.count(None), 1)
+
+    def test_no_element_id_is_a_screen_name(self):
+        # the browser would scroll to that element instead of the top of the screen
+        self.assertFalse({s for s, _ in self.page.links} & set(self.page.ids))
+        self.assertEqual(len(self.page.ids), len(set(self.page.ids)))
 
 
 class BeforeThePluginStarts(Base):

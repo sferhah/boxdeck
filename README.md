@@ -28,6 +28,11 @@ Open **http://192.168.52.184/tunersetup/** (also on port 8099), or on the TV: Pl
 Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 
+The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
+Tuners and dishes, Scan channels, Favourites lists, Export for IPTV apps, Softcam, Plugins, and a
+link to Watch channels. The address names the screen (`/tunersetup/#plugins`), so a reload or a
+bookmark keeps it. A running job shows on every screen, with a dot on its screen's menu entry.
+
 1. **Detect dishes:** for every satellite tuner and port A–D it tunes transponders of common
    satellites until something locks, reads the network tables, then confirms the satellite by
    probing transponders only that satellite carries. Takes ~20 s per connected port and ~1 min per
@@ -39,7 +44,7 @@ TV screen also shows the page's address as a QR code, to open it on a phone or t
 4. **Favourites:** for each favourites list counts playable entries, dead entries (on a satellite
    you receive but no longer broadcast) and entries for satellites this box isn't set up for.
    "Remove dead" removes only the dead ones, after a backup.
-5. **Softcam** (just below Tuners on the page): chooses which softcam runs for the whole receiver (the program that decrypts channels with the card in
+5. **Softcam** (its own screen on the page): chooses which softcam runs for the whole receiver (the program that decrypts channels with the card in
    the receiver's card reader), from the start scripts `/etc/init.d/softcam.<name>` on the box. It
    works the openATV way: stops the running softcam, points the link `/etc/init.d/softcam` to the
    chosen script and starts it, so the choice also holds after a restart. A popup shows the three
@@ -55,7 +60,7 @@ TV screen also shows the page's address as a QR code, to open it on a phone or t
    kills every softcam program running and any softcam start script still waiting on one, without
    changing the choice: the chosen softcam starts again at the next restart, or with **Start**
    (the Switch button's label when the chosen softcam isn't running). Refused while a job runs.
-6. **Plugins** (at the bottom of the page): the installed plugins (folders in
+6. **Plugins** (its own screen on the page): the installed plugins (folders in
    `Plugins/Extensions` and `Plugins/SystemPlugins`), with title and description, opkg package and
    version (or "no package"), and size (all the package's files). Tick plugins and **Remove
    ticked**: a job backs each one up to `/home/root/tunersetup-backups/plugins` (`.tar.gz` and a

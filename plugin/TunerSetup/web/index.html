@@ -9,10 +9,34 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --ink:#e7eaf0; --muted:#98a1b0; --line:#2d333c; --accent:#6ea2ff; --ok:#5cc27f; --warn:#e0a24a; --bad:#ff7b72; } }
   * { box-sizing:border-box; }
   body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:18px 24px 6px; max-width:1100px; margin:auto; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
-  header h1 { font-size:22px; margin:0; }
-  header .sub { color:var(--muted); }
-  main { max-width:1100px; margin:auto; padding:8px 24px 40px; display:grid; gap:16px; }
+  /* a menu on the left, one screen at a time on the right; on a phone the menu slides in from the burger */
+  .layout { display:flex; min-height:100vh; }
+  #menu { width:230px; flex:none; position:sticky; top:0; height:100vh; overflow-y:auto; background:var(--card); border-right:1px solid var(--line); padding:18px 10px; display:flex; flex-direction:column; gap:2px; }
+  #menu h1 { font-size:19px; margin:0 10px 2px; }
+  #menu .sub { color:var(--muted); font-size:13px; margin:0 10px 14px; }
+  #menu a { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; color:var(--ink); text-decoration:none; }
+  #menu a:hover { background:var(--bg); }
+  #menu a[aria-current=page] { background:color-mix(in srgb, var(--accent) 15%, transparent); color:var(--accent); font-weight:600; }
+  #menu a.busy::after { content:''; margin-left:auto; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
+  #menu hr { border:0; border-top:1px solid var(--line); margin:10px 6px; width:auto; }
+  #menu a.watch { color:var(--accent); font-weight:600; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .content { flex:1; min-width:0; }
+  .topbar { display:none; }
+  #menu-backdrop { display:none; }
+  main { max-width:1100px; padding:20px 24px 40px; display:grid; gap:16px; }
+  @media (max-width: 800px) {
+    #menu { position:fixed; left:0; top:0; z-index:20; transform:translateX(-100%); transition:transform .2s ease, visibility .2s; box-shadow:0 0 24px rgba(0,0,0,.25); visibility:hidden; }
+    body.menu-open #menu { transform:none; visibility:visible; }
+    body.menu-open #menu-backdrop { display:block; position:fixed; inset:0; z-index:19; background:rgba(0,0,0,.4); }
+    .topbar { display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:10; background:var(--card); border-bottom:1px solid var(--line); padding:8px 12px; }
+    .topbar b { font-size:17px; }
+    #burger { background:transparent; border-color:transparent; color:var(--ink); padding:6px; line-height:0; }
+    #burger svg { width:24px; height:24px; }
+    main { padding:12px 10px 32px; gap:12px; }
+    section { padding:14px 12px; overflow-x:auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { #menu { transition:none; } #menu a.busy::after { animation:none; } }
   section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
   section h2 { font-size:17px; margin:0 0 4px; }
   .hint { color:var(--muted); margin:0 0 12px; font-size:14px; }
@@ -39,7 +63,7 @@
   pre { background:var(--bg); padding:10px; border-radius:6px; max-height:220px; overflow:auto; font-size:12.5px; margin:8px 0 0; white-space:pre-wrap; }
   .error { color:var(--bad); font-weight:600; }
   .sats { display:flex; gap:14px; flex-wrap:wrap; }
-  .nowrap, #tuners td:first-child { white-space:nowrap; }
+  .nowrap, #tuner-rows td:first-child { white-space:nowrap; }
   dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:20px 22px; width:min(560px, 92vw); }
   dialog::backdrop { background:rgba(0,0,0,.45); }
   dialog h2 { font-size:18px; margin:0 0 12px; }
@@ -54,22 +78,46 @@
 </style>
 </head>
 <body>
-<header>
+<div class="layout">
+<!-- The screens: each section names its screen in data-screen, each menu link the screen it shows -->
+<nav id="menu" aria-label="Screens">
   <h1>Tuner Setup</h1>
-  <span class="sub" id="boxinfo">Detect dishes, set up tuners, scan, check favourites</span>
-  <a href="watch" style="margin-left:auto; color:var(--accent); font-weight:600; text-decoration:none">▶ Watch channels</a>
-</header>
+  <p class="sub">Novaler 4K PRO</p>
+  <a href="#tuners" data-screen="tuners">Tuners and dishes</a>
+  <a href="#scan" data-screen="scan">Scan channels</a>
+  <a href="#favourites" data-screen="favourites">Favourites lists</a>
+  <a href="#export" data-screen="export">Export for IPTV apps</a>
+  <a href="#softcam" data-screen="softcam">Softcam</a>
+  <a href="#plugins" data-screen="plugins">Plugins</a>
+  <hr>
+  <a href="watch" class="watch">▶ Watch channels</a>
+</nav>
+<div id="menu-backdrop" onclick="openMenu(false)"></div>
+<div class="content">
+<div class="topbar">
+  <button id="burger" onclick="openMenu(true)" aria-label="Menu" aria-controls="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <b id="screen-title">Tuner Setup</b>
+</div>
 <main>
   <div id="global-error" class="error" hidden></div>
 
-  <section id="tuners-card">
+  <!-- the running job, on every screen while it runs -->
+  <section id="job-card" hidden>
+    <h2 id="job-title">Job</h2>
+    <div class="row"><div class="bar"><div id="job-bar"></div></div><span id="job-pct" class="num">0%</span>
+      <button class="danger" id="cancel" onclick="cancelJob()">Cancel</button></div>
+    <div class="msg" id="job-msg"></div>
+    <details><summary>Log</summary><pre id="job-log"></pre></details>
+  </section>
+
+  <section id="tuners-card" data-screen="tuners">
     <h2>Tuners</h2>
     <p class="hint">Current setup of the satellite tuners.</p>
     <table><thead><tr><th>Tuner</th><th>Mode</th><th>Port A</th><th>Port B</th><th>Port C</th><th>Port D</th></tr></thead>
-      <tbody id="tuners"></tbody></table>
+      <tbody id="tuner-rows"></tbody></table>
   </section>
 
-  <section id="softcam-card">
+  <section id="softcam-card" data-screen="softcam">
     <h2>Softcam</h2>
     <p class="hint">The program that decrypts channels with the card in the receiver's card reader. One runs for the whole receiver, whatever the tuner, port or satellite. The one chosen here also starts after a restart. Channels being watched lose their picture for a few seconds while it switches.</p>
     <div class="row">
@@ -82,24 +130,16 @@
     <div id="cam-warn" class="warn" role="status"></div>
   </section>
 
-  <section id="job-card" hidden>
-    <h2 id="job-title">Job</h2>
-    <div class="row"><div class="bar"><div id="job-bar"></div></div><span id="job-pct" class="num">0%</span>
-      <button class="danger" id="cancel" onclick="cancelJob()">Cancel</button></div>
-    <div class="msg" id="job-msg"></div>
-    <details><summary>Log</summary><pre id="job-log"></pre></details>
-  </section>
-
-  <section>
-    <h2>1. Detect dishes</h2>
+  <section data-screen="tuners">
+    <h2>Detect dishes</h2>
     <p class="hint">Tries every DiSEqC switch port, recognises the satellite from what it broadcasts, and proposes a setup. Live TV stops while it runs (about 1 minute per empty port).</p>
     <div class="row" id="detect-tuners"></div>
     <div class="row"><button id="detect-btn" onclick="startDetect()">Detect</button></div>
     <div id="detect-result"></div>
   </section>
 
-  <section>
-    <h2>2. Scan channels</h2>
+  <section data-screen="scan">
+    <h2>Scan channels</h2>
     <p class="hint">Scans the satellites set up on the tuners and adds new channels to the channel list. Live TV stops during the scan.</p>
     <div class="sats" id="scan-sats"></div>
     <div class="row">
@@ -111,15 +151,15 @@
     <div id="scan-result"></div>
   </section>
 
-  <section>
-    <h2>3. Favourites lists</h2>
+  <section data-screen="favourites">
+    <h2>Favourites lists</h2>
     <p class="hint">Checks which entries of each favourites list still exist in the channel list. Dead entries are channels that are no longer broadcast where the list expects them.</p>
     <div class="row"><button class="secondary" onclick="loadFavourites()">Check favourites</button></div>
     <div id="fav-result"></div>
   </section>
 
-  <section>
-    <h2>4. Export for IPTV apps</h2>
+  <section data-screen="export">
+    <h2>Export for IPTV apps</h2>
     <p class="hint">One playlist (M3U) with the chosen favourites lists, plus a TV guide (XMLTV), for an IPTV app on another device. Tick lists and streams, then enter the two addresses below in the app. Press Save to apply the ticked lists: both addresses always give the saved lists. The streams only change the playlist address, so after changing them, enter the new playlist address in the app.</p>
     <div class="row"><button class="secondary" onclick="exportAll(true)">All</button><button class="secondary" onclick="exportAll(false)">None</button></div>
     <div class="sats" id="exp-lists"></div>
@@ -137,7 +177,7 @@
     </tbody></table>
   </section>
 
-  <section id="plugins-card">
+  <section id="plugins-card" data-screen="plugins">
     <h2>Plugins</h2>
     <p class="hint">The plugins installed on the receiver. Tick the ones to remove: each is backed up on the receiver first, and Restore puts it back. The TV's menus change once the TV interface restarts.</p>
     <div class="row">
@@ -156,6 +196,8 @@
     <div id="plug-backups" class="msg">None yet.</div>
   </section>
 </main>
+</div>
+</div>
 
 <dialog id="cam-dialog" aria-labelledby="cam-d-title">
   <h2 id="cam-d-title">Switching softcam</h2>
@@ -207,8 +249,47 @@ function showError(e) {
 function posLabel(p) { p = +p; return ((p <= 1800 ? p : 3600 - p) / 10).toFixed(1) + '°' + (p <= 1800 ? 'E' : 'W'); }
 function satName(p) { return state.sats[p] || posLabel(p); }
 
+// Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
+// data is loaded at the start, as before, so switching is instant.
+const SCREENS = { tuners: 'Tuners and dishes', scan: 'Scan channels', favourites: 'Favourites lists',
+                  export: 'Export for IPTV apps', softcam: 'Softcam', plugins: 'Plugins' };
+const JOB_SCREEN = { detect: 'tuners', scan: 'scan', softcam: 'softcam', plugins: 'plugins' };
+let currentScreen = 'tuners';
+function showScreen() {
+  const name = location.hash.slice(1);
+  currentScreen = Object.hasOwn(SCREENS, name) ? name : 'tuners';
+  for (const s of document.querySelectorAll('main section[data-screen]')) s.hidden = s.dataset.screen !== currentScreen;
+  for (const a of document.querySelectorAll('#menu a[data-screen]'))
+    if (a.dataset.screen === currentScreen) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  document.getElementById('screen-title').textContent = SCREENS[currentScreen];
+  document.title = SCREENS[currentScreen] + ' · Tuner Setup';
+  showJobCard();
+  openMenu(false);
+  window.scrollTo(0, 0);
+}
+// The job card: on every screen while the job runs (with a dot on its screen's menu entry), then on its own screen only
+function showJobCard() {
+  const job = state.job, running = !!job && job.state === 'running';
+  document.getElementById('job-card').hidden = !job || (!running && JOB_SCREEN[job.kind] !== currentScreen);
+  for (const a of document.querySelectorAll('#menu a[data-screen]')) {
+    const busy = running && JOB_SCREEN[job.kind] === a.dataset.screen;
+    a.classList.toggle('busy', busy);
+    a.title = busy ? 'Running now' : '';
+  }
+}
+// The burger's menu, on a narrow screen: it slides in over the page; a link, the backdrop or Escape closes it
+function openMenu(on) {
+  document.body.classList.toggle('menu-open', on);
+  document.getElementById('burger').setAttribute('aria-expanded', String(on));
+  if (on) (document.querySelector('#menu a[aria-current]') || document.querySelector('#menu a')).focus();
+}
+window.addEventListener('hashchange', showScreen);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) openMenu(false); });
+// a link to the screen already shown changes no hash: still close the menu
+document.getElementById('menu').addEventListener('click', e => { if (e.target.closest('a')) openMenu(false); });
+
 function renderTuners() {
-  const tb = document.getElementById('tuners'); tb.replaceChildren();
+  const tb = document.getElementById('tuner-rows'); tb.replaceChildren();
   const dt = document.getElementById('detect-tuners'); dt.replaceChildren();
   const ss = document.getElementById('scan-sats'); ss.replaceChildren();
   const seen = new Set();
@@ -231,9 +312,8 @@ function renderTuners() {
 
 function renderJob(job) {
   state.job = job;
-  const card = document.getElementById('job-card');
-  if (!job) { card.hidden = true; return; }
-  card.hidden = false;
+  showJobCard();
+  if (!job) return;
   const running = job.state === 'running';
   const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam',
                    plugins: (job.params || {}).action === 'restore' ? 'Restoring a plugin' : 'Removing plugins' };
@@ -761,6 +841,7 @@ async function followRestart() {
 }
 function closeRestart() { document.getElementById('restart-dialog').close(); }
 
+showScreen();
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
   refresh();
