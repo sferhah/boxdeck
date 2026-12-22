@@ -12,8 +12,16 @@
   header { display:flex; align-items:center; gap:16px; padding:10px 16px; border-bottom:1px solid var(--line); }
   header h1 { font-size:17px; margin:0; }
   header a { color:var(--accent); text-decoration:none; }
-  .layout { flex:1; display:grid; grid-template-columns:340px 1fr; min-height:0; }
+  .layout { flex:1; display:grid; grid-template-columns:220px 320px minmax(0,1fr); grid-template-rows:minmax(0,1fr); min-height:0; }
   aside { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--panel); }
+  #bouquets { overflow-y:auto; padding:6px 0; }
+  .bq { display:flex; gap:8px; align-items:baseline; width:100%; padding:8px 12px; border:0; border-left:3px solid transparent;
+        background:none; color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+  .bq:hover { background:#1f252e; }
+  .bq.sel { background:var(--sel); border-left-color:var(--accent); }
+  .bq .bname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bq .count { color:var(--muted); font-size:12px; }
+  .col-head { padding:10px 12px 6px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
   .controls { padding:10px; display:grid; gap:8px; border-bottom:1px solid var(--line); }
   select, input[type=search] { width:100%; font:inherit; padding:7px 9px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
   #list { overflow-y:auto; flex:1; }
@@ -37,8 +45,13 @@
   .info select { width:auto; }
   .err { color:var(--bad); }
   @media (max-width: 760px) {
-    .layout { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
-    aside { order:2; }
+    .layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
+    main { order:1; } #lists { order:2; } #channels { order:3; }
+    aside { border-right:0; }
+    #lists .col-head { display:none; }
+    #bouquets { display:flex; overflow-x:auto; padding:0; border-bottom:1px solid var(--line); }  /* a row of tabs */
+    .bq { width:auto; flex:none; border-left:0; border-bottom:3px solid transparent; }
+    .bq.sel { border-bottom-color:var(--accent); }
     .stage { flex:none; aspect-ratio:16/9; }
   }
 </style>
@@ -50,9 +63,12 @@
   <span id="status" style="color:var(--muted)"></span>
 </header>
 <div class="layout">
-  <aside>
+  <aside id="lists">
+    <div class="col-head">Lists</div>
+    <nav id="bouquets" aria-label="Favourites lists"></nav>
+  </aside>
+  <aside id="channels">
     <div class="controls">
-      <select id="bouquet" aria-label="Favourites list"></select>
       <input type="search" id="search" placeholder="Search channels" aria-label="Search channels">
     </div>
     <div id="list"></div>
@@ -80,8 +96,29 @@
 const video = document.getElementById('video');
 const overlay = document.getElementById('overlay');
 let player = null, items = [], current = null, epgTimer = null, errored = false;
-let bouquets = [], applying = false;
-const bsel = () => document.getElementById('bouquet');
+let bouquets = [], listFile = '', applying = false;  // listFile: the file of the list shown
+
+function renderBouquets() {
+  const nav = document.getElementById('bouquets');
+  nav.replaceChildren();
+  for (const b of bouquets) {
+    const btn = document.createElement('button');
+    btn.className = 'bq' + (b.file === listFile ? ' sel' : '');
+    btn.title = b.name;
+    if (b.file === listFile) btn.setAttribute('aria-current', 'true');
+    btn.append(Object.assign(document.createElement('span'), { className: 'bname', textContent: b.name }),
+               Object.assign(document.createElement('span'), { className: 'count', textContent: b.channels }));
+    btn.onclick = () => { if (b.file !== listFile) loadBouquet(b.file); };
+    nav.append(btn);
+  }
+  // bring the chosen list into view within the column only (scrollIntoView could scroll the page)
+  const sel = nav.querySelector('.sel');
+  if (sel) {
+    const n = nav.getBoundingClientRect(), s = sel.getBoundingClientRect();
+    if (s.top < n.top || s.bottom > n.bottom) nav.scrollTop += s.top - n.top - (n.height - s.height) / 2;
+    if (s.left < n.left || s.right > n.right) nav.scrollLeft += s.left - n.left - (n.width - s.width) / 2;
+  }
+}
 
 // The URL fragment says where we are, as URLSearchParams:
 //   watch#list=7-0-w-fav-algeria&ch=berbere-tv&id=1f4.3e8.2.e080000
@@ -103,7 +140,7 @@ function listToken(b) {
 function setHash(replace) {
   if (applying) return;
   const p = new URLSearchParams();
-  const b = bouquets.find(x => x.file === bsel().value);
+  const b = bouquets.find(x => x.file === listFile);
   if (b) p.set('list', listToken(b));
   const inList = current && items.find(i => i.ref === current.ref);
   if (inList) {
@@ -131,7 +168,7 @@ async function applyHash() {
     }
     const l = p.get('list'), id = p.get('id'), ch = p.get('ch');
     const b = l && (bouquets.find(x => x.file === l) || bouquets.find(x => listToken(x) === l));
-    if (b && b.file !== bsel().value) { bsel().value = b.file; await loadBouquet(b.file); }
+    if (b && b.file !== listFile) await loadBouquet(b.file);
     const it = (id && playable().find(i => chId(i.ref) === id.toLowerCase() || i.ref === id))
             || (ch && playable().find(i => slug(i.name) === ch));
     if (!it) return false;
@@ -177,10 +214,14 @@ function renderList() {
 }
 
 async function loadBouquet(file) {
+  listFile = file;
   localStorage.setItem('ts.bouquet', file);
+  renderBouquets();
   try {
     const d = await api('channels?bouquet=' + encodeURIComponent(file));
+    if (file !== listFile) return;  // another list was chosen meanwhile
     items = d.items; renderList();
+    document.getElementById('list').scrollTop = 0;
   } catch (e) { setOverlay(e.message, true); }
   setHash();
 }
@@ -233,7 +274,6 @@ video.addEventListener('playing', () => { if (!errored) setOverlay(''); });
 video.addEventListener('waiting', () => { if (current && !errored) setOverlay('Buffering…'); });
 
 document.getElementById('search').addEventListener('input', renderList);
-document.getElementById('bouquet').addEventListener('change', e => loadBouquet(e.target.value));
 document.getElementById('quality').addEventListener('change', e => { localStorage.setItem('ts.quality', e.target.value); if (current) play(current); });
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || !current) return;
@@ -243,7 +283,7 @@ document.addEventListener('keydown', e => {
   const n = ok[(i + (e.key === 'ArrowDown' ? 1 : -1) + ok.length) % ok.length];
   if (n) { e.preventDefault(); play(n); }
 });
-setInterval(() => { const f = document.getElementById('bouquet').value; if (f) api('channels?bouquet=' + encodeURIComponent(f)).then(d => { items = d.items; renderList(); }).catch(() => {}); }, 120000);
+setInterval(() => { const f = listFile; if (f) api('channels?bouquet=' + encodeURIComponent(f)).then(d => { if (f === listFile) { items = d.items; renderList(); } }).catch(() => {}); }, 120000);
 
 (async () => {
   try {
@@ -252,12 +292,10 @@ setInterval(() => { const f = document.getElementById('bouquet').value; if (f) a
     for (const q of qs) qsel.append(new Option(q.label, q.id));
     qsel.value = localStorage.getItem('ts.quality') || 'hd';
     const b = bouquets = (await api('bouquets')).bouquets;
-    const sel = bsel();
-    for (const x of b) sel.append(new Option(`${x.name} (${x.channels})`, x.file));
     const saved = localStorage.getItem('ts.bouquet');
-    if (saved && b.some(x => x.file === saved)) sel.value = saved;
+    const first = saved && b.some(x => x.file === saved) ? saved : (b[0] && b[0].file);
     applying = true;  // the fragment, if any, decides the list: don't overwrite it yet
-    try { await loadBouquet(sel.value); } finally { applying = false; }
+    try { if (first) await loadBouquet(first); } finally { applying = false; }
     const st = await api('status');
     document.getElementById('status').textContent = st.busy ? 'Receiver busy: ' + st.job.kind : '';
     if (await applyHash()) return;  // watch#list/channel (or #ref=...) plays directly
