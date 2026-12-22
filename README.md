@@ -94,9 +94,11 @@ directly (by `id`, else by name), and back/forward move between channels.
 ### Export for IPTV apps
 
 Section 4 of the setup page: tick favourites lists and one or more streams (Original, or
-transcoded HD/SD/Low). The page saves the ticks on each change, in
-`/etc/enigma2/tunersetup-export.json` (before any save: every TV list except "Last Scanned", raw),
-and shows the two addresses with a copy icon. In the app on the other device (Apple TV…) enter:
+transcoded HD/SD/Low), then Save: it stores the ticks in `/etc/enigma2/tunersetup-export.json`
+(before any save: every TV list except "Last Scanned", raw). The page shows the two addresses with
+a copy icon; while the ticks differ from what is saved, it says "Not saved yet" and the copy icons
+are disabled, so a copied address always matches what the receiver gives. In the app on the other
+device (Apple TV…) enter:
 
 - Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?q=5`, the saved lists once per stream
   in `q`, one group per list and stream, named with the stream first (`raw - 7,0 W - Fav Algeria`,
@@ -109,7 +111,7 @@ and shows the two addresses with a copy icon. In the app on the other device (Ap
 The receiver builds both on each request. `q` holds the streams as bit flags, added up: raw=1,
 hd=2, sd=4, low=8 (5 = raw + sd, 15 = all four; `q=raw` alone still works; without `q`, raw
 only). Changing the lists needs nothing in the app; changing the streams gives a new playlist
-address to enter. With nothing ticked in a row, the page saves nothing and shows "Choose at least
+address to enter. With nothing ticked in a row, Save is disabled and the page shows "Choose at least
 one favourites list" or "Choose at least one stream quality" instead of the addresses. Both
 addresses also accept `bouquets=a.tv,b.tv` (list file names) to override the saved lists. A choice
 saved before streams became a checklist (`"quality":"low"`) is read as that one stream.
