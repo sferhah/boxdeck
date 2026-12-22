@@ -75,8 +75,10 @@
     <div class="row">
       <select id="cam-list" onchange="camChanged()" aria-label="Softcam"></select>
       <button id="cam-btn" onclick="switchCam()" disabled>Switch</button>
-      <span class="msg" id="cam-state"></span>
+      <span id="cam-state"></span>
+      <button class="secondary" onclick="loadSoftcam()" title="Check again what runs">Refresh</button>
     </div>
+    <div id="cam-warn" class="warn" role="status"></div>
   </section>
 
   <section id="job-card" hidden>
@@ -443,10 +445,24 @@ let cam = { current: null, shownJob: null, dialogJob: null, hiddenJob: null };
 async function loadSoftcam() {
   try {
     const s = await api('softcam');
+    const sel = document.getElementById('cam-list');
+    const picked = cam.current !== null && sel.value !== cam.current ? sel.value : null;  // chosen here, not switched yet
     cam.current = s.current;
-    document.getElementById('cam-list').replaceChildren(...s.softcams.map(n =>
-      el('option', Object.assign({ value: n }, n === s.current ? { selected: '' } : {}), n === 'None' ? 'None (no softcam)' : n)));
-    document.getElementById('cam-state').textContent = 'Active: ' + (s.current === 'None' ? 'none' : s.current);
+    const show = picked && s.softcams.includes(picked) ? picked : s.current;
+    sel.replaceChildren(...s.softcams.map(n =>
+      el('option', Object.assign({ value: n }, n === show ? { selected: '' } : {}), n === 'None' ? 'None (no softcam)' : n)));
+    // what the box is set to, and what actually runs (read from its processes)
+    const mine = s.running.filter(p => p.chosen), others = s.running.filter(p => !p.chosen);
+    const pids = p => `${p.program} (${p.pids.length > 1 ? 'processes' : 'process'} ${p.pids.join(', ')})`;
+    const st = document.getElementById('cam-state');
+    if (s.current === 'None') { st.textContent = 'Active: none'; st.className = 'msg'; }
+    else if (s.missing.length) {
+      st.textContent = `Active: ${s.current}, but not running` + (mine.length ? ` (missing: ${s.missing.join(', ')})` : '');
+      st.className = 'bad';
+    } else { st.textContent = `Active: ${s.current}, running: ` + mine.map(pids).join(', '); st.className = 'ok'; }
+    document.getElementById('cam-warn').textContent = others.length
+      ? `Also running: ${others.map(pids).join(', ')}, not part of ${s.current === 'None' ? 'the choice (none)' : s.current}. Two softcams at once can black out channels.`
+      : '';
     camChanged();
   } catch (e) { showError(e); }
 }
@@ -497,6 +513,7 @@ async function abortCam() {
 }
 function closeCamDialog() { document.getElementById('cam-dialog').close(); }
 // Hide, Close or Escape: a switch still running carries on, shown in the job card at the top
+window.addEventListener('focus', () => loadSoftcam());  // back on the page: check again what runs
 document.getElementById('cam-dialog').addEventListener('close', () => {
   if (state.job && state.job.state === 'running') cam.hiddenJob = state.job.id;
 });

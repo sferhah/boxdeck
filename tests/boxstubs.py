@@ -160,9 +160,14 @@ class FakeBox(object):
         self.lists = []  # [(file, title, lines)], written to bouquets.tv in this order
         self.init_d = os.path.join(self.dir, "init.d")  # stands in for /etc/init.d
         os.mkdir(self.init_d)
+        self.root = os.path.join(self.dir, "root")  # the box's file system, for the softcams' programs
+        self.proc = os.path.join(self.dir, "proc")  # stands in for /proc
+        os.mkdir(self.root)
+        os.mkdir(self.proc)
         self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
-                       softcam.TMP_DIR, softcam.WAIT_MS)
+                       softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR)
         softcam.TMP_DIR = self.dir
+        softcam.ROOT, softcam.PROC_DIR = self.root, self.proc
         core.E2DIR = self.dir
         export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
         export.PICON_DIR = self.picons
@@ -175,7 +180,7 @@ class FakeBox(object):
 
     def close(self):
         (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
-         softcam.TMP_DIR, softcam.WAIT_MS) = self._saved
+         softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR) = self._saved
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):
@@ -185,6 +190,25 @@ class FakeBox(object):
                 f.write("#!/bin/sh\n")
         if active is not None:
             self.point_softcam(active)
+
+    def script(self, name, text):
+        """A start script softcam.<name> with this text."""
+        with open(os.path.join(self.init_d, "softcam." + name), "w", newline="\n") as f:
+            f.write(text)
+
+    def file(self, path, content=b"\x7fELF fake binary"):
+        """A file of the box (a program by default: it starts like an ELF binary); its real path here."""
+        real = os.path.join(self.root, path.lstrip("/"))
+        os.makedirs(os.path.dirname(real), exist_ok=True)
+        with open(real, "wb") as f:
+            f.write(content)
+        return os.path.realpath(real)
+
+    def process(self, pid, path, deleted=False):
+        """A running process of the program at path (a /proc/<pid>/exe link)."""
+        os.makedirs(os.path.join(self.proc, str(pid)))
+        target = os.path.realpath(os.path.join(self.root, path.lstrip("/"))) + (" (deleted)" if deleted else "")
+        os.symlink(target, os.path.join(self.proc, str(pid), "exe"))
 
     def point_softcam(self, name):
         """What the switch command does on the box: (re)point the link."""

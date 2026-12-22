@@ -50,8 +50,90 @@ def current() -> str:
     return target[len(PREFIX):] if target.startswith(PREFIX) else NONE
 
 
+# ---------------------------------------------------------------- what actually runs
+#
+# The link only says which softcam is chosen. What runs comes from the processes: the programs a
+# start script launches (read from the script), matched against /proc/<pid>/exe. So the page can
+# say whether the chosen softcam runs, and warn when another softcam program runs next to it.
+
+ROOT = "/"  # the file system the paths in the scripts refer to (a test folder in the tests)
+PROC_DIR = "/proc"
+_PATH = re.compile(r"(?<![\w$.])(/[A-Za-z0-9._+-][A-Za-z0-9._+/-]*)")
+_NOT_PROGRAMS = ("/bin/", "/sbin/", "/usr/sbin/", "/dev/", "/proc/", "/sys/", "/tmp/", "/var/", "/etc/init.d/")
+
+
+def _rooted(path: str) -> str:
+    return os.path.realpath(os.path.join(ROOT, path.lstrip("/")))
+
+
+def _is_program(path: str) -> bool:
+    """An executable binary (ELF), not busybox (the shell utilities), a script or a config file."""
+    if not os.path.isfile(path) or os.path.basename(path) == "busybox":
+        return False
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def programs(name: str) -> list[str]:
+    """The programs (real paths) the start script of softcam name launches: the binaries it names,
+    and /usr/bin/<name> (scripts like oscam-emu's build that path from their own name)."""
+    try:
+        with open(os.path.join(INIT_DIR, PREFIX + name), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return []
+    candidates = set(_PATH.findall(text)) | {"/usr/bin/" + name, "/usr/local/bin/" + name}
+    found = set()
+    for c in candidates:
+        if c.startswith(_NOT_PROGRAMS):
+            continue
+        real = _rooted(c)
+        if _is_program(real):
+            found.add(real)
+    return sorted(found)
+
+
+def _processes() -> dict[str, list[int]]:
+    """{program (real path): [pids]} of every running process."""
+    out: dict[str, list[int]] = {}
+    try:
+        pids = [d for d in os.listdir(PROC_DIR) if d.isdigit()]
+    except OSError:
+        return out
+    for pid in pids:
+        link = os.path.join(PROC_DIR, pid, "exe")
+        if not os.path.islink(link):  # gone, or a kernel thread
+            continue
+        exe = os.path.realpath(link)  # the program's path (the link resolved)
+        if exe.endswith(" (deleted)"):  # the binary was replaced since it started
+            exe = exe[:-len(" (deleted)")]
+        out.setdefault(exe, []).append(int(pid))
+    return out
+
+
+def running() -> Json:
+    """What runs, against what is chosen. running: each softcam program that runs, with its pids,
+    the softcams whose scripts launch it, and whether it belongs to the chosen one; missing: the
+    chosen softcam's programs that don't run."""
+    chosen = current()
+    by_softcam = {n: programs(n) for n in softcams()}
+    expected = set(by_softcam.get(chosen, []))
+    procs = _processes()
+    found = []
+    for program in sorted(set(p for ps in by_softcam.values() for p in ps)):
+        if program in procs:
+            found.append({"program": os.path.basename(program), "pids": sorted(procs[program]),
+                          "softcams": [n for n, ps in by_softcam.items() if program in ps],
+                          "chosen": program in expected})
+    missing = [os.path.basename(p) for p in sorted(expected) if p not in procs]
+    return {"running": found, "missing": missing}
+
+
 def summary() -> Json:
-    return {"current": current(), "softcams": softcams()}
+    return dict({"current": current(), "softcams": softcams()}, **running())
 
 
 def _label(name: str) -> str:
@@ -221,6 +303,7 @@ class _Switch(object):
             job.end("error", "%s did not start (its start script ended with %s)" % (self.name, retval))
         else:
             job.end("done", "Softcam: %s%s" % (_label(self.name), still))
+        _report_processes(job)
 
     def _go_back(self) -> None:
         global _active
@@ -237,6 +320,18 @@ class _Switch(object):
         self.job.add("Abort asked during the %s step" % self.step)
         self._show()
         return True
+
+
+def _report_processes(job: Job) -> None:
+    """After a switch: what runs, in the job's log and result, so a softcam that didn't start, or
+    one still running next to the chosen one, shows."""
+    state = running()
+    job.result["processes"] = state
+    others = [p["program"] for p in state["running"] if not p["chosen"]]
+    if others:
+        job.add("Warning: also running: %s (not part of %s)" % (", ".join(others), _label(current())))
+    if state["missing"]:
+        job.add("Warning: not running: %s" % ", ".join(state["missing"]))
 
 
 _active: _Switch | None = None  # keeps the running switch (and its container) alive

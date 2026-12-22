@@ -48,6 +48,66 @@ class Listing(Base):
         self.assertEqual(softcam.current(), "None")
 
 
+class Processes(Base):
+    """What runs, read from the processes, against what the link says."""
+
+    def setUp(self):
+        super().setUp()
+        # shaped like the box's scripts
+        self.box.script("novacampro", "#!/bin/sh\ncase \"$1\" in\nstart)\n\tulimit -s 1024\n"
+                        "\t/usr/bin/novacampro --config-dir /etc/tuxbox/config/novacampro --daemon --pidfile /tmp/novacampro.pid\n"
+                        "\t;;\nstop)\n\tkill `cat /tmp/novacampro.pid` 2> /dev/null\n\tkillall -9 novacampro\n\t;;\nesac\n")
+        self.box.script("oscam-emu", "#!/bin/sh\nCAM=$(basename $(readlink -f $0) | sed s#^softcam\\.##)\n"
+                        "DAEMON=/usr/bin/$CAM\nPIDFILE=/var/tmp/${CAM}.pid\n$DAEMON --config-dir /etc/tuxbox/config/$CAM --daemon\n")
+        self.box.script("SupCam-OScam", "#!/bin/sh\n/usr/local/etc/oscammips --config-dir /usr/local/etc\n"
+                        "/usr/bin/oscam-emu --wait 0 --config-dir /etc/tuxbox/config\n"
+                        "wget -O /dev/null -q \"http://$IP/api/message?text=x\"\n")
+        self.novacampro = self.box.file("/usr/bin/novacampro")
+        self.oscam = self.box.file("/usr/bin/oscam-emu")
+        self.box.file("/etc/tuxbox/config/novacampro/oscam.conf", b"[global]\n")  # a config file, not a program
+        self.box.file("/bin/busybox")
+        self.box.point_softcam("novacampro")
+
+    def test_programs_come_from_the_scripts(self):
+        self.assertEqual(softcam.programs("novacampro"), [self.novacampro])
+        self.assertEqual(softcam.programs("oscam-emu"), [self.oscam], "/usr/bin/<name> for scripts that build it")
+        self.assertEqual(softcam.programs("SupCam-OScam"), [self.oscam], "oscammips isn't installed: left out")
+        self.assertEqual(softcam.programs("None"), [])
+        self.assertEqual(softcam.programs("nope"), [])
+
+    def test_the_chosen_softcam_running(self):
+        self.box.process(200, "/usr/bin/novacampro")
+        self.box.process(1, "/bin/busybox")  # other processes don't count
+        self.assertEqual(softcam.running(), {"missing": [], "running": [
+            {"program": "novacampro", "pids": [200], "softcams": ["novacampro"], "chosen": True}]})
+
+    def test_another_softcam_running_next_to_it(self):
+        # what happened on the box: oscam-emu left running next to novacampro
+        self.box.process(200, "/usr/bin/novacampro")
+        self.box.process(301, "/usr/bin/oscam-emu")
+        self.box.process(300, "/usr/bin/oscam-emu")
+        others = [p for p in softcam.running()["running"] if not p["chosen"]]
+        self.assertEqual(others, [{"program": "oscam-emu", "pids": [300, 301],
+                                   "softcams": ["oscam-emu", "SupCam-OScam"], "chosen": False}])
+
+    def test_the_chosen_softcam_not_running(self):
+        self.assertEqual(softcam.running(), {"missing": ["novacampro"], "running": []})
+
+    def test_a_program_replaced_since_it_started_still_counts(self):
+        self.box.process(200, "/usr/bin/novacampro", deleted=True)
+        self.assertEqual(softcam.running()["missing"], [])
+
+    def test_a_switch_warns_about_what_runs(self):
+        job = softcam.switch("oscam-emu")
+        self.box.point_softcam("oscam-emu")
+        self.box.process(200, "/usr/bin/novacampro")  # the old one didn't stop
+        FakeContainer.last.closed(0)
+        self.assertEqual(job.state, "done")
+        self.assertTrue(any(line.endswith("Warning: also running: novacampro (not part of oscam-emu)") for line in job.log))
+        self.assertTrue(any(line.endswith("Warning: not running: oscam-emu") for line in job.log))
+        self.assertEqual(job.result["processes"]["missing"], ["oscam-emu"])
+
+
 class Command(unittest.TestCase):
     def test_marks_each_step_and_checks_for_an_abort_between_them(self):
         link = os.path.join(softcam.INIT_DIR, "softcam")
@@ -228,7 +288,8 @@ class Api(Base):
     def test_get_lists_and_shows_the_active_one(self):
         self.box.point_softcam("ncam-emu")
         req, data = self.call("GET")
-        self.assertEqual((req.code, data), (200, {"current": "ncam-emu", "softcams": ["None", "ncam-emu", "oscam-emu", "UltraCam"]}))
+        self.assertEqual((req.code, data), (200, {"current": "ncam-emu", "softcams": ["None", "ncam-emu", "oscam-emu", "UltraCam"],
+                                                  "running": [], "missing": []}))
 
     def test_post_starts_the_switch_and_cancel_aborts_it(self):
         req, data = self.call("POST", {"name": "oscam-emu"})

@@ -46,7 +46,11 @@ Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the 
    previous softcam: the switch stops at its next step (a start under way is let finish, since
    killing it could leave no softcam), then the previous softcam is started again. A start script
    that keeps running (UltraCam's runs ultracam in the foreground) counts as started after 8 s if
-   the link points to it. Refused while a recording, a job or a browser stream runs.
+   the link points to it. Refused while a recording, a job or a browser stream runs. The page also
+   shows what actually runs, not just what the link says: the programs each start script launches
+   (read from the script) matched against the box's processes. It warns when the chosen softcam
+   isn't running, or when another softcam program runs next to it (two at once can black out
+   channels); a switch adds the same warnings to its log.
 
 Live TV stops during detection and scans and comes back afterwards. Jobs refuse to start while a
 recording is running. Detection needs the tuner free: stop streams first.
@@ -67,7 +71,7 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `POST cancel` | Stops the running job, hands the tuner back, restores live TV |
 | `GET favourites` | Per list: playable, dead, other satellites, IPTV |
 | `POST favourites/clean` | `{"files":["userbouquet.x.tv"]}` removes dead entries (backup kept) |
-| `GET softcam` | The softcams installed and the active one (`"None"`: no softcam) |
+| `GET softcam` | The softcams installed, the active one (`"None"`: no softcam), the softcam programs running (`running`) and the active one's that aren't (`missing`) |
 | `POST softcam` | `{"name":"oscam-emu"}` switches to that softcam; starts a job |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
