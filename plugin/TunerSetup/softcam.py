@@ -68,9 +68,18 @@ def command(name: str, output: str, abort_flag: str | None = None) -> str:
     running softcam never does. The plugin reads the file while the scripts run."""
     link = os.path.join(INIT_DIR, LINK)
     check = " [ -e %s ] && exit %d;" % (abort_flag, ABORTED) if abort_flag else ""
-    steps = ("echo @stop; sh %s stop;%s echo @link; ln -sfn %s%s %s || exit 1;%s echo @start; sh %s start"
-             % (link, check, PREFIX, name, link, check, link))
+    steps = ("echo @stop; %s sh %s stop;%s echo @link; ln -sfn %s%s %s || exit 1;%s echo @start; sh %s start"
+             % (_end_start_scripts(link), link, check, PREFIX, name, link, check, link))
     return "(%s) >%s 2>&1 </dev/null" % (steps, output)
+
+
+def _end_start_scripts(link: str) -> str:
+    """Shell that ends the start scripts of earlier switches still running ("sh LINK start": a
+    script whose softcam runs in its foreground, left running after WAIT_MS). Only the script's
+    shell is ended, not the softcam it started. Otherwise, once stop kills that softcam, the script
+    goes on with its next lines: UltraCam-OScam's then starts oscam-emu next to the new softcam."""
+    return ('for p in $(pidof sh); do case "$(tr \'\\0\' \' \' </proc/$p/cmdline 2>/dev/null)" in '
+            '"sh %s start ") kill -9 $p;; esac; done;' % link)
 
 
 def _remove(path: str | None) -> None:

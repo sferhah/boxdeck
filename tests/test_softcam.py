@@ -52,9 +52,19 @@ class Command(unittest.TestCase):
     def test_marks_each_step_and_checks_for_an_abort_between_them(self):
         link = os.path.join(softcam.INIT_DIR, "softcam")
         self.assertEqual(softcam.command("oscam-emu", "/tmp/out", "/tmp/abort"),
-                         "(echo @stop; sh {l} stop; [ -e /tmp/abort ] && exit 130; echo @link; "
+                         "(echo @stop; {end} sh {l} stop; [ -e /tmp/abort ] && exit 130; echo @link; "
                          "ln -sfn softcam.oscam-emu {l} || exit 1; [ -e /tmp/abort ] && exit 130; "
-                         "echo @start; sh {l} start) >/tmp/out 2>&1 </dev/null".format(l=link))
+                         "echo @start; sh {l} start) >/tmp/out 2>&1 </dev/null".format(
+                             l=link, end=softcam._end_start_scripts(link)))
+
+    def test_first_ends_start_scripts_left_running_by_earlier_switches(self):
+        # only shells running exactly "sh LINK start", and before the old softcam is stopped
+        link = os.path.join(softcam.INIT_DIR, "softcam")
+        end = softcam._end_start_scripts(link)
+        self.assertEqual(end, 'for p in $(pidof sh); do case "$(tr \'\\0\' \' \' </proc/$p/cmdline 2>/dev/null)" in '
+                              '"sh %s start ") kill -9 $p;; esac; done;' % link)
+        cmd = softcam.command("oscam-emu", "/tmp/out")
+        self.assertLess(cmd.index(end), cmd.index("sh %s stop" % link))
 
     def test_going_back_has_no_checkpoints(self):
         self.assertNotIn("abort", softcam.command("oscam-emu", "/tmp/out"))
