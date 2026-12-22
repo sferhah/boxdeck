@@ -71,6 +71,9 @@ class Api(resource.Resource):
             if route == ("POST", "signal/probe"):  # measure now (with the TV on, live TV stops a few seconds)
                 ctl.signal.start_probe(manual=True)
                 return {"probing": True}
+        if route == ("POST", "remote"):  # {"key": "ok", "long": false}: a key of the remote page
+            from . import remote
+            return remote.press(body.get("key"), body.get("long", False))
         if route[1].startswith("profiles"):
             from . import xtream
             if route == ("GET", "profiles"):
@@ -263,6 +266,31 @@ class Live(resource.Resource):
         return start_stream(request, found[0], found[1])
 
 
+class TvPicture(resource.Resource):
+    """/tunersetup/screen: a JPEG of what the TV shows (picture and menus), for the remote page."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> object:
+        from . import remote
+        gone: list[bool] = []
+        request.notifyFinish().addErrback(lambda _: gone.append(True))
+
+        def done(data: bytes | None) -> None:
+            if gone:  # the browser left
+                return
+            if data is None:
+                request.setResponseCode(500)
+                request.setHeader(b"Content-Type", b"text/plain; charset=utf-8")
+                request.write(b"The screenshot failed")
+            else:
+                request.setHeader(b"Content-Type", b"image/jpeg")
+                request.setHeader(b"Cache-Control", b"no-store")
+                request.write(data)
+            request.finish()
+        remote.SHOT.take(done)
+        return server.NOT_DONE_YET
+
+
 class Picon(resource.Resource):
     """/picon/NAME.png: a channel logo from the receiver's picon folder, on the plugin's own port (on
     port 80 OpenWebif serves the same address). Only names the folder lists are served."""
@@ -309,6 +337,8 @@ class Root(resource.Resource):
         self.putChild(b"api", Api())
         self.putChild(b"stream", Stream())
         self.putChild(b"watch", StaticFile(WATCH_PAGE))
+        self.putChild(b"remote", StaticFile(os.path.join(WEB_DIR, "remote.html")))
+        self.putChild(b"screen", TvPicture())
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
 
     def getChild(self, path: bytes, request: Request) -> Any:

@@ -1,0 +1,87 @@
+"""The remote control page's side on the receiver: key presses through Enigma2's own input
+(eActionMap, as the real remote's keys arrive), and a screenshot of the TV with grab."""
+import os
+from collections.abc import Callable
+
+from enigma import eActionMap, eConsoleAppContainer
+
+from .core import log
+
+# The name Enigma2 knows this box's remote by (/proc/bus/input/devices: "dreambox advanced remote
+# control (native)"); keymap.xml binds the keys per remote, so the presses must come from it.
+RCU = "dreambox advanced remote control (native)"
+FLAG_MAKE, FLAG_BREAK, FLAG_LONG = 0, 1, 3
+
+# The page's keys and their Linux input key codes (linux/input-event-codes.h)
+KEYS: dict[str, int] = {
+    "power": 116, "mute": 113,
+    "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "0": 11,
+    "menu": 139, "exit": 174, "info": 358, "epg": 365, "help": 138,
+    "up": 103, "down": 108, "left": 105, "right": 106, "ok": 352,
+    "volup": 115, "voldown": 114, "chup": 402, "chdown": 403, "prev": 412, "next": 407,
+    "red": 398, "green": 399, "yellow": 400, "blue": 401,
+    "text": 388, "audio": 392, "subtitle": 370, "tv": 377, "radio": 385,
+    "rewind": 168, "play": 207, "pause": 119, "stop": 128, "forward": 208,
+}
+
+
+def press(key: object, long: object = False) -> dict[str, object]:
+    """Presses one key of the page's remote; long: held (the key's second function)."""
+    if not isinstance(key, str) or key not in KEYS:
+        raise ValueError("Unknown key: %r" % (key,))
+    code = KEYS[key]
+    amap = eActionMap.getInstance()
+    amap.keyPressed(RCU, code, FLAG_MAKE)
+    if long:
+        amap.keyPressed(RCU, code, FLAG_LONG)
+    amap.keyPressed(RCU, code, FLAG_BREAK)
+    return {"pressed": key, "long": bool(long)}
+
+
+# ---------------------------------------------------------------- screenshot
+
+SHOT_FILE = "/tmp/tunersetup-screen.jpg"
+SHOT_COMMAND = "grab -q -j 70 -r 640 %s" % SHOT_FILE  # the picture and the menus, 640 wide
+
+
+class Screenshot(object):
+    """One grab at a time; callers asking while it runs get the same picture."""
+
+    def __init__(self) -> None:
+        self.waiting: list[Callable[[bytes | None], None]] = []
+        self.container: object = None
+
+    def take(self, done: Callable[[bytes | None], None]) -> None:
+        """done(jpeg bytes), or done(None) if grab failed."""
+        self.waiting.append(done)
+        if self.container is not None:
+            return
+        try:
+            os.remove(SHOT_FILE)
+        except OSError:
+            pass
+        container = eConsoleAppContainer()
+        container.appClosed.append(self._closed)
+        self.container = container
+        if container.execute(SHOT_COMMAND):  # non-zero: could not start
+            self._closed(-1)
+
+    def _closed(self, retval: int) -> None:
+        self.container = None
+        data: bytes | None = None
+        try:
+            with open(SHOT_FILE, "rb") as f:
+                data = f.read() or None
+        except OSError:
+            pass
+        if data is None:
+            log("remote: grab failed (%s)" % retval)
+        waiting, self.waiting = self.waiting, []
+        for done in waiting:
+            try:
+                done(data)
+            except Exception as e:  # one browser gone must not stop the others
+                log("remote: screenshot not delivered: %s" % e)
+
+
+SHOT = Screenshot()

@@ -122,7 +122,19 @@ class FakeResourceManager(object):
         return types.SimpleNamespace(getFrontend=lambda: FakeResourceManager.frontend)
 
 
-_module("enigma", eComponentScan=object, eConsoleAppContainer=FakeContainer, eDVBDB=_DB,
+class FakeActionMap(object):
+    """eActionMap stand-in: records the key presses (remote name, key code, flag)."""
+    pressed = []
+
+    @classmethod
+    def getInstance(cls):
+        return cls()
+
+    def keyPressed(self, rcu, code, flag):
+        FakeActionMap.pressed.append((rcu, code, flag))
+
+
+_module("enigma", eActionMap=FakeActionMap, eComponentScan=object, eConsoleAppContainer=FakeContainer, eDVBDB=_DB,
         eDVBResourceManager=FakeResourceManager, eTimer=_Timer, eServiceReference=lambda ref: ref,
         eEPGCache=types.SimpleNamespace(getInstance=lambda: EPG), getDesktop=lambda n: None,
         iFrontendInformation=types.SimpleNamespace(signalQuality=1, signalQualitydB=2, signalPower=3, lockState=4))
@@ -370,3 +382,24 @@ class Request(object):
 
     def getHost(self):
         return types.SimpleNamespace(port=self._port)
+
+    # an answer written later (NOT_DONE_YET): write(), finish(); gone() plays the browser leaving
+    written = b""
+    finished = False
+    _errbacks = None
+
+    def notifyFinish(self):
+        self._errbacks = []
+        return types.SimpleNamespace(addErrback=self._errbacks.append)
+
+    def write(self, data):
+        assert not self.finished
+        self.written += data
+
+    def finish(self):
+        assert not self.finished
+        self.finished = True
+
+    def gone(self):
+        for cb in self._errbacks or []:
+            cb(Exception("connection lost"))

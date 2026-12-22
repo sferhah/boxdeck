@@ -50,7 +50,8 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   which is currently off: anyone on the LAN can run detection/scans, apply a tuner setup, remove
   favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones
   in /etc/init.d only), remove plugins or restore their backups (opkg remove / tar as root, only
-  plugins the list shows), or restart the TV interface. Discuss with the user: enable OpenWebif
+  plugins the list shows), restart the TV interface, press remote keys (Remote page: anything the
+  real remote can do, standby and menus included), or see the TV (`/tunersetup/screen`). Discuss with the user: enable OpenWebif
   HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
   extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
 - **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of port

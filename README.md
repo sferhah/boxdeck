@@ -118,8 +118,24 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `GET profiles/password` | A new random password (12 URL-safe characters) |
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
+| `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 500.
+
+### Remote
+
+**http://192.168.52.184:8099/tunersetup/remote** (the "◎ Remote" link on the setup page, in its own
+tab): a remote control, with what the TV shows beside it (picture and menus), refreshed after each
+key and every 4 s while the tab is visible. Holding a button gives its long press; the PC keyboard
+works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
+
+- Keys go into Enigma2 the way the real remote's do: `eActionMap.keyPressed()` with the box's remote
+  name, `dreambox advanced remote control (native)` (its name in `/proc/bus/input/devices`; the
+  keymap binds keys per remote), and the Linux key codes. Press, release, and for a long press the
+  long flag in between.
+- `/tunersetup/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
+  a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
+  behind, as on the TV.
 
 ### Watch in the browser
 
@@ -223,8 +239,8 @@ switch).
 - `plugin/TunerSetup/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
-  `web/watch.html` (Watch page).
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
+  `web/watch.html` (Watch page), `web/remote.html` (Remote page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.
   `.\deploy.ps1 -NoRestart` skips the restart (changes then load at the next GUI restart).

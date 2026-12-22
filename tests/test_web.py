@@ -231,6 +231,7 @@ class PageScreens(unittest.TestCase):
     def test_watch_opens_in_its_own_tab(self):
         # a named target: clicking again goes back to the same tab, not a second stream on the tuner
         self.assertRegex(self.text, r'<a href="watch"[^>]* target="tunersetup-watch"')
+        self.assertRegex(self.text, r'<a href="remote"[^>]* target="tunersetup-remote"')
 
     def test_every_menu_link_has_a_screen_and_every_screen_a_link(self):
         linked = [s for s, _ in self.page.links]
