@@ -40,6 +40,17 @@
   .error { color:var(--bad); font-weight:600; }
   .sats { display:flex; gap:14px; flex-wrap:wrap; }
   .nowrap, #tuners td:first-child { white-space:nowrap; }
+  dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:20px 22px; width:min(560px, 92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  dialog h2 { font-size:18px; margin:0 0 12px; }
+  ol.steps { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:6px; }
+  ol.steps li { display:flex; gap:10px; align-items:center; color:var(--muted); }
+  ol.steps li::before { content:''; width:12px; height:12px; border-radius:50%; border:2px solid var(--line); flex:none; }
+  ol.steps li.now { color:var(--ink); font-weight:600; }
+  ol.steps li.now::before { border-color:var(--accent); border-top-color:transparent; animation:spin 0.9s linear infinite; }
+  ol.steps li.done::before { background:var(--ok); border-color:var(--ok); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { ol.steps li.now::before { animation:none; border-top-color:var(--accent); } }
 </style>
 </head>
 <body>
@@ -124,6 +135,18 @@
   </section>
 </main>
 
+<dialog id="cam-dialog" aria-labelledby="cam-d-title">
+  <h2 id="cam-d-title">Switching softcam</h2>
+  <ol class="steps" id="cam-d-steps"></ol>
+  <div class="row"><div class="bar"><div id="cam-d-bar"></div></div><span id="cam-d-pct" class="num">0%</span></div>
+  <div class="msg" id="cam-d-msg" role="status"></div>
+  <details><summary>Output</summary><pre id="cam-d-log"></pre></details>
+  <div class="row" style="justify-content:flex-end; margin-top:14px">
+    <button class="danger" id="cam-d-abort" onclick="abortCam()" title="Stops at the next step and starts the previous softcam again">Abort</button>
+    <button class="secondary" id="cam-d-close" onclick="closeCamDialog()">Hide</button>
+  </div>
+</dialog>
+
 <script>
 const API = location.pathname.replace(/\/?(index\.html)?$/, '/') + 'api/';
 let state = { tuners: [], sats: {}, job: null, polling: false, lastJobId: null };
@@ -183,11 +206,13 @@ function renderJob(job) {
   document.getElementById('job-bar').style.width = job.progress + '%';
   document.getElementById('job-pct').textContent = Math.round(job.progress) + '%';
   document.getElementById('job-msg').textContent = job.message || '';
-  document.getElementById('cancel').hidden = !running || job.kind === 'softcam';  // a switch can't be stopped halfway
+  // a softcam switch is not stopped halfway: Cancel aborts it (goes back) while that is still possible
+  document.getElementById('cancel').hidden = !running || (job.kind === 'softcam' && !(job.result || {}).abortable);
   if (job.log) document.getElementById('job-log').textContent = job.log.join('\n');
   for (const b of ['detect-btn', 'scan-btn']) document.getElementById(b).disabled = running;
   if (job.kind === 'detect') renderDetect(job);
   if (job.kind === 'scan') renderScan(job);
+  if (job.kind === 'softcam') renderCamDialog(job);
   if (job.kind === 'softcam' && !running && cam.shownJob !== job.id) { cam.shownJob = job.id; loadSoftcam(); }
   camChanged();
 }
@@ -258,7 +283,8 @@ async function poll() {
   if (state.polling) return; state.polling = true;
   try {
     while (true) {
-      await new Promise(r => setTimeout(r, 1000));
+      // a softcam switch takes seconds: follow its steps closely
+      await new Promise(r => setTimeout(r, state.job && state.job.kind === 'softcam' ? 400 : 1000));
       let j;
       try { j = (await api('job')).job; } catch (e) { showError(e); continue; }
       showError(null);
@@ -413,7 +439,7 @@ function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists i
 async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
 
 // Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
-let cam = { current: null, shownJob: null };
+let cam = { current: null, shownJob: null, dialogJob: null, hiddenJob: null };
 async function loadSoftcam() {
   try {
     const s = await api('softcam');
@@ -430,9 +456,50 @@ function camChanged() {
 }
 async function switchCam() {
   const name = document.getElementById('cam-list').value;
-  try { renderJob((await api('softcam', { name })).job); poll(); }
-  catch (e) { showError(e); }
+  try {
+    const job = (await api('softcam', { name })).job;
+    cam.dialogJob = job.id;  // the popup follows this switch until it ends or is hidden
+    renderJob(job); poll();
+  } catch (e) { showError(e); }
 }
+
+// The popup: the three steps, progress, the scripts' output, Abort while it can still go back.
+// It opens for a switch started here, or for one already running when the page loads.
+const camLabel = n => n === 'None' ? 'no softcam' : n;
+function renderCamDialog(job) {
+  const d = document.getElementById('cam-dialog');
+  const running = job.state === 'running';
+  if (running && cam.dialogJob !== job.id && cam.hiddenJob !== job.id) cam.dialogJob = job.id;  // found running on load
+  if (cam.dialogJob !== job.id || cam.hiddenJob === job.id) return;
+  if (!d.open) d.showModal();
+  const r = job.result || {}, from = job.params.from, to = job.params.to;
+  const back = r.rollback || job.state === 'cancelled';
+  document.getElementById('cam-d-title').textContent = back ? `Aborted: back to ${camLabel(from)}` : `Switching softcam: ${camLabel(from)} → ${camLabel(to)}`;
+  const target = back ? from : to;
+  const steps = [['stop', 'Stop the running softcam'], ['link', `Choose ${camLabel(target)} (also after a restart)`], ['start', `Start ${camLabel(target)}`]];
+  const at = steps.findIndex(s => s[0] === r.step);
+  document.getElementById('cam-d-steps').replaceChildren(...steps.map(([, text], i) =>
+    el('li', { class: !running ? (job.state === 'error' && i >= at ? '' : 'done') : i < at ? 'done' : i === at ? 'now' : '' }, text)));
+  document.getElementById('cam-d-bar').style.width = job.progress + '%';
+  document.getElementById('cam-d-pct').textContent = Math.round(job.progress) + '%';
+  const msg = document.getElementById('cam-d-msg');
+  msg.textContent = job.message || '';
+  msg.className = 'msg' + (job.state === 'done' ? ' ok' : job.state === 'error' ? ' bad' : job.state === 'cancelled' ? ' warn' : '');
+  document.getElementById('cam-d-log').textContent = (job.log || []).join('\n');
+  const abort = document.getElementById('cam-d-abort');
+  abort.hidden = !running;
+  abort.disabled = !r.abortable;
+  document.getElementById('cam-d-close').textContent = running ? 'Hide' : 'Close';
+}
+async function abortCam() {
+  document.getElementById('cam-d-abort').disabled = true;
+  try { await api('cancel', {}); } catch (e) { showError(e); }
+}
+function closeCamDialog() { document.getElementById('cam-dialog').close(); }
+// Hide, Close or Escape: a switch still running carries on, shown in the job card at the top
+document.getElementById('cam-dialog').addEventListener('close', () => {
+  if (state.job && state.job.state === 'running') cam.hiddenJob = state.job.id;
+});
 
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}

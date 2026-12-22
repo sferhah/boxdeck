@@ -160,7 +160,9 @@ class FakeBox(object):
         self.lists = []  # [(file, title, lines)], written to bouquets.tv in this order
         self.init_d = os.path.join(self.dir, "init.d")  # stands in for /etc/init.d
         os.mkdir(self.init_d)
-        self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR)
+        self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
+                       softcam.TMP_DIR, softcam.WAIT_MS)
+        softcam.TMP_DIR = self.dir
         core.E2DIR = self.dir
         export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
         export.PICON_DIR = self.picons
@@ -172,7 +174,8 @@ class FakeBox(object):
         self._write()
 
     def close(self):
-        core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR = self._saved
+        (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
+         softcam.TMP_DIR, softcam.WAIT_MS) = self._saved
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):

@@ -41,9 +41,12 @@ Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the 
 5. **Softcam** (just below Tuners on the page): chooses which softcam runs for the whole receiver (the program that decrypts channels with the card in
    the receiver's card reader), from the start scripts `/etc/init.d/softcam.<name>` on the box. It
    works the openATV way: stops the running softcam, points the link `/etc/init.d/softcam` to the
-   chosen script and starts it, so the choice also holds after a restart. Runs as a job (the log
-   shows the script's output) and can't be cancelled halfway. Refused while a recording, a job or
-   a browser stream runs.
+   chosen script and starts it, so the choice also holds after a restart. A popup shows the three
+   steps (stop, link, start), the progress and the scripts' output. **Abort** goes back to the
+   previous softcam: the switch stops at its next step (a start under way is let finish, since
+   killing it could leave no softcam), then the previous softcam is started again. A start script
+   that keeps running (UltraCam's runs ultracam in the foreground) counts as started after 8 s if
+   the link points to it. Refused while a recording, a job or a browser stream runs.
 
 Live TV stops during detection and scans and comes back afterwards. Jobs refuse to start while a
 recording is running. Detection needs the tuner free: stop streams first.

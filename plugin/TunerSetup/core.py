@@ -643,8 +643,11 @@ class Controller(object):
 
     def cancel(self) -> bool:
         job = self.job
-        if job is None or job.state != "running" or job.kind == "softcam":
-            return False  # a softcam switch takes seconds; stopping it halfway would leave no softcam
+        if job is None or job.state != "running":
+            return False
+        if job.kind == "softcam":  # not stopped halfway (that could leave no softcam): goes back instead
+            from . import softcam
+            return softcam.abort()
         job.end("cancelled", "Cancelled")
         if job.kind == "detect":
             self._queue = []
