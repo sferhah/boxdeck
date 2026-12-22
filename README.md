@@ -2,7 +2,7 @@
 
 Tools for the Novaler Multibox 4K PRO (openATV 8.1, at 192.168.52.184, SSH as root):
 
-- **TunerSetup**, an Enigma2 plugin installed on the receiver: finds which satellite is on each
+- **BoxDeck**, an Enigma2 plugin installed on the receiver: finds which satellite is on each
   DiSEqC switch port, applies the tuner setup, scans channels and checks favourites lists. It has a
   web page and a JSON API.
 - The scripts used on 2026-12-21 before the plugin existed (kept for reference).
@@ -22,21 +22,21 @@ Only tuner A is cabled, through a DiSEqC switch:
 
 Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
 
-## TunerSetup plugin
+## BoxDeck plugin
 
-Open **http://192.168.52.184:8099/tunersetup/**, the plugin's own port and its main address: it
+Open **http://192.168.52.184:8099/boxdeck/**, the plugin's own port and its main address: it
 works without OpenWebif, and the TV screen, its QR code and the IPTV profiles screen give it.
-On OpenWebif's port 80, http://192.168.52.184/tunersetup/… sends the browser to the same address on
+On OpenWebif's port 80, http://192.168.52.184/boxdeck/… sends the browser to the same address on
 port 8099 (307, query kept). The IPTV addresses are on port 8099 only.
 If another program has port 8099, port 80 serves the plugin itself as the fallback: the page there
 and the TV screen then say so, and show port 80 addresses (IPTV apps don't work meanwhile). Or on the TV: Plugin Browser →
-Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
+BoxDeck (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
 IPTV profiles, Softcam, Plugins, and a link to Watch channels. The address names the screen
-(`/tunersetup/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
+(`/boxdeck/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
 with a dot on its screen's menu entry.
 
 1. **Detect dishes:** for every satellite tuner and port A–D it tunes transponders of common
@@ -44,7 +44,7 @@ with a dot on its screen's menu entry.
    probing transponders only that satellite carries. Takes ~20 s per connected port and ~1 min per
    empty port. Proposes a setup (DiSEqC A/B/C/D, single LNB, or not connected).
 2. **Apply:** writes the proposed setup live (no restart). Settings are backed up first to
-   `/etc/enigma2/tunersetup-backup/`.
+   `/etc/enigma2/boxdeck-backup/`.
 3. **Scan:** runs Enigma2's own scanner on the configured satellites (network scan on by default,
    existing channels kept unless asked).
 4. **Favourites:** for each favourites list counts playable entries, dead entries (on a satellite
@@ -69,7 +69,7 @@ with a dot on its screen's menu entry.
 6. **Plugins** (its own screen on the page): the installed plugins (folders in
    `Plugins/Extensions` and `Plugins/SystemPlugins`), with title and description, opkg package and
    version (or "no package"), and size (all the package's files). Tick plugins and **Remove
-   ticked**: a job backs each one up to `/home/root/tunersetup-backups/plugins` (`.tar.gz` and a
+   ticked**: a job backs each one up to `/home/root/boxdeck-backups/plugins` (`.tar.gz` and a
    JSON manifest), then removes it (`opkg remove`, or the folder if it has no package); nothing is
    removed if a backup fails. Ticking a plugin also ticks the ones that need it or share its
    package; packages without a plugin folder that need it go along (listed before removing). Not
@@ -86,7 +86,7 @@ recording is running. Detection needs the tuner free: stop streams first.
 
 ### API
 
-All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
+All under `http://192.168.52.184/boxdeck/api/`, JSON in and out:
 
 | Call | What it does |
 |------|--------------|
@@ -111,7 +111,7 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
-| `GET qualities` | Transcoded qualities for the Watch page (`/tunersetup/stream` also takes `q=raw`) |
+| `GET qualities` | Transcoded qualities for the Watch page (`/boxdeck/stream` also takes `q=raw`) |
 | `GET profiles` | The IPTV profiles, the lists and qualities to choose from, the server address for the apps |
 | `POST profiles` | `{"original":null, "username":"salon", "password":"…", "bouquets":["userbouquet.x.tv"], "qualities":["raw"]}` adds a profile (`original`: the username of one to change or rename). Returns all profiles |
 | `POST profiles/delete` | `{"username":"salon"}` |
@@ -124,7 +124,7 @@ Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 
 
 ### Remote
 
-**http://192.168.52.184:8099/tunersetup/remote** (the "◎ Remote" link on the setup page, in its own
+**http://192.168.52.184:8099/boxdeck/remote** (the "◎ Remote" link on the setup page, in its own
 tab): a remote control, with what the TV shows beside it (picture and menus), refreshed after each
 key and every 4 s while the tab is visible. Holding a button gives its long press; the PC keyboard
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
@@ -133,13 +133,13 @@ works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
   name, `dreambox advanced remote control (native)` (its name in `/proc/bus/input/devices`; the
   keymap binds keys per remote), and the Linux key codes. Press, release, and for a long press the
   long flag in between.
-- `/tunersetup/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
+- `/boxdeck/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
   a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
   behind, as on the TV.
 
 ### Watch in the browser
 
-**http://192.168.52.184/tunersetup/watch** (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
+**http://192.168.52.184/boxdeck/watch** (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
 to that tab on the next click):
 three columns: the favourites lists, the chosen list's channels, then the player. Click a list,
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a
@@ -152,7 +152,7 @@ SID.TSID.ONID.namespace, or the whole service ref for IPTV entries); such a link
 directly (by `id`, else by name), and back/forward move between channels.
 `watch#ref=SERVICEREF` plays a service that is in no list.
 
-- `/tunersetup/stream?ref=REF&q=hd|sd|low` zaps the box, has its hardware encoder transcode to
+- `/boxdeck/stream?ref=REF&q=hd|sd|low` zaps the box, has its hardware encoder transcode to
   H.264/AAC (HD 1280x720 2.5 Mbit/s, SD 1024x576 1.2 Mbit/s, Low 640x360 0.6 Mbit/s), and relays
   the stream from port 8001. Browsers can't read port 8001 directly: it sends no CORS headers and
   is a different origin, so the plugin relays it through OpenWebif's port. The page plays it with
@@ -194,7 +194,7 @@ at the top of the server:
 
 The plugin serves these four on its own port 8099 only (not through OpenWebif), with
 `/picon/NAME.png` for the logos (only files the picon folder lists).
-Profiles are saved in `/etc/enigma2/tunersetup-profiles.json`, with a number for each channel and
+Profiles are saved in `/etc/enigma2/boxdeck-profiles.json`, with a number for each channel and
 list, given the first time they're seen and kept: stream id = channel number × 10 + stream (raw 1,
 hd 2, sd 3, low 4), so the app's favourites survive changes to the lists. A channel in two lists
 keeps one stream id. Usernames are unique whatever their case (some apps don't tell it apart);
@@ -231,12 +231,12 @@ switch).
   before one. Leaving standby or starting a stream stops a reading at once.
 - "Measure now" takes a standby-type reading at any time (with the TV on, the picture stops for
   10–20 s and comes back on the same channel).
-- Saved in `/home/root/tunersetup-signal.jsonl` (one line per reading, written every 10 minutes,
+- Saved in `/home/root/boxdeck-signal.jsonl` (one line per reading, written every 10 minutes,
   14 days kept).
 
 ### Files
 
-- `plugin/TunerSetup/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
+- `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
   stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
@@ -261,13 +261,13 @@ repaired, line breaks and control characters removed, no double quote in attribu
 titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-per-entry structure.
 - `tools/apitest.py`: `status`, `detect [tuner...]`, `apply`, `scan [orbital...]`, `favourites`.
 - `tools/detect_ports.py 0 AD`: detects some ports and prints every candidate with its score.
-- `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `/tunersetup/stream` and reports start
+- `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `/boxdeck/stream` and reports start
   time and bitrate.
 - `tools/browsertest.py [URL] [seconds] [shot.png] [js]`: runs the Watch page in headless Edge
   and prints the player state every 3 s (`$env:BT_SIZE='390,844'` for a phone-sized window).
 - `tools/syntax_check.py`: used by `deploy.ps1` (the box's Python has no `py_compile`).
 
-To uninstall: `python sshrun.py "rm -rf /usr/lib/enigma2/python/Plugins/Extensions/TunerSetup; init 4; sleep 5; init 3"`.
+To uninstall: `python sshrun.py "rm -rf /usr/lib/enigma2/python/Plugins/Extensions/BoxDeck; init 4; sleep 5; init 3"`.
 
 ### How the detection decides
 

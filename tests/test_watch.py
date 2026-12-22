@@ -2,7 +2,7 @@
 import unittest
 
 from boxstubs import EPG, FakeBox, ref
-from TunerSetup import watch
+from BoxDeck import watch
 
 FR2, TF1, GONE = ref(0x245A), ref(0x2460), ref(0x9999)
 

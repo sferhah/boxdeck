@@ -1,4 +1,4 @@
-"""TunerSetup controller: detect dishes per DiSEqC port, apply the tuner setup, scan, and
+"""BoxDeck controller: detect dishes per DiSEqC port, apply the tuner setup, scan, and
 check favourites lists. Everything runs on the Enigma2 main loop (timers and callbacks);
 the only blocking work, tuning the frontend directly, runs in worker.py as a child process."""
 import json
@@ -17,7 +17,7 @@ from Components.NimManager import nimmanager
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(PLUGIN_DIR, "worker.py")
 E2DIR = "/etc/enigma2"
-BACKUP_DIR = os.path.join(E2DIR, "tunersetup-backup")
+BACKUP_DIR = os.path.join(E2DIR, "boxdeck-backup")
 PORTS = "ABCD"
 NOTHING = 3601
 LOG_LINES = 300
@@ -31,7 +31,7 @@ Session = Any  # Enigma2's session object (Enigma2's modules have no type inform
 
 
 def log(msg: str) -> None:
-    print("[TunerSetup] %s" % msg)
+    print("[BoxDeck] %s" % msg)
 
 
 def _read_lines(path: str) -> list[str]:
@@ -319,7 +319,7 @@ class Controller(object):
             self._release_frontend()
             self._detect_next()
             return
-        jobfile = "/tmp/tunersetup-job%d.json" % slot
+        jobfile = "/tmp/boxdeck-job%d.json" % slot
         first: list[int] = []
         try:
             c = self._nimconf(slot)

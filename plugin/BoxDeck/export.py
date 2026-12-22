@@ -202,7 +202,7 @@ def xmltv(base: str, bouquets: list[str]) -> str:
     for _, _, chans in _selection(bouquets):
         for ref, name in chans:
             seen.setdefault(ref, name)
-    tv = ET.Element("tv", {"generator-info-name": "TunerSetup"})
+    tv = ET.Element("tv", {"generator-info-name": "BoxDeck"})
     for ref, name in seen.items():
         ch = _add(tv, "channel", {"id": _channel_id(ref)})
         _add(ch, "display-name", text=_text(name))

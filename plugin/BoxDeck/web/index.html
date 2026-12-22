@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tuner Setup</title>
+<title>BoxDeck</title>
 <style>
   :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --muted:#6a7282; --line:#e2e5ea; --accent:#1f5fbf; --ok:#1d7a3a; --warn:#a35b00; --bad:#b3261e; }
   @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --ink:#e7eaf0; --muted:#98a1b0; --line:#2d333c; --accent:#6ea2ff; --ok:#5cc27f; --warn:#e0a24a; --bad:#ff7b72; } }
@@ -99,7 +99,7 @@
 <div class="layout">
 <!-- The screens: each section names its screen in data-screen, each menu link the screen it shows -->
 <nav id="menu" aria-label="Screens">
-  <h1>Tuner Setup</h1>
+  <h1>BoxDeck</h1>
   <p class="sub">Novaler 4K PRO</p>
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#signal" data-screen="signal">Dish signal</a>
@@ -108,14 +108,14 @@
   <a href="#softcam" data-screen="softcam">Softcam</a>
   <a href="#plugins" data-screen="plugins">Plugins</a>
   <hr>
-  <a href="watch" class="watch" target="tunersetup-watch">▶ Watch channels</a>
-  <a href="remote" class="watch" target="tunersetup-remote">◎ Remote</a>
+  <a href="watch" class="watch" target="boxdeck-watch">▶ Watch channels</a>
+  <a href="remote" class="watch" target="boxdeck-remote">◎ Remote</a>
 </nav>
 <div id="menu-backdrop" onclick="openMenu(false)"></div>
 <div class="content">
 <div class="topbar">
   <button id="burger" onclick="openMenu(true)" aria-label="Menu" aria-controls="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <b id="screen-title">Tuner Setup</b>
+  <b id="screen-title">BoxDeck</b>
 </div>
 <main>
   <div id="port-warning" class="error" role="alert" hidden></div>
@@ -305,7 +305,7 @@ function showScreen() {
   for (const a of document.querySelectorAll('#menu a[data-screen]'))
     if (a.dataset.screen === currentScreen) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   document.getElementById('screen-title').textContent = SCREENS[currentScreen];
-  document.title = SCREENS[currentScreen] + ' · Tuner Setup';
+  document.title = SCREENS[currentScreen] + ' · BoxDeck';
   showJobCard();
   signalScreen(currentScreen === 'signal');
   openMenu(false);

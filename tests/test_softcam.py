@@ -7,7 +7,7 @@ import types
 import unittest
 
 from boxstubs import FakeBox, FakeContainer, FakeNav, Request
-from TunerSetup import core, softcam, web
+from BoxDeck import core, softcam, web
 
 
 class Base(unittest.TestCase):

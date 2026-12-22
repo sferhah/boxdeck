@@ -9,7 +9,7 @@ seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 20
 q = sys.argv[3] if len(sys.argv) > 3 else "hd"
 t0 = time.time()
 conn = http.client.HTTPConnection("192.168.52.184", 80, timeout=30)
-conn.request("GET", "/tunersetup/stream?ref=%s&q=%s" % (ref, q))
+conn.request("GET", "/boxdeck/stream?ref=%s&q=%s" % (ref, q))
 r = conn.getresponse()
 print("HTTP %d after %.1f s, type %s, encoding %s" % (r.status, time.time() - t0, r.getheader("Content-Type"), r.getheader("Transfer-Encoding")))
 if r.status != 200:

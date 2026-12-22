@@ -15,7 +15,7 @@ import urllib.request
 
 import websocket
 
-URL = sys.argv[1] if len(sys.argv) > 1 else "http://192.168.52.184/tunersetup/watch"
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://192.168.52.184/boxdeck/watch"
 SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 20
 SHOT = sys.argv[3] if len(sys.argv) > 3 else None
 ACTION = sys.argv[4] if len(sys.argv) > 4 else None  # JavaScript run once, ACTION_AT seconds after loading

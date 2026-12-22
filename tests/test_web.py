@@ -4,7 +4,7 @@ import unittest
 from html.parser import HTMLParser
 
 from boxstubs import FakeBox, Request, ref
-from TunerSetup import core, web
+from BoxDeck import core, web
 
 FR2, TV5 = ref(0x245A), ref(0x1B03, 0x3FE, stype=1)
 
@@ -77,14 +77,14 @@ class OwnPort(Base):
 
     def setUp(self):
         super().setUp()
-        from TunerSetup import xtream
+        from BoxDeck import xtream
         xtream.save_profile({"original": None, "username": "salon", "password": "secret1",
                              "bouquets": ["userbouquet.fr.tv"], "qualities": ["raw"]})
         self.box.picon(FR2)
 
     def test_the_own_port_serves_the_iptv_addresses_and_logos(self):
         children = web._Wrapper(web.Root()).children
-        for path in (b"tunersetup", b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon"):
+        for path in (b"boxdeck", b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon"):
             self.assertIn(path, children)
 
     def test_links_keep_the_port_the_app_used(self):
@@ -138,7 +138,7 @@ class OwnPortConflict(Base):
     def test_a_taken_port_is_reported(self):
         self.listen(OSError("Couldn't listen on any:8099: [Errno 98] Address already in use."))
         self.assertEqual(self.status(), {"port": 8099, "listening": False, "error": "Port 8099 is taken by another program"})
-        from TunerSetup import plugin
+        from BoxDeck import plugin
         self.assertIn("Port 8099 is taken by another program", plugin.url_line())
 
     def test_another_failure_gives_its_reason(self):
@@ -148,11 +148,11 @@ class OwnPortConflict(Base):
     def test_an_open_port(self):
         self.listen()
         self.assertEqual(self.status(), {"port": 8099, "listening": True, "error": None})
-        from TunerSetup import plugin
+        from BoxDeck import plugin
         from unittest import mock
         with mock.patch.object(plugin, "_ip", lambda: "192.168.52.184"):
-            self.assertEqual(plugin.page_url(), "http://192.168.52.184:8099/tunersetup/")  # the TV screen and its QR code
-            self.assertEqual(plugin.url_line(), "Web page and API: http://192.168.52.184:8099/tunersetup/")
+            self.assertEqual(plugin.page_url(), "http://192.168.52.184:8099/boxdeck/")  # the TV screen and its QR code
+            self.assertEqual(plugin.url_line(), "Web page and API: http://192.168.52.184:8099/boxdeck/")
 
     def test_the_iptv_server_is_the_own_port_wherever_the_page_was_opened(self):
         self.listen()
@@ -176,12 +176,12 @@ class OwnPortConflict(Base):
         finally:
             for n in names:
                 del sys.modules[n]
-        self.assertEqual([c[0] for c in mounted], ["tunersetup"])  # no player_api.php, get.php... on port 80
+        self.assertEqual([c[0] for c in mounted], ["boxdeck"])  # no player_api.php, get.php... on port 80
         self.assertIsInstance(mounted[0][1], web.ToOwnPort)
 
     def test_port_80_sends_browsers_to_the_own_port(self):
         self.listen()
-        for uri in (b"/tunersetup/", b"/tunersetup/watch?debug", b"/tunersetup/api/status"):
+        for uri in (b"/boxdeck/", b"/boxdeck/watch?debug", b"/boxdeck/api/status"):
             req = Request("GET", postpath=uri.split(b"?")[0].decode().split("/")[2:], uri=uri)
             self.assertEqual(web.ToOwnPort(web.Root()).render(req), b"")
             self.assertEqual(req.code, 307)
@@ -189,11 +189,11 @@ class OwnPortConflict(Base):
 
     def test_port_80_serves_the_plugin_when_the_own_port_is_not_open(self):
         self.listen(OSError("Address already in use"))
-        req = Request("GET", postpath=["api", "status"], uri=b"/tunersetup/api/status")
+        req = Request("GET", postpath=["api", "status"], uri=b"/boxdeck/api/status")
         status = json.loads(web.ToOwnPort(web.Root()).render(req))
         self.assertEqual((req.code, status["own_port"]["listening"]), (200, False))
-        req = Request("GET", postpath=[""], uri=b"/tunersetup/")
-        req.path = b"/tunersetup/"
+        req = Request("GET", postpath=[""], uri=b"/boxdeck/")
+        req.path = b"/boxdeck/"
         self.assertIn(b"port-warning", web.ToOwnPort(web.Root()).render(req))
 
     def test_the_page_shows_the_warning_on_every_screen(self):
@@ -230,8 +230,8 @@ class PageScreens(unittest.TestCase):
 
     def test_watch_opens_in_its_own_tab(self):
         # a named target: clicking again goes back to the same tab, not a second stream on the tuner
-        self.assertRegex(self.text, r'<a href="watch"[^>]* target="tunersetup-watch"')
-        self.assertRegex(self.text, r'<a href="remote"[^>]* target="tunersetup-remote"')
+        self.assertRegex(self.text, r'<a href="watch"[^>]* target="boxdeck-watch"')
+        self.assertRegex(self.text, r'<a href="remote"[^>]* target="boxdeck-remote"')
 
     def test_every_menu_link_has_a_screen_and_every_screen_a_link(self):
         linked = [s for s, _ in self.page.links]

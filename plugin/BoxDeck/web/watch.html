@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Watch — Tuner Setup</title>
+<title>Watch — BoxDeck</title>
 <style>
   :root { --bg:#101317; --panel:#181c22; --ink:#e8ebf0; --muted:#8e97a6; --line:#272d36; --accent:#5b9bff; --sel:#22324d; --bad:#ff7b72; }
   * { box-sizing:border-box; }
@@ -66,7 +66,7 @@
 <body>
 <header>
   <h1>Watch</h1>
-  <a href="./">Tuner Setup</a>
+  <a href="./">BoxDeck</a>
   <span id="status" style="color:var(--muted)"></span>
 </header>
 <div class="layout">
@@ -218,7 +218,7 @@ function setHash(replace) {
   } else if (current && current.name === current.ref) {
     p.delete('list'); p.set('ref', current.ref);  // linked, not in a list
   }
-  document.title = (current ? current.name + ' — ' : '') + 'Watch — Tuner Setup';
+  document.title = (current ? current.name + ' — ' : '') + 'Watch — BoxDeck';
   const h = p.toString();
   if (location.hash.slice(1) === h) return;
   history[replace ? 'replaceState' : 'pushState'](null, '', '#' + h);

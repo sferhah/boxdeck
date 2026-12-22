@@ -1,4 +1,4 @@
-/* TunerSetup patches, Safari/WebKit only (see README): 1. AAC declared as AAC-LC (mp4a.40.2), not HE-AAC;
+/* BoxDeck patches, Safari/WebKit only (see README): 1. AAC declared as AAC-LC (mp4a.40.2), not HE-AAC;
    2. H.264: SPS/PPS that arrive after the init segment are not put in the samples (the box's encoder
    changes its SPS VUI at the 2nd keyframe, and iPhone Safari stopped with 'Media failed to decode'). */
 /*! For license information please see mpegts.js.LICENSE.txt */

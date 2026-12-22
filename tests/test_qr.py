@@ -7,7 +7,7 @@ import unittest
 import zlib
 
 import boxstubs  # noqa: F401  (puts plugin/ on sys.path)
-from TunerSetup import qr
+from BoxDeck import qr
 
 
 def fingerprint(m):

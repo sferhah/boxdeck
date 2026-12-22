@@ -1,7 +1,7 @@
-"""HTTP side of TunerSetup, on the plugin's own port 8099 (the main address; it works without
-OpenWebif): a JSON API under /tunersetup/api/, the web page at /tunersetup/, and at the top the IPTV
+"""HTTP side of BoxDeck, on the plugin's own port 8099 (the main address; it works without
+OpenWebif): a JSON API under /boxdeck/api/, the web page at /boxdeck/, and at the top the IPTV
 apps' Xtream addresses (player_api.php, get.php, xmltv.php, live/) and the logos (picon/).
-In OpenWebif (port 80), /tunersetup/ redirects to port 8099, or serves the plugin if that port isn't open."""
+In OpenWebif (port 80), /boxdeck/ redirects to port 8099, or serves the plugin if that port isn't open."""
 import json
 import os
 import traceback
@@ -148,7 +148,7 @@ class Api(resource.Resource):
 
 
 class Stream(resource.Resource):
-    """/tunersetup/stream?ref=SERVICE_REF&q=hd|sd|low|raw : switches the receiver to the channel and
+    """/boxdeck/stream?ref=SERVICE_REF&q=hd|sd|low|raw : switches the receiver to the channel and
     relays its stream (MPEG-TS), transcoded, or as broadcast with q=raw."""
     isLeaf = True
 
@@ -267,7 +267,7 @@ class Live(resource.Resource):
 
 
 class TvPicture(resource.Resource):
-    """/tunersetup/screen: a JPEG of what the TV shows (picture and menus), for the remote page."""
+    """/boxdeck/screen: a JPEG of what the TV shows (picture and menus), for the remote page."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> object:
@@ -308,7 +308,7 @@ class Picon(resource.Resource):
 
 
 def top_level() -> dict[bytes, Any]:
-    """What goes at the top of the plugin's own port besides /tunersetup/: the IPTV apps' addresses
+    """What goes at the top of the plugin's own port besides /boxdeck/: the IPTV apps' addresses
     (not on OpenWebif's port 80: IPTV apps use port 8099 only)."""
     return {b"player_api.php": Xtream("api"), b"get.php": Xtream("m3u"), b"xmltv.php": Xtream("xmltv"),
             b"live": Live()}
@@ -357,7 +357,7 @@ class Root(resource.Resource):
 
 
 class ToOwnPort(resource.Resource):
-    """/tunersetup/ on OpenWebif's port 80: sends browsers to the same address on the plugin's own
+    """/boxdeck/ on OpenWebif's port 80: sends browsers to the same address on the plugin's own
     port, the main one (307: a POST stays a POST). If that port isn't open, serves the plugin here."""
     isLeaf = True
 
@@ -385,7 +385,7 @@ def register() -> bool:
     mounted = False
     try:
         from Plugins.Extensions.WebInterface.WebChilds.Toplevel import addExternalChild
-        mounted = bool(addExternalChild(("tunersetup", ToOwnPort(root), "Tuner Setup", "1", True)))
+        mounted = bool(addExternalChild(("boxdeck", ToOwnPort(root), "BoxDeck", "1", True)))
         log("registered with OpenWebif: %s" % mounted)
     except Exception as e:
         log("OpenWebif hook not available: %s" % e)
@@ -409,12 +409,12 @@ def listen_own_port(root: "Root") -> None:
 
 
 class _Wrapper(resource.Resource):
-    """The plugin's own port: /tunersetup/, the IPTV apps' addresses and /picon/; / goes to the page."""
+    """The plugin's own port: /boxdeck/, the IPTV apps' addresses and /picon/; / goes to the page."""
 
     def __init__(self, root: Root) -> None:
         resource.Resource.__init__(self)
         self.root = root
-        self.putChild(b"tunersetup", root)
+        self.putChild(b"boxdeck", root)
         for path, child in top_level().items():
             self.putChild(path, child)
         self.putChild(b"picon", Picon())
@@ -425,5 +425,5 @@ class _Wrapper(resource.Resource):
         return resource.Resource.getChild(self, path, request)
 
     def render_GET(self, request: Request) -> bytes:
-        request.redirect(b"/tunersetup/")
+        request.redirect(b"/boxdeck/")
         return b""

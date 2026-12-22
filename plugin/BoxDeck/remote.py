@@ -40,7 +40,7 @@ def press(key: object, long: object = False) -> dict[str, object]:
 
 # ---------------------------------------------------------------- screenshot
 
-SHOT_FILE = "/tmp/tunersetup-screen.jpg"
+SHOT_FILE = "/tmp/boxdeck-screen.jpg"
 SHOT_COMMAND = "grab -q -j 70 -r 640 %s" % SHOT_FILE  # the picture and the menus, 640 wide
 
 

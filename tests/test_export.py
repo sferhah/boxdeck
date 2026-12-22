@@ -3,7 +3,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from boxstubs import EPG, FakeBox, ref
-from TunerSetup import export
+from BoxDeck import export
 
 BASE = "http://192.168.52.184"
 FR2, TF1, TV5, CNEWS, GONE = ref(0x245A), ref(0x2460), ref(0x1B03, 0x3FE, stype=1), ref(0x2015, 0x430), ref(0x9999)

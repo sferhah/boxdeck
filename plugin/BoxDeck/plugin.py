@@ -35,8 +35,8 @@ def page_url() -> str:
     OpenWebif's port 80 when the plugin's own port could not be opened."""
     from . import web
     if web.OWN_PORT["listening"]:
-        return "http://%s:%d/tunersetup/" % (_ip(), web.OWN_PORT["port"])
-    return "http://%s/tunersetup/" % _ip()
+        return "http://%s:%d/boxdeck/" % (_ip(), web.OWN_PORT["port"])
+    return "http://%s/boxdeck/" % _ip()
 
 
 def url_line() -> str:
@@ -48,11 +48,11 @@ def url_line() -> str:
     return "Web page: %s  (%s)" % (page_url(), own["error"] or "port %d is not open" % own["port"])
 
 
-QR_FILE = "/tmp/tunersetup-qr.png"
+QR_FILE = "/tmp/boxdeck-qr.png"
 
 
 _SKIN = """
-    <screen name="TunerSetupScreen" position="center,center" size="1100,620" title="Tuner Setup">
+    <screen name="BoxDeckScreen" position="center,center" size="1100,620" title="BoxDeck">
         <widget name="info" position="20,15" size="770,480" font="Regular;24" valign="top" />
         <widget name="url" position="20,515" size="1060,40" font="Regular;24" halign="center" valign="center" />
         <widget name="qr" position="800,15" size="280,280" alphatest="off" />
@@ -80,12 +80,12 @@ def _scaled_skin() -> str:
     return re.sub(r'font="Regular;(\d+)"', lambda m: 'font="Regular;%d"' % round(int(m.group(1)) * f), s)
 
 
-class TunerSetupScreen(Screen):
+class BoxDeckScreen(Screen):
     skin = _scaled_skin()
 
     def __init__(self, session: Session) -> None:
         Screen.__init__(self, session)
-        self.setTitle("Tuner Setup %s" % VERSION)
+        self.setTitle("BoxDeck %s" % VERSION)
         get_controller(session)
         self.ctl = controller()
         self["info"] = Label("")
@@ -173,7 +173,7 @@ class TunerSetupScreen(Screen):
 
 
 def main(session: Session, **kwargs: Any) -> None:
-    session.open(TunerSetupScreen)
+    session.open(BoxDeckScreen)
 
 
 def sessionstart(reason: int, session: Session = None, **kwargs: Any) -> None:
@@ -194,7 +194,7 @@ def sessionstart(reason: int, session: Session = None, **kwargs: Any) -> None:
 def Plugins(**kwargs: Any) -> list[Any]:
     import os
     icon = "plugin.png" if os.path.exists(os.path.join(os.path.dirname(__file__), "plugin.png")) else None
-    menu: dict[str, Any] = dict(name="Tuner Setup", description="Detect dishes, set up tuners, scan, check favourites",
+    menu: dict[str, Any] = dict(name="BoxDeck", description="Tuners, channels, IPTV, softcam, plugins, watch and remote",
                 where=PluginDescriptor.WHERE_PLUGINMENU, fnc=main)
     if icon:
         menu["icon"] = icon

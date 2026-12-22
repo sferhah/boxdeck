@@ -7,8 +7,8 @@ import unittest
 
 import boxstubs
 from boxstubs import FakeBox, FakeContainer, FakeResourceManager, Request, ref
-from TunerSetup import core, signallog, web
-from TunerSetup.core import Busy
+from BoxDeck import core, signallog, web
+from BoxDeck.core import Busy
 
 NILE, ASTRA = 3530, 192
 NS_NILE, NS_ASTRA = 0x0DCA0000, 0x00C00000

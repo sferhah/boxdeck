@@ -6,7 +6,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from boxstubs import EPG, FakeBox, Request, ref
-from TunerSetup import web, xtream
+from BoxDeck import web, xtream
 
 FR2, TF1, TV5 = ref(0x245A), ref(0x2460), ref(0x1B03, 0x3FE, stype=1)
 

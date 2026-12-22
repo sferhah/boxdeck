@@ -1,4 +1,4 @@
-"""Small client for the TunerSetup API, used for testing from the PC.
+"""Small client for the BoxDeck API, used for testing from the PC.
 
   python tools/apitest.py status
   python tools/apitest.py detect [tuner ...]        (no apply)
@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 
-BASE = "http://192.168.52.184/tunersetup/api/"
+BASE = "http://192.168.52.184/boxdeck/api/"
 
 
 def call(path, body=None):

@@ -10,7 +10,7 @@ import unittest
 
 import boxstubs
 from boxstubs import FakeBox, FakeContainer, FAKE_SESSION, Request
-from TunerSetup import core, plugins, web
+from BoxDeck import core, plugins, web
 
 P = plugins.PLUGIN_ROOT
 
@@ -187,7 +187,7 @@ class Removing(Base):
         self.tree.package("chromium2-cdm", ["/usr/lib/libcdm.so"], depends=["chromium2"])
         self.tree.write("/usr/lib/libcdm.so")
         self.tree.plugin("Extensions/vavoo", files=("plugin.py", "x/y.py"))
-        self.tree.plugin("Extensions/TunerSetup")
+        self.tree.plugin("Extensions/BoxDeck")
         self.backups = os.path.join(self.box.root, plugins.BACKUP_DIR.lstrip("/"))
 
     def remove(self, ids):
@@ -196,7 +196,7 @@ class Removing(Base):
 
     def test_refused(self):
         for ids, error in ((["Extensions/Nope"], "Unknown plugin: Extensions/Nope"),
-                           (["Extensions/TunerSetup"], "can't be removed: this plugin"),
+                           (["Extensions/BoxDeck"], "can't be removed: this plugin"),
                            (["Extensions/Chromium"], "needed by, or comes with, Extensions/Chromium2HbbTV: tick it too"),
                            ([], "Give the plugins"), ("Extensions/vavoo", "Give the plugins"), ([1], "Give the plugins")):
             with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, error):
@@ -338,10 +338,10 @@ class Api(Base):
 
     def test_routes(self):
         self.tree.plugin("Extensions/vavoo")
-        self.tree.plugin("Extensions/TunerSetup")
+        self.tree.plugin("Extensions/BoxDeck")
         code, data = self.call("GET", "plugins")
-        self.assertEqual((code, [p["id"] for p in data["plugins"]]), (200, ["Extensions/TunerSetup", "Extensions/vavoo"]))
-        self.assertEqual(self.call("POST", "plugins/remove", {"ids": ["Extensions/TunerSetup"]})[0], 400)
+        self.assertEqual((code, [p["id"] for p in data["plugins"]]), (200, ["Extensions/BoxDeck", "Extensions/vavoo"]))
+        self.assertEqual(self.call("POST", "plugins/remove", {"ids": ["Extensions/BoxDeck"]})[0], 400)
         code, data = self.call("POST", "plugins/remove", {"ids": ["Extensions/vavoo"]})
         self.assertEqual((code, data["job"]["kind"], data["job"]["state"]), (200, "plugins", "running"))
         self.assertEqual(self.call("POST", "plugins/remove", {"ids": ["Extensions/vavoo"]})[0], 409)

@@ -25,11 +25,11 @@ PLUGIN_ROOT = "/usr/lib/enigma2/python/Plugins"
 KINDS = ("Extensions", "SystemPlugins")
 OPKG_INFO = "/var/lib/opkg/info"
 OPKG_STATUS = "/var/lib/opkg/status"
-BACKUP_DIR = "/home/root/tunersetup-backups/plugins"
+BACKUP_DIR = "/home/root/boxdeck-backups/plugins"
 
 # Never removed from here: the page itself depends on them
 NEEDED = {
-    "Extensions/TunerSetup": "this plugin",
+    "Extensions/BoxDeck": "this plugin",
     "Extensions/OpenWebif": "the web interface this page runs in",
     "Extensions/WebInterface": "puts this page in OpenWebif",
 }

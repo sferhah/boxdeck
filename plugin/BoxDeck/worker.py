@@ -1,4 +1,4 @@
-"""Tuner probe worker for the TunerSetup plugin.
+"""Tuner probe worker for the BoxDeck plugin.
 
 Runs as a separate process (python3 worker.py JOBFILE) while Enigma2 has released the
 frontend. Talks to the Linux DVB API directly: sends DiSEqC 1.0 commands, tunes, and reads

@@ -115,7 +115,7 @@ class _Upstream(protocol.Protocol):
         self.started = False
 
     def connectionMade(self) -> None:
-        self.transport.write(b"GET " + self.relay.path + b" HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: TunerSetup\r\n\r\n")
+        self.transport.write(b"GET " + self.relay.path + b" HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: BoxDeck\r\n\r\n")
         self.relay.upstream = self.transport
         self.relay.request.registerProducer(self.transport, True)
 

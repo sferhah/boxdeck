@@ -25,8 +25,8 @@ from enigma import eConsoleAppContainer, eDVBResourceManager, eTimer
 from . import core
 from .core import Busy, Controller, Json, WORKER, log, pos_label
 
-LOG_FILE = "/home/root/tunersetup-signal.jsonl"
-JOB_FILE = "/tmp/tunersetup-signal.json"
+LOG_FILE = "/home/root/boxdeck-signal.jsonl"
+JOB_FILE = "/tmp/boxdeck-signal.json"
 KEEP_DAYS = 14
 WATCH_EVERY = 60  # seconds between readings while watching (also the timer's tick)
 PROBE_EVERY = 600  # seconds between readings in standby

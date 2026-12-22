@@ -2,7 +2,7 @@
 import unittest
 
 import boxstubs  # noqa: F401  (fakes the receiver's modules)
-from TunerSetup.core import fix_mojibake
+from BoxDeck.core import fix_mojibake
 
 
 class FixMojibake(unittest.TestCase):

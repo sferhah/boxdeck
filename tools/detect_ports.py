@@ -5,7 +5,7 @@ import sys
 import time
 import urllib.request
 
-BASE = "http://192.168.52.184/tunersetup/api/"
+BASE = "http://192.168.52.184/boxdeck/api/"
 
 
 def call(path, body=None):

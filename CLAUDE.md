@@ -1,8 +1,10 @@
 # novaler-setup
 
 Tools for the Novaler Multibox 4K PRO receiver (openATV 8.1, 192.168.52.184, SSH as root with a
-password the user gives; never store it). Main piece: the TunerSetup Enigma2 plugin in
-`plugin/TunerSetup/`, deployed with `deploy.ps1`. See README.md for what it does and the API.
+password the user gives; never store it). Main piece: the BoxDeck Enigma2 plugin in
+`plugin/BoxDeck/`, deployed with `deploy.ps1`. See README.md for what it does and the API. It was
+called TunerSetup until 2026-12-22, when the user chose the name BoxDeck (it does far more than
+tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of an old version.
 
 ## Working on it
 
@@ -39,11 +41,11 @@ password the user gives; never store it). Main piece: the TunerSetup Enigma2 plu
 Deferred on 2026-12-21 at the user's request. Do these before calling the project finished:
 
 - **Give port 8099 its own login; don't remove it.** The user wants the plugin independent of
-  OpenWebif (decided 2026-12-22): port 8099 (`_Wrapper` in `plugin/TunerSetup/web.py`) serves
+  OpenWebif (decided 2026-12-22): port 8099 (`_Wrapper` in `plugin/BoxDeck/web.py`) serves
   everything, IPTV addresses and logos included, and must keep working with OpenWebif off. It has
   no authentication and bypasses OpenWebif's password even when that is on. Design a login for it
   (the page and API; the IPTV addresses keep their profile logins). Port 8099 is the main address,
-  and `/tunersetup/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
+  and `/boxdeck/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
   which serves the plugin itself if 8099 isn't open). The IPTV addresses are on 8099 only
   (decided 2026-12-22).
 - **The API has no authentication of its own.** Through OpenWebif it follows OpenWebif's setting,
@@ -51,11 +53,11 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones
   in /etc/init.d only), remove plugins or restore their backups (opkg remove / tar as root, only
   plugins the list shows), restart the TV interface, press remote keys (Remote page: anything the
-  real remote can do, standby and menus included), or see the TV (`/tunersetup/screen`). Discuss with the user: enable OpenWebif
+  real remote can do, standby and menus included), or see the TV (`/boxdeck/screen`). Discuss with the user: enable OpenWebif
   HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
   extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
 - **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of port
-  8099 only, plus `/picon/`) check a profile's own username and password, not root's; `/tunersetup/stream` (Watch page)
+  8099 only, plus `/picon/`) check a profile's own username and password, not root's; `/boxdeck/stream` (Watch page)
   is open. Xtream apps can't send HTTP Basic auth: if OpenWebif's authentication is turned on,
   check these still work, or keep them reachable on purpose.
 - Found on 2026-12-22, to discuss when doing this: the API reads any POST body as JSON and checks
@@ -64,11 +66,3 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   OpenWebif's auth (setting `auth`, HTTP Basic) uses the box's root password. Also ask whether to
   look at the box's other open services (telnet 23 and FTP 21 send the root password in clear,
   Samba 445, NFS 2049, unidentified 8080/9999/17999/8383/4004/4323).
-
-## After the security work: rename the plugin
-
-"Tuner Setup" no longer fits (it does IPTV profiles, softcam, plugins, watching too). The user
-asked on 2026-12-22 to rename it once the security work gives a clearer view. Names discussed:
-NoobWebBox, NextWebif (but it doesn't replace OpenWebif: bouquet editing stays there), WebBox. The
-box is not in use by others yet, so no old address needs to keep working. Files on the box named
-after the plugin (`/etc/enigma2/tunersetup-*`, `/home/root/tunersetup-backups`) need moving.

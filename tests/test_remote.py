@@ -4,7 +4,7 @@ import os
 import unittest
 
 from boxstubs import FakeActionMap, FakeBox, FakeContainer, Request
-from TunerSetup import remote, web
+from BoxDeck import remote, web
 
 RCU = "dreambox advanced remote control (native)"
 

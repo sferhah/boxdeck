@@ -27,7 +27,7 @@ from typing import TypedDict
 from .core import Json, controller, log
 from . import export
 
-PROFILES = "/etc/enigma2/tunersetup-profiles.json"
+PROFILES = "/etc/enigma2/boxdeck-profiles.json"
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")  # goes into URL paths as is
 PASSWORD = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 QUALITY_CODE = {"raw": 1, "hd": 2, "sd": 3, "low": 4}

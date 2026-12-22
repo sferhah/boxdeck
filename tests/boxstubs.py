@@ -1,6 +1,6 @@
 """Stand-ins for the receiver, so the plugin's code runs on a PC under unittest.
 
-Import this module before anything from TunerSetup. It installs fake `enigma`, `Components.*`
+Import this module before anything from BoxDeck. It installs fake `enigma`, `Components.*`
 and `twisted.*` modules (only what the plugin touches), puts plugin/ on sys.path, and offers
 FakeBox: a temporary /etc/enigma2 with real-format files (bouquets.tv, favourites lists,
 lamedb5) that the real Controller reads, plus a fake EPG cache."""
@@ -183,7 +183,7 @@ _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, Clie
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
 
-from TunerSetup import core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
+from BoxDeck import core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
 
 
 class FakeNav(object):
@@ -219,7 +219,7 @@ class FakeBox(object):
     """
 
     def __init__(self):
-        self.dir = tempfile.mkdtemp(prefix="tunersetup-test-")
+        self.dir = tempfile.mkdtemp(prefix="boxdeck-test-")
         self.picons = os.path.join(self.dir, "picon")
         os.mkdir(self.picons)
         self.services = {}  # ref -> name, written to lamedb5
@@ -238,7 +238,7 @@ class FakeBox(object):
         self.killed = []  # (pid, signal) of every kill, in order
         softcam._kill = self.kill
         core.E2DIR = self.dir
-        xtream.PROFILES = os.path.join(self.dir, "tunersetup-profiles.json")
+        xtream.PROFILES = os.path.join(self.dir, "boxdeck-profiles.json")
         export.PICON_DIR = self.picons
         export._PiconCache.mtime, export._PiconCache.files = None, set()
         softcam.INIT_DIR = self.init_d

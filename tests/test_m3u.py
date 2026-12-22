@@ -3,8 +3,8 @@ import re
 import unittest
 
 from boxstubs import FakeBox, ref
-from TunerSetup import xtream
-from TunerSetup.export import M3UWriter, m3u_attr, m3u_text, m3u_title
+from BoxDeck import xtream
+from BoxDeck.export import M3UWriter, m3u_attr, m3u_text, m3u_title
 
 ATTR = re.compile(r' ([a-z][a-z0-9-]*)="([^"]*)"')
 EXTINF = re.compile(r'^#EXTINF:-1((?: [a-z][a-z0-9-]*="[^"]*")*),([^,\n]*)$')

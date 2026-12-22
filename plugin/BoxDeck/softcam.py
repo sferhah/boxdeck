@@ -241,7 +241,7 @@ class _Switch(object):
         self.job = job
         self.name = name
         self.rollback = rollback
-        base = os.path.join(TMP_DIR, "tunersetup-softcam-%d" % job.id)
+        base = os.path.join(TMP_DIR, "boxdeck-softcam-%d" % job.id)
         self.output = base + ("-back.log" if rollback else ".log")
         self.flag = None if rollback else base + ".abort"
         self.aborting = False
