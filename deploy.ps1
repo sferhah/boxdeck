@@ -3,6 +3,9 @@
 param([switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# The test suite runs on this PC first (fakes stand in for the receiver): no deploy if it fails.
+python (Join-Path $here 'tests\run.py')
+if ($LASTEXITCODE -ne 0) { throw 'Tests failed: nothing deployed' }
 $src = Join-Path $here 'plugin\TunerSetup'
 $dst = '/usr/lib/enigma2/python/Plugins/Extensions/TunerSetup'
 $puts = @()

@@ -369,7 +369,8 @@ def detect(job):
 
 
 def main():
-    job = json.load(open(sys.argv[1]))
+    with open(sys.argv[1]) as f:
+        job = json.load(f)
     try:
         detect(job)
         emit(event="done")

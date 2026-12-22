@@ -3,6 +3,7 @@ check favourites lists. Everything runs on the Enigma2 main loop (timers and cal
 the only blocking work, tuning the frontend directly, runs in worker.py as a child process."""
 import json
 import os
+import re
 import shutil
 import time
 
@@ -22,6 +23,52 @@ LOG_LINES = 300
 
 def log(msg):
     print("[TunerSetup] %s" % msg)
+
+
+def _read_lines(path):
+    """The lines of an Enigma2 text file (without line ends); the file is closed before returning."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read().split("\n")
+
+
+def fix_mojibake(s):
+    """Some broadcasters send EPG text in UTF-8 without saying so, and Enigma2 decodes it as
+    Latin-1: "Série" arrives as "SÃ©rie". Undo that when the text round-trips cleanly (its
+    characters are all Latin-1 or cp1252 and those bytes are valid UTF-8). Correct text never
+    does (a lone "é" is byte E9, not valid UTF-8), so it comes back unchanged. Run it on the raw
+    text, before control characters are stripped: "É" arrives as "Ã" plus control char 0x89."""
+    if not s or s.isascii():
+        return s
+    for enc in ("latin-1", "cp1252"):
+        try:
+            t = s.encode(enc).decode("utf-8")
+        except UnicodeError:
+            continue
+        if t != s:
+            return t
+    # A text that also holds correct accents (or characters mangled some other way) doesn't
+    # round-trip as a whole: repair just the pairs "Ã" or "Â" + a character that was a UTF-8
+    # continuation byte (UTF-8 for U+0080-U+00FF: é, à, «, °…), which correct text practically
+    # never contains.
+    return _MOJIBAKE_PAIR.sub(_repair_pair, s)
+
+
+_MOJIBAKE_PAIR = re.compile("[\u00c2\u00c3].")
+# Tables the second byte was read with: Latin-1 and cp1252, and ISO 8859-14 (seen on TMC: "è",
+# C3 A8, arrived as "Ã" + "Ẁ").
+_PAIR_TABLES = ("latin-1", "cp1252", "iso8859_14")
+
+
+def _repair_pair(m):
+    lead, cont = m.group(0)
+    for table in _PAIR_TABLES:
+        try:
+            byte = cont.encode(table)
+        except UnicodeError:
+            continue
+        if 0x80 <= byte[0] <= 0xBF:  # a UTF-8 continuation byte
+            return (lead.encode("latin-1") + byte).decode("utf-8")
+    return m.group(0)
 
 
 def pos_label(p):
@@ -594,7 +641,7 @@ class Controller(object):
         services = {}
         l5 = os.path.join(E2DIR, "lamedb5")
         if os.path.exists(l5):
-            for line in open(l5, encoding="utf-8", errors="replace"):
+            for line in _read_lines(l5):
                 if line.startswith("s:"):
                     head, _, rest = line[2:].partition(",")
                     f = head.split(":")
@@ -605,7 +652,7 @@ class Controller(object):
                     name = rest.split('"')[1] if rest.count('"') >= 2 else ""
                     services[key] = name
             return services
-        lines = open(os.path.join(E2DIR, "lamedb"), encoding="utf-8", errors="replace").read().split("\n")
+        lines = _read_lines(os.path.join(E2DIR, "lamedb"))
         try:
             i = lines.index("services") + 1
         except ValueError:
@@ -625,7 +672,7 @@ class Controller(object):
             path = os.path.join(E2DIR, top)
             if not os.path.exists(path):
                 continue
-            for line in open(path, encoding="utf-8", errors="replace"):
+            for line in _read_lines(path):
                 if 'FROM BOUQUET "' in line:
                     name = line.split('FROM BOUQUET "', 1)[1].split('"', 1)[0]
                     if name not in files and os.path.exists(os.path.join(E2DIR, name)):
@@ -654,7 +701,7 @@ class Controller(object):
             return "other", None
 
     def _parse_bouquet(self, name):
-        lines = open(os.path.join(E2DIR, name), encoding="utf-8", errors="replace").read().split("\n")
+        lines = _read_lines(os.path.join(E2DIR, name))
         title, entries = name, []
         for i, line in enumerate(lines):
             if line.startswith("#NAME "):

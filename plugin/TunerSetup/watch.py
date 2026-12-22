@@ -6,7 +6,7 @@ import time
 from enigma import eEPGCache, eServiceReference
 from twisted.internet import protocol, reactor
 
-from .core import get_controller, log
+from .core import fix_mojibake, get_controller, log
 
 STREAM_PORT = 8001
 # Encoder presets (H.264 + AAC, which browsers play). Values as the Enigma2 stream server expects.
@@ -30,7 +30,7 @@ def _epg_lookup(refs, which):
     try:
         for row in epg.lookupEvent(query) or []:
             if row and row[0] and row[3]:
-                out[row[0]] = (row[1], row[2], row[3])
+                out[row[0]] = (row[1], row[2], fix_mojibake(row[3]))
     except Exception as e:
         log("EPG lookup: %s" % e)
     return out

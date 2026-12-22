@@ -1,0 +1,202 @@
+"""Stand-ins for the receiver, so the plugin's code runs on a PC under unittest.
+
+Import this module before anything from TunerSetup. It installs fake `enigma`, `Components.*`
+and `twisted.*` modules (only what the plugin touches), puts plugin/ on sys.path, and offers
+FakeBox: a temporary /etc/enigma2 with real-format files (bouquets.tv, favourites lists,
+lamedb5) that the real Controller reads, plus a fake EPG cache."""
+import os
+import shutil
+import sys
+import tempfile
+import types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "plugin"))
+
+
+def _module(name, **attrs):
+    m = types.ModuleType(name)
+    m.__dict__.update(attrs)
+    sys.modules[name] = m
+    return m
+
+
+# ---------------------------------------------------------------- enigma
+
+
+class FakeEPG(object):
+    """eEPGCache stand-in. events: [(ref, begin, duration, title, short, ext)] for the range query;
+    nownext: {(ref, 0 or 1): (begin, duration, title)} for the now/next query."""
+
+    def __init__(self):
+        self.events = []
+        self.nownext = {}
+
+    def lookupEvent(self, query):
+        fmt, wanted = query[0], query[1:]
+        if fmt == "RBDTSE":  # (ref, 0, -1, -1): every event of these services
+            refs = set(w[0] for w in wanted)
+            return [e for e in self.events if e[0] in refs]
+        if fmt == "RBDT":  # (ref, which, -1): now (0) or next (1)
+            out = []
+            for ref, which, _ in wanted:
+                e = self.nownext.get((ref, which))
+                if e:
+                    out.append((ref,) + tuple(e))
+            return out
+        raise AssertionError("unexpected EPG query format %r" % fmt)
+
+
+EPG = FakeEPG()
+
+
+class _Timer(object):
+    def __init__(self):
+        self.callback = []
+
+    def start(self, *a):
+        pass
+
+    def stop(self):
+        pass
+
+
+class _DB(object):
+    @staticmethod
+    def getInstance():
+        return _DB()
+
+    def saveServicelist(self):
+        pass
+
+
+_module("enigma", eComponentScan=object, eConsoleAppContainer=object, eDVBDB=_DB,
+        eDVBResourceManager=object, eTimer=_Timer, eServiceReference=lambda ref: ref,
+        eEPGCache=types.SimpleNamespace(getInstance=lambda: EPG), getDesktop=lambda n: None)
+_module("Components")
+_module("Components.config", config=types.SimpleNamespace(), configfile=types.SimpleNamespace(save=lambda: None))
+_module("Components.NimManager", nimmanager=types.SimpleNamespace(getSatListForNim=lambda slot: []))
+
+# ---------------------------------------------------------------- twisted
+
+
+class _Resource(object):
+    isLeaf = False
+
+    def __init__(self):
+        self.children = {}
+
+    def putChild(self, path, child):
+        self.children[path] = child
+
+    def getChild(self, path, request):
+        return self.children.get(path)
+
+
+_module("twisted")
+_module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, ClientFactory=object),
+        reactor=types.SimpleNamespace(callLater=lambda *a, **k: None, connectTCP=lambda *a, **k: None,
+                                      listenTCP=lambda *a, **k: None))
+_module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
+        server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
+
+from TunerSetup import core, export  # noqa: E402  (needs the fakes above)
+
+# ---------------------------------------------------------------- a fake receiver
+
+
+def ref(sid, tsid=0x440, onid=1, ns=0xC00000, stype=0x19):
+    """A DVB service reference as in a favourites list, e.g. 1:0:19:245A:440:1:C00000:0:0:0:"""
+    return "1:0:%X:%X:%X:%X:%X:0:0:0:" % (stype, sid, tsid, onid, ns)
+
+
+class FakeBox(object):
+    """A temporary /etc/enigma2 and picon folder, wired into the plugin, with a fresh Controller.
+
+        box = FakeBox()
+        box.channel(ref(0x245A), "FRANCE 2")
+        box.favourites("userbouquet.fr.tv", "19,2 E - TNT Fr", [ref(0x245A)])
+        ...
+        box.close()
+    """
+
+    def __init__(self):
+        self.dir = tempfile.mkdtemp(prefix="tunersetup-test-")
+        self.picons = os.path.join(self.dir, "picon")
+        os.mkdir(self.picons)
+        self.services = {}  # ref -> name, written to lamedb5
+        self.lists = []  # [(file, title, lines)], written to bouquets.tv in this order
+        self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller)
+        core.E2DIR = self.dir
+        export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
+        export.PICON_DIR = self.picons
+        export._picons.update(mtime=None, files=set())
+        core._controller = core.Controller(None)
+        EPG.events, EPG.nownext = [], {}
+        self._write()
+
+    def close(self):
+        core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller = self._saved
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def channel(self, service_ref, name):
+        """A channel the receiver has in its channel list (lamedb5)."""
+        self.services[service_ref] = name
+        self._write()
+
+    def favourites(self, filename, title, refs, markers=()):
+        """A favourites list; markers: [(index, text)] inserted before that entry."""
+        lines = ["#NAME %s" % title]
+        for i, r in enumerate(refs):
+            for at, text in markers:
+                if at == i:
+                    lines += ["#SERVICE 1:64:0:0:0:0:0:0:0:0::%s" % text, "#DESCRIPTION %s" % text]
+            lines += ["#SERVICE %s" % r, "#DESCRIPTION %s" % self.services.get(r, "")]
+        self.lists.append((filename, title, lines))
+        self._write()
+
+    def picon(self, service_ref):
+        with open(os.path.join(self.picons, "_".join(service_ref.split(":")[:10]).upper() + ".png"), "wb"):
+            pass
+
+    def _write(self):
+        with open(os.path.join(self.dir, "bouquets.tv"), "w", encoding="utf-8") as f:
+            f.write("#NAME Bouquets (TV)\n")
+            for filename, _, _ in self.lists:
+                f.write('#SERVICE 1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet\n' % filename)
+        for filename, _, lines in self.lists:
+            with open(os.path.join(self.dir, filename), "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        with open(os.path.join(self.dir, "lamedb5"), "w", encoding="utf-8") as f:
+            f.write("eDVB services /5/\n")
+            for r, name in self.services.items():
+                p = r.split(":")
+                f.write('s:%s:%s:%s:%s:%s:0,"%s",p:test\n' % (p[3].zfill(4), p[6].zfill(8), p[4].zfill(4), p[5].zfill(4), p[2], name))
+
+
+class Request(object):
+    """Enough of twisted's Request for the plugin's resources."""
+
+    def __init__(self, method="GET", args=None, body=b"", postpath=(), host=b"192.168.52.184"):
+        self.method = method.encode()
+        self.args = {k.encode(): [v.encode()] for k, v in (args or {}).items()}
+        self.content = types.SimpleNamespace(read=lambda: body)
+        self.postpath = [p.encode() for p in postpath]
+        self.code = 200
+        self.headers = {}
+        self._host = host
+
+    def setResponseCode(self, code):
+        self.code = code
+
+    def setHeader(self, k, v):
+        self.headers[k] = v
+
+    def getHeader(self, k):
+        return self._host if k.lower() == b"host" else None
+
+    def getRequestHostname(self):
+        return self._host
+
+    def getHost(self):
+        return types.SimpleNamespace(port=80)

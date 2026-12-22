@@ -11,11 +11,11 @@ import re
 import time
 import unicodedata
 from urllib.parse import quote
-from xml.sax.saxutils import escape, quoteattr
+import xml.etree.ElementTree as ET
 
 from enigma import eEPGCache
 
-from .core import get_controller, log
+from .core import fix_mojibake, get_controller, log
 
 SETTINGS = "/etc/enigma2/tunersetup-export.json"
 PICON_DIR = "/usr/share/enigma2/picon"
@@ -155,6 +155,68 @@ def _picon(ref, name, files):
     return None
 
 
+# ---------------------------------------------------------------- M3U writer
+#
+# Extended M3U as IPTV players read it: a "#EXTM3U" header line, then two lines per entry:
+#   #EXTINF:-1 key="value" key="value",Title
+#   http://stream-address
+# It is a convention, not a standard: there is no way to escape anything. So every value is made
+# safe instead: no line break (it would end the entry early and shift every following line), no
+# control character, no double quote inside an attribute (it would end the value), no comma in a
+# title (some players take the title from the last comma).
+
+_M3U_BREAKS = re.compile("[\t\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+")  # line/paragraph breaks, tabs
+_M3U_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")  # what is left, e.g. DVB emphasis marks 0x86/0x87
+
+
+def m3u_text(s):
+    """Any text made fit for an M3U line: encoding repaired, breaks turned into spaces, control
+    characters removed, runs of spaces collapsed."""
+    s = _M3U_BREAKS.sub(" ", fix_mojibake(s or ""))
+    return " ".join(_M3U_CONTROL.sub("", s).split())
+
+
+def m3u_attr(s):
+    return m3u_text(s).replace('"', "'")
+
+
+def m3u_title(s):
+    return " ".join(m3u_text(s).replace(",", " ").split())
+
+
+class M3UWriter(object):
+    """Builds an extended M3U playlist; every value goes through the functions above.
+
+        m3u = M3UWriter([("url-tvg", guide)])
+        m3u.add("FRANCE 2", "http://...", [("tvg-id", "..."), ("group-title", "raw - TNT")])
+        text = m3u.text()
+    """
+
+    def __init__(self, header_attrs=()):
+        self._lines = ["#EXTM3U" + self._attrs(header_attrs)]
+        self.count = 0
+
+    @staticmethod
+    def _attrs(attrs):
+        out = ""
+        for key, value in attrs:
+            if not re.match(r"^[a-z][a-z0-9-]*$", key):
+                raise ValueError("Bad M3U attribute name: %r" % key)
+            if value is not None:
+                out += ' %s="%s"' % (key, m3u_attr(value))
+        return out
+
+    def add(self, title, url, attrs=()):
+        if not url or re.search(r"\s", url):
+            raise ValueError("Bad stream address for %r: %r" % (title, url))
+        self._lines.append("#EXTINF:-1%s,%s" % (self._attrs(attrs), m3u_title(title)))
+        self._lines.append(url)
+        self.count += 1
+
+    def text(self):
+        return "\n".join(self._lines) + "\n"
+
+
 # ---------------------------------------------------------------- playlist
 
 
@@ -176,22 +238,18 @@ def playlist(host, base, bouquets=None, qualities=None):
     qualities = _check_qualities(qualities) if qualities else ["raw"]
     files = _picon_files()
     guide = guide_url(base, bouquets)  # the guide for the same lists
-    lines = ['#EXTM3U url-tvg="%s" x-tvg-url="%s"' % (guide, guide)]
-    count = 0
+    m3u = M3UWriter([("url-tvg", guide), ("x-tvg-url", guide)])
     selection = _selection(bouquets)
     for quality in qualities:
         for group, chans in selection:
-            group = ("%s - %s" % (quality, group)).replace('"', "'")
             for ref, name in chans:
-                name = name.replace(",", " ").strip()
-                attrs = 'tvg-id="%s" tvg-name="%s"' % (_channel_id(ref), name.replace('"', "'"))
+                name = m3u_text(name)
                 logo = _picon(ref, name, files)
-                if logo:
-                    attrs += ' tvg-logo="%s/picon/%s"' % (base, logo)
-                lines.append('#EXTINF:-1 %s group-title="%s",%s' % (attrs, group, name))
-                lines.append(stream_url(base, ref, quality))
-                count += 1
-    return "\n".join(lines) + "\n", count
+                m3u.add(name, stream_url(base, ref, quality), [
+                    ("tvg-id", _channel_id(ref)), ("tvg-name", name),
+                    ("tvg-logo", "%s/picon/%s" % (base, logo) if logo else None),
+                    ("group-title", "%s - %s" % (quality, m3u_text(group)))])
+    return m3u.text(), m3u.count
 
 
 # ---------------------------------------------------------------- guide
@@ -200,24 +258,44 @@ _BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
 
 def _text(s):
-    return escape(_BAD_XML.sub("", s or "").strip())
+    """Text as it goes into the guide: encoding repaired first (see fix_mojibake), then the
+    characters XML 1.0 doesn't allow removed. ElementTree escapes the rest (& < > quotes)."""
+    return _BAD_XML.sub("", fix_mojibake(s or "")).strip()
 
 
 def _xmltime(t):
     return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(t))
 
 
+def _add(parent, tag, attrs=None, text=None):
+    e = ET.SubElement(parent, tag, attrs or {})
+    if text is not None:
+        e.text = text
+    return e
+
+
+def _programme(tv, ref, begin, duration, title, desc=""):
+    p = _add(tv, "programme", {"start": _xmltime(begin), "stop": _xmltime(begin + duration), "channel": _channel_id(ref)})
+    _add(p, "title", text=_text(title))
+    desc = _text(desc)
+    if desc:
+        _add(p, "desc", text=desc)
+
+
 def xmltv(base, bouquets=None):
+    """The XMLTV guide, built with ElementTree (which escapes all text and attributes)."""
     files = _picon_files()
     seen = {}
     for _, chans in _selection(bouquets):
         for ref, name in chans:
             seen.setdefault(ref, name)
-    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="TunerSetup">']
+    tv = ET.Element("tv", {"generator-info-name": "TunerSetup"})
     for ref, name in seen.items():
+        ch = _add(tv, "channel", {"id": _channel_id(ref)})
+        _add(ch, "display-name", text=_text(name))
         logo = _picon(ref, name, files)
-        out.append('<channel id="%s"><display-name>%s</display-name>%s</channel>' % (
-            _channel_id(ref), _text(name), '<icon src=%s/>' % quoteattr("%s/picon/%s" % (base, logo)) if logo else ""))
+        if logo:
+            _add(ch, "icon", {"src": "%s/picon/%s" % (base, logo)})
     now = time.time()
     until = now + GUIDE_DAYS * 86400
     epg = eEPGCache.getInstance()
@@ -234,13 +312,11 @@ def xmltv(base, bouquets=None):
             ref, begin, duration, title, short, ext = (list(row) + [None] * 6)[:6]
             if not ref or not begin or not duration or not title or begin > until:
                 continue
-            desc = (short or "").strip()
-            ext = (ext or "").strip()
+            desc = fix_mojibake(short or "").strip()  # each part on its own, before they're combined
+            ext = fix_mojibake(ext or "").strip()
             if ext and ext != desc:
                 desc = (desc + "\n" + ext).strip() if desc and not ext.startswith(desc) else ext
-            out.append('<programme start="%s" stop="%s" channel="%s"><title>%s</title>%s</programme>' % (
-                _xmltime(begin), _xmltime(begin + duration), _channel_id(ref), _text(title),
-                "<desc>%s</desc>" % _text(desc) if desc else ""))
+            _programme(tv, ref, begin, duration, title, desc)
             programmes += 1
             covered.add(ref)
     # Some channels (CNEWS, for one) only carry now/next, which the range query above doesn't return.
@@ -249,12 +325,13 @@ def xmltv(base, bouquets=None):
     for which in (0, 1):
         for ref, (begin, duration, title) in _epg_lookup(missing, which).items():
             if begin and duration:
-                out.append('<programme start="%s" stop="%s" channel="%s"><title>%s</title></programme>' % (
-                    _xmltime(begin), _xmltime(begin + duration), _channel_id(ref), _text(title)))
+                _programme(tv, ref, begin, duration, title)
                 programmes += 1
-    out.append("</tv>")
+    for e in tv:
+        e.tail = "\n"  # one channel or programme per line, as before
+    tv.text = "\n"
     log("export: guide with %d channels, %d programmes" % (len(seen), programmes))
-    return "\n".join(out) + "\n"
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(tv, encoding="unicode") + "\n"
 
 
 def summary(base):

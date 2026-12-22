@@ -8,6 +8,10 @@ password the user gives; never store it). Main piece: the TunerSetup Enigma2 plu
 
 - Python on the box is 3.14 without `py_compile`; `deploy.ps1` syntax-checks with
   `tools/syntax_check.py`, then restarts the GUI (~30 s).
+- Tests: `python tests/run.py` (stdlib unittest, no packages needed). `tests/boxstubs.py` fakes the
+  receiver's modules (enigma, Components, twisted) and builds a temporary /etc/enigma2
+  (`FakeBox`) that the real Controller reads. `deploy.ps1` runs the suite first and stops if it
+  fails; a file left open also fails it. Add or update tests with every change.
 - Test every change on the real box, confirming satellites by network ID (SDT/NIT), never by the
   signal reading alone.
 - The user doesn't want third-party Enigma2 plugins used or suggested; build on our own code.

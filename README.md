@@ -136,8 +136,20 @@ Save.
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
   stream relay), `export.py` (M3U playlist and XMLTV guide), `web/index.html` (setup page),
   `web/watch.html` (Watch page).
-- `deploy.ps1`: uploads the plugin, syntax-checks it on the box, restarts the GUI.
-  `.\deploy.ps1 -NoRestart` skips the restart (changes then load at the next GUI restart).
+- `deploy.ps1`: runs the test suite, uploads the plugin, syntax-checks it on the box, restarts the
+  GUI. It stops before uploading if a test fails. `.\deploy.ps1 -NoRestart` skips the restart
+  (changes then load at the next GUI restart).
+- `tests/`: the test suite, `python tests/run.py` (Python's own unittest, no packages to install).
+  `boxstubs.py` stands in for the receiver: fake `enigma`, `Components` and `twisted` modules, a fake
+  EPG cache, and `FakeBox`, a temporary `/etc/enigma2` with real-format files (bouquets.tv,
+  favourites lists, lamedb5) that the real Controller reads. Covers the EPG text repair, the
+  export (quality flags, saved lists, playlist and its M3U writer, guide), the web routes and the
+  Watch API. A file left open fails the run too.
+
+The guide is built with ElementTree. The playlist has no library to build on (extended M3U is a
+player convention with no escaping), so `export.M3UWriter` makes every value safe instead: encoding
+repaired, line breaks and control characters removed, no double quote in attributes, no comma in
+titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-per-entry structure.
 - `tools/apitest.py`: `status`, `detect [tuner...]`, `apply`, `scan [orbital...]`, `favourites`.
 - `tools/detect_ports.py 0 AD`: detects some ports and prints every candidate with its score.
 - `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `/tunersetup/stream` and reports start
