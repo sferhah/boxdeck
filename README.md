@@ -55,6 +55,20 @@ TV screen also shows the page's address as a QR code, to open it on a phone or t
    kills every softcam program running and any softcam start script still waiting on one, without
    changing the choice: the chosen softcam starts again at the next restart, or with **Start**
    (the Switch button's label when the chosen softcam isn't running). Refused while a job runs.
+6. **Plugins** (at the bottom of the page): the installed plugins (folders in
+   `Plugins/Extensions` and `Plugins/SystemPlugins`), with title and description, opkg package and
+   version (or "no package"), and size (all the package's files). Tick plugins and **Remove
+   ticked**: a job backs each one up to `/home/root/tunersetup-backups/plugins` (`.tar.gz` and a
+   JSON manifest), then removes it (`opkg remove`, or the folder if it has no package); nothing is
+   removed if a backup fails. Ticking a plugin also ticks the ones that need it or share its
+   package; packages without a plugin folder that need it go along (listed before removing). Not
+   removable: this plugin, OpenWebif and WebInterface (this page), and any plugin the receiver's
+   own software (`enigma2`) depends on (the default skin MyMetrixLite, teletext). The image's
+   package groups (`packagegroup-oea-…`) are kept: removal skips their dependency check
+   (`--force-depends`), so an image update may install the plugin again. Warnings for the
+   softcam's panel, the skin in use's settings and system players. **Restore** unpacks a backup
+   (a package comes back as files: opkg no longer lists it); **Delete** drops a backup. The TV's
+   menus follow after **Restart the TV interface** (shown once something changed).
 
 Live TV stops during detection and scans and comes back afterwards. Jobs refuse to start while a
 recording is running. Detection needs the tuner free: stop streams first.
@@ -78,6 +92,11 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `GET softcam` | The softcams installed, the active one (`"None"`: no softcam), the softcam programs running (`running`) and the active one's that aren't (`missing`) |
 | `POST softcam` | `{"name":"oscam-emu"}` switches to that softcam; starts a job |
 | `POST softcam/stop` | Kills every softcam program running (and leftover start scripts); keeps the choice. Returns `GET softcam` plus `stopped` and `scripts_ended` |
+| `GET plugins` | The installed plugins (`needed`, `caution`, `needed_by`, `same_package`, `also_removes`, `groups`), the backups, `restart_needed` |
+| `POST plugins/remove` | `{"ids":["Extensions/PermanentClock"]}` backs up, then removes; starts a job |
+| `POST plugins/restore` | `{"backup":"NAME-YYYYMMDD-HHMMSS.tar.gz"}` unpacks a backup; starts a job |
+| `POST plugins/backup/delete` | `{"backup":...}` deletes a backup |
+| `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
@@ -156,7 +175,7 @@ Save.
 - `plugin/TunerSetup/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (M3U playlist and XMLTV guide), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `web/index.html` (setup page),
+  stream relay), `export.py` (M3U playlist and XMLTV guide), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
   `web/watch.html` (Watch page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.

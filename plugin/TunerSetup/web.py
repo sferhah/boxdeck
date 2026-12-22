@@ -74,6 +74,18 @@ class Api(resource.Resource):
         if route == ("POST", "softcam/stop"):  # kill every softcam program running; the choice stays
             from . import softcam
             return softcam.stop_all()
+        if route[1].startswith("plugins") or route == ("POST", "restart"):
+            from . import plugins
+            if route == ("GET", "plugins"):
+                return plugins.summary()
+            if route == ("POST", "plugins/remove"):  # {"ids": ["Extensions/Name", ...]}: back up, remove, as a job
+                return {"job": plugins.remove(body.get("ids")).to_dict()}
+            if route == ("POST", "plugins/restore"):  # {"backup": "Name-20261222-101500.tar.gz"}, as a job
+                return {"job": plugins.restore(body.get("backup")).to_dict()}
+            if route == ("POST", "plugins/backup/delete"):  # {"backup": ...}
+                return plugins.delete_backup(body.get("backup"))
+            if route == ("POST", "restart"):  # the GUI, so the TV's menus follow
+                return plugins.restart()
         if route == ("GET", "status"):
             return ctl.status()
         if route == ("GET", "tuners"):

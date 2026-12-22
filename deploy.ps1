@@ -13,7 +13,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Type check failed (or mypy is not installed): 
 $src = Join-Path $here 'plugin\TunerSetup'
 $dst = '/usr/lib/enigma2/python/Plugins/Extensions/TunerSetup'
 $puts = @()
-foreach ($f in 'plugin.py', 'core.py', 'web.py', 'worker.py', 'watch.py', 'export.py', 'softcam.py', 'qr.py', '__init__.py', 'web\index.html',
+foreach ($f in 'plugin.py', 'core.py', 'web.py', 'worker.py', 'watch.py', 'export.py', 'softcam.py', 'qr.py', 'plugins.py', '__init__.py', 'web\index.html',
                'web\watch.html', 'web\vendor\mpegts.js', 'web\vendor\mpegts.js.LICENSE') {
     $remote = "/tmp/tunersetup-upload/" + ($f -replace '\\', '/')
     $puts += @('--put', (Join-Path $src $f), $remote)
@@ -21,7 +21,7 @@ foreach ($f in 'plugin.py', 'core.py', 'web.py', 'worker.py', 'watch.py', 'expor
 $puts += @('--put', (Join-Path $here 'tools\syntax_check.py'), '/tmp/tunersetup-syntax_check.py')
 $restart =if ($NoRestart) { 'echo restart skipped' } else { 'init 4; while pidof enigma2 >/dev/null; do sleep 1; done; init 3; echo GUI restarted' }
 $cmd = "set -e; rm -rf $dst.new; mkdir -p $dst.new/web/vendor; cp -r /tmp/tunersetup-upload/* $dst.new/; " +
-       "python3 /tmp/tunersetup-syntax_check.py $dst.new/plugin.py $dst.new/core.py $dst.new/web.py $dst.new/worker.py $dst.new/watch.py $dst.new/export.py $dst.new/softcam.py $dst.new/qr.py; " +
+       "python3 /tmp/tunersetup-syntax_check.py $dst.new/plugin.py $dst.new/core.py $dst.new/web.py $dst.new/worker.py $dst.new/watch.py $dst.new/export.py $dst.new/softcam.py $dst.new/qr.py $dst.new/plugins.py; " +
        "rm -rf $dst; mv $dst.new $dst; rm -rf /tmp/tunersetup-upload /tmp/tunersetup-syntax_check.py; echo installed to $dst; $restart"
 python (Join-Path $here 'sshrun.py') 'mkdir -p /tmp/tunersetup-upload/web/vendor'
 python (Join-Path $here 'sshrun.py') @puts $cmd

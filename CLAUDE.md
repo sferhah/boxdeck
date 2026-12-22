@@ -44,10 +44,11 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   even when that is on. Also drop the "(or port 8099)" text in `plugin.py` and the README.
 - **The API has no authentication of its own.** Through OpenWebif it follows OpenWebif's setting,
   which is currently off: anyone on the LAN can run detection/scans, apply a tuner setup, remove
-  favourites entries or switch the softcam (runs a start script as root, chosen from the ones in
-  /etc/init.d only). Discuss with the user: enable OpenWebif HTTP authentication (check VLC
-  streams/playlists still work), and whether POST endpoints need extra protection (e.g. CSRF:
-  any web page in the user's browser could POST to the box).
+  favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones
+  in /etc/init.d only), remove plugins or restore their backups (opkg remove / tar as root, only
+  plugins the list shows), or restart the TV interface. Discuss with the user: enable OpenWebif
+  HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
+  extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
 - **The playlist and streams are open too** (`/tunersetup/playlist.m3u`, `epg.xml`, `stream`). If
   auth is added, check the user's Apple TV IPTV app can send it (e.g. `http://user:pass@…` in the
   playlist links), or keep these read-only paths open on the LAN on purpose.

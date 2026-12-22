@@ -29,7 +29,7 @@
   button.copy svg { width:18px; height:18px; }
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:8px 0; }
   label { display:inline-flex; gap:6px; align-items:center; }
-  select { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  select, input[type=search] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
   .bar > div { height:100%; background:var(--accent); width:0; transition:width .4s; }
   .msg { color:var(--muted); font-size:14px; min-height:1.4em; }
@@ -136,6 +136,25 @@
       <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><button class="copy" id="exp-epg-copy" onclick="copyAddress('exp-epg', this)" title="Copy the address" aria-label="Copy the TV guide address"></button></td></tr>
     </tbody></table>
   </section>
+
+  <section id="plugins-card">
+    <h2>Plugins</h2>
+    <p class="hint">The plugins installed on the receiver. Tick the ones to remove: each is backed up on the receiver first, and Restore puts it back. The TV's menus change once the TV interface restarts.</p>
+    <div class="row">
+      <input type="search" id="plug-search" placeholder="Search plugins" aria-label="Search plugins" oninput="renderPlugins()">
+      <label><input type="checkbox" id="plug-system" onchange="renderPlugins()"> Show system plugins</label>
+      <span class="msg" id="plug-count"></span>
+    </div>
+    <table><thead><tr><th></th><th>Plugin</th><th>Package</th><th class="num">Size</th><th>Notes</th></tr></thead>
+      <tbody id="plug-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
+    <div class="row">
+      <button class="danger" id="plug-remove" onclick="removePlugins()" disabled>Remove ticked</button>
+      <button id="plug-restart" onclick="restartGui()" hidden>Restart the TV interface</button>
+      <span id="plug-state" role="status"></span>
+    </div>
+    <h3 style="font-size:15px; margin:14px 0 4px">Backups</h3>
+    <div id="plug-backups" class="msg">None yet.</div>
+  </section>
 </main>
 
 <dialog id="cam-dialog" aria-labelledby="cam-d-title">
@@ -204,20 +223,23 @@ function renderJob(job) {
   if (!job) { card.hidden = true; return; }
   card.hidden = false;
   const running = job.state === 'running';
-  const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam' };
+  const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam',
+                   plugins: (job.params || {}).action === 'restore' ? 'Restoring a plugin' : 'Removing plugins' };
   document.getElementById('job-title').textContent = (titles[job.kind] || job.kind) + ' — ' + job.state;
   document.getElementById('job-bar').style.width = job.progress + '%';
   document.getElementById('job-pct').textContent = Math.round(job.progress) + '%';
   document.getElementById('job-msg').textContent = job.message || '';
   // a softcam switch is not stopped halfway: Cancel aborts it (goes back) while that is still possible
-  document.getElementById('cancel').hidden = !running || (job.kind === 'softcam' && !(job.result || {}).abortable);
+  document.getElementById('cancel').hidden = !running || job.kind === 'plugins' || (job.kind === 'softcam' && !(job.result || {}).abortable);
   if (job.log) document.getElementById('job-log').textContent = job.log.join('\n');
   for (const b of ['detect-btn', 'scan-btn']) document.getElementById(b).disabled = running;
   if (job.kind === 'detect') renderDetect(job);
   if (job.kind === 'scan') renderScan(job);
   if (job.kind === 'softcam') renderCamDialog(job);
   if (job.kind === 'softcam' && !running && cam.shownJob !== job.id) { cam.shownJob = job.id; loadSoftcam(); }
+  if (job.kind === 'plugins' && !running && plug.shownJob !== job.id) { plug.shownJob = job.id; loadPlugins(); }
   camChanged();
+  pluginsChanged();
 }
 
 function renderDetect(job) {
@@ -536,11 +558,129 @@ document.getElementById('cam-dialog').addEventListener('close', () => {
   if (state.job && state.job.state === 'running') cam.hiddenJob = state.job.id;
 });
 
+// Plugins: the installed ones, ticked ones removed as a job (each backed up first), backups restorable.
+let plug = { list: [], byId: {}, ticked: new Set(), backups: [], dir: '', restart: false, shownJob: null };
+const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B';
+async function loadPlugins() {
+  try {
+    const s = await api('plugins');
+    plug.list = s.plugins; plug.byId = Object.fromEntries(s.plugins.map(p => [p.id, p]));
+    plug.backups = s.backups; plug.dir = s.backup_dir; plug.restart = s.restart_needed;
+    for (const id of [...plug.ticked]) if (!plug.byId[id]) plug.ticked.delete(id);
+    renderPlugins(); renderBackups();
+  } catch (e) { showError(e); }
+}
+// what removing p takes with it: the plugins that need it or share its package (ticked along)
+const pluginsWith = p => [...p.needed_by, ...p.same_package];
+function tickPlugin(id, on) {
+  const todo = [id];
+  while (todo.length) {
+    const x = todo.pop();
+    if (on ? plug.ticked.has(x) : !plug.ticked.has(x)) continue;
+    if (on) { plug.ticked.add(x); todo.push(...pluginsWith(plug.byId[x] || { needed_by: [], same_package: [] })); }
+    else { plug.ticked.delete(x); todo.push(...plug.list.filter(p => pluginsWith(p).includes(x)).map(p => p.id)); }  // what it was ticked for
+  }
+  renderPlugins();
+}
+function renderPlugins() {
+  const q = document.getElementById('plug-search').value.trim().toLowerCase();
+  const system = document.getElementById('plug-system').checked;
+  const shown = plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id)) &&
+    (!q || [p.title, p.name, p.description, ...p.packages].some(t => (t || '').toLowerCase().includes(q))));
+  // another plugin, named so it can be found in the list (some titles are just "Plugin")
+  const name = id => { const p = plug.byId[id]; return !p ? id : p.title === p.name ? p.title : `${p.title} (${p.name})`; };
+  document.getElementById('plug-list').replaceChildren(...shown.map(p => {
+    const box = p.needed ? '' : el('input', Object.assign({ type: 'checkbox', 'aria-label': 'Remove ' + p.title,
+      onchange: e => tickPlugin(p.id, e.target.checked) }, plug.ticked.has(p.id) ? { checked: '' } : {}));
+    const notes = [];
+    if (p.needed) notes.push(el('div', { class: 'ok' }, 'Needed: ' + p.needed));
+    if (p.caution) notes.push(el('div', { class: 'warn' }, 'Careful: ' + p.caution));
+    if (p.needed_by.length) notes.push(el('div', {}, 'Needed by ' + p.needed_by.map(name).join(', ') + ' (removed with it)'));
+    if (p.same_package.length) notes.push(el('div', {}, 'Same package as ' + p.same_package.map(name).join(', ') + ' (removed with it)'));
+    if (p.groups.length && !p.needed) notes.push(el('div', { class: 'msg', title: p.groups.join(', ') }, 'Part of the image: an image update may install it again'));
+    if (p.also_removes.length) notes.push(el('div', { class: 'msg' }, 'Also removes the package' + (p.also_removes.length > 1 ? 's ' : ' ') + p.also_removes.join(', ')));
+    return el('tr', {}, el('td', {}, box),
+      el('td', {}, el('b', {}, p.title), p.title !== p.name ? el('span', { class: 'tag' }, p.name) : null,
+        p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg' }, p.description || '')),
+      el('td', {}, p.packages.length ? [p.packages.join(', '), el('div', { class: 'msg' }, p.version)] : el('span', { class: 'msg' }, 'no package')),
+      el('td', { class: 'num nowrap' }, fmtSize(p.size)), el('td', {}, notes));
+  }));
+  const total = plug.list.reduce((s, p) => s + p.size, 0);
+  document.getElementById('plug-count').textContent = plug.list.length
+    ? `${plug.list.length} plugins, ${fmtSize(total)}` + (shown.length < plug.list.length ? ` (${shown.length} shown)` : '') : '';
+  pluginsChanged();
+}
+function pluginsChanged() {
+  if (!plug) return;
+  const busy = !!(state.job && state.job.state === 'running');
+  const ticked = [...plug.ticked].map(id => plug.byId[id]).filter(Boolean);
+  const btn = document.getElementById('plug-remove');
+  btn.disabled = busy || !ticked.length;
+  btn.textContent = ticked.length ? `Remove ticked (${ticked.length}, ${fmtSize(ticked.reduce((s, p) => s + p.size, 0))})` : 'Remove ticked';
+  const restart = document.getElementById('plug-restart');
+  restart.hidden = !plug.restart; restart.disabled = busy;
+  const st = document.getElementById('plug-state');
+  if (plug.restart && !st.dataset.sticky) { st.textContent = 'Restart the TV interface to update its menus.'; st.className = 'warn'; }
+  for (const b of document.querySelectorAll('#plug-backups button')) b.disabled = busy;
+}
+function renderBackups() {
+  const box = document.getElementById('plug-backups');
+  if (!plug.backups.length) { box.replaceChildren('None yet.'); box.className = 'msg'; return; }
+  box.className = '';
+  box.replaceChildren(el('p', { class: 'hint' }, 'Kept on the receiver in ' + plug.dir + '.'),
+    el('table', {}, el('thead', {}, el('tr', {}, ['Plugins', 'Package', 'Removed', 'Size', ''].map((h, i) => el('th', i === 3 ? { class: 'num' } : {}, h)))),
+      el('tbody', {}, plug.backups.map(b => el('tr', {},
+        el('td', {}, el('b', {}, (b.titles || [b.label || b.file]).join(', ')), el('div', { class: 'msg' }, b.file)),
+        el('td', {}, b.package || el('span', { class: 'msg' }, 'no package')),
+        el('td', { class: 'nowrap' }, b.created || ''), el('td', { class: 'num nowrap' }, fmtSize(b.size)),
+        el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => restorePlugin(b) }, 'Restore'), ' ',
+          el('button', { class: 'danger', onclick: () => deleteBackup(b) }, 'Delete')))))));
+  pluginsChanged();
+}
+async function removePlugins() {
+  const ticked = [...plug.ticked].map(id => plug.byId[id]).filter(Boolean);
+  const extra = [...new Set(ticked.flatMap(p => p.also_removes))];
+  const careful = ticked.filter(p => p.caution).map(p => `${p.title}: ${p.caution}`);
+  if (!confirm(`Remove ${ticked.length} plugin${ticked.length > 1 ? 's' : ''}: ${ticked.map(p => p.title).join(', ')}?` +
+      (extra.length ? `\n\nAlso removes the package${extra.length > 1 ? 's' : ''} ${extra.join(', ')} (needed by them only).` : '') +
+      (careful.length ? '\n\nCareful:\n' + careful.join('\n') : '') +
+      `\n\nEach is backed up first in ${plug.dir}; Restore puts it back. The TV's menus change once the TV interface restarts.`)) return;
+  try {
+    const job = (await api('plugins/remove', { ids: ticked.map(p => p.id) })).job;
+    plug.ticked.clear();
+    renderJob(job); poll();
+    document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { showError(e); }
+}
+async function restorePlugin(b) {
+  if (!confirm(`Put ${(b.titles || [b.label]).join(', ')} back from ${b.file}? It works again once the TV interface restarts.` +
+      (b.package ? ` opkg won't list the package ${b.package} any more: it comes back as files.` : ''))) return;
+  try { renderJob((await api('plugins/restore', { backup: b.file })).job); poll(); } catch (e) { showError(e); }
+}
+async function deleteBackup(b) {
+  if (!confirm(`Delete the backup ${b.file}? ${(b.titles || [b.label]).join(', ')} can't be restored from it any more.`)) return;
+  try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderBackups(); } catch (e) { showError(e); }
+}
+async function restartGui() {
+  if (!confirm('Restart the TV interface now? The TV picture goes off for about 30 seconds, and this page waits for it to come back.')) return;
+  const st = document.getElementById('plug-state');
+  try { await api('restart', {}); } catch (e) { showError(e); return; }
+  st.dataset.sticky = '1'; st.className = 'msg'; st.textContent = 'Restarting the TV interface…';
+  document.getElementById('plug-restart').disabled = true;
+  await new Promise(r => setTimeout(r, 8000));
+  for (let i = 0; i < 40; i++) {  // the page's API is back once the interface is
+    try { await api('plugins'); break; } catch (e) { await new Promise(r => setTimeout(r, 3000)); }
+  }
+  delete st.dataset.sticky; st.className = 'ok'; st.textContent = 'The TV interface restarted.';
+  showError(null); loadPlugins();
+}
+
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
   refresh();
   loadExport();
   loadSoftcam();
+  loadPlugins();
 })();
 </script>
 </body>

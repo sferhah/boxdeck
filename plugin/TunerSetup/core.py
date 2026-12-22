@@ -648,6 +648,8 @@ class Controller(object):
         if job.kind == "softcam":  # not stopped halfway (that could leave no softcam): goes back instead
             from . import softcam
             return softcam.abort()
+        if job.kind == "plugins":  # removing packages is not stopped halfway
+            return False
         job.end("cancelled", "Cancelled")
         if job.kind == "detect":
             self._queue = []

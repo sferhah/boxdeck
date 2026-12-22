@@ -125,14 +125,22 @@ _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, Clie
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
 
-from TunerSetup import core, export, softcam  # noqa: E402  (needs the fakes above)
+from TunerSetup import core, export, plugins, softcam  # noqa: E402  (needs the fakes above)
 
 
 class FakeNav(object):
     RecordTimer = types.SimpleNamespace(isRecording=lambda: False)
 
 
-FAKE_SESSION = types.SimpleNamespace(nav=FakeNav())
+class FakeSession(object):
+    nav = FakeNav()
+    opened = []  # (screen, args) of every session.open
+
+    def open(self, screen, *args):
+        self.opened.append((screen, args))
+
+
+FAKE_SESSION = FakeSession()
 
 # ---------------------------------------------------------------- a fake receiver
 
@@ -176,6 +184,8 @@ class FakeBox(object):
         export._PiconCache.mtime, export._PiconCache.files = None, set()
         softcam.INIT_DIR = self.init_d
         softcam._active = None
+        self._saved_plugins = (plugins.ROOT, plugins._active, plugins._restart_needed)
+        plugins.ROOT, plugins._active, plugins._restart_needed = self.root, None, False
         core._controller = core.Controller(FAKE_SESSION)
         EPG.events, EPG.nownext = [], {}
         self._write()
@@ -183,6 +193,7 @@ class FakeBox(object):
     def close(self):
         (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
          softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR, softcam._kill) = self._saved
+        plugins.ROOT, plugins._active, plugins._restart_needed = self._saved_plugins
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):
