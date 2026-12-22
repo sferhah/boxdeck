@@ -97,15 +97,25 @@ def save_settings(bouquets, qualities):
     return s
 
 
+def bouquet_file(name):
+    """List file from its name in an address, which may leave out the fixed "userbouquet." and
+    ".tv" to keep the address short: "novaler4k_nilsat7.0-02" -> "userbouquet.novaler4k_nilsat7.0-02.tv".
+    Only that fixed text is added back and the result is matched exactly, so two lists with
+    similar names can never be confused. A full file name is taken as is."""
+    if name.startswith("userbouquet.") and name.endswith(".tv"):
+        return name
+    return "userbouquet.%s.tv" % name
+
+
 def _selection(bouquets=None):
     """[(group title, [(ref, name)])] for the chosen lists, in the order of the box.
-    bouquets None: the saved lists. A list that no longer exists is skipped, so an app's address
-    keeps working after a list is deleted."""
+    bouquets: file names, or short names (bouquet_file); None: the saved lists. A list that no
+    longer exists is skipped, so an app's address keeps working after a list is deleted."""
     ctl = get_controller()
     if bouquets is None:
         bouquets = get_settings()["bouquets"]
     files = [f for f in ctl._bouquet_files() if f.endswith(".tv")]
-    wanted = set(bouquets) if bouquets is not None else set(f for f in files if f not in NOT_BY_DEFAULT)
+    wanted = set(bouquet_file(b) for b in bouquets) if bouquets is not None else set(f for f in files if f not in NOT_BY_DEFAULT)
     files = [f for f in files if f in wanted]
     services = ctl._load_services()
     out = []

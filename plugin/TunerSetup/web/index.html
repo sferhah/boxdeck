@@ -328,7 +328,9 @@ function showExport(loading) {
   const n = lists.reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0);
   const problem = !lists.length ? 'Choose at least one favourites list' : !streams.length ? 'Choose at least one stream quality' : '';
   document.getElementById('exp-msg').textContent = problem ? '' : exportCount(n, streams.length);
-  const bq = 'bouquets=' + lists.map(i => encodeURIComponent(i.value)).join(',');
+  // short names: only the fixed "userbouquet." and ".tv" are left out; the box adds them back exactly
+  const short = f => { const m = /^userbouquet\.(.+)\.tv$/.exec(f); return m ? m[1] : f; };
+  const bq = 'bouquets=' + lists.map(i => encodeURIComponent(short(i.value))).join(',');
   const q = streams.reduce((s, i) => s | exp.flags[i.value], 0);
   const show = (id, url) => {
     const code = document.getElementById(id), dl = document.getElementById(id + '-dl');

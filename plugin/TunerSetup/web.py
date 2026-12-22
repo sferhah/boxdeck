@@ -138,8 +138,9 @@ def _base(request):
 
 class Export(resource.Resource):
     """/tunersetup/playlist.m3u and /tunersetup/epg.xml, built on each request from the query:
-    bouquets=a.tv,b.tv  q=FLAGS (playlist only; raw=1 hd=2 sd=4 low=8, added: 9 = raw + low)
-    download=1. Without bouquets or q: the ticks saved by the setup page."""
+    bouquets=a,b (list file names, "userbouquet." and ".tv" optional)
+    q=FLAGS (playlist only; raw=1 hd=2 sd=4 low=8, added: 9 = raw + low)  download=1.
+    Without bouquets or q: the ticks saved by the setup page."""
     isLeaf = True
 
     def __init__(self, kind):

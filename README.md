@@ -97,14 +97,17 @@ Section 4 of the setup page: tick favourites lists and one or more streams (Orig
 transcoded HD/SD/Low); the page shows the two addresses for that choice as you tick. In the app on
 the other device (Apple TV…) enter:
 
-- Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?bouquets=a.tv,b.tv&q=5`, one group per
+- Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?bouquets=a,b&q=5`, one group per
   list and stream, named with the stream first (`raw - 7,0 W - Fav Algeria`, `low - 7,0 W - Fav
   Algeria`; all raw groups, then hd, sd, low), with logos from the receiver's picons (`/picon/…`)
   and `tvg-id`s matching the guide (the same channel has the same `tvg-id` in every stream).
-- Guide: `http://192.168.52.184/tunersetup/epg.xml?bouquets=a.tv,b.tv` (XMLTV, 7 days of whatever
+- Guide: `http://192.168.52.184/tunersetup/epg.xml?bouquets=a,b` (XMLTV, 7 days of whatever
   the receiver's EPG cache holds).
 
-The receiver builds both on each request from the address: `bouquets` are list file names, `q`
+The receiver builds both on each request from the address: `bouquets` are list file names
+without the fixed `userbouquet.` and `.tv` (`novaler4k_nilsat7.0-02` for
+`userbouquet.novaler4k_nilsat7.0-02.tv`; the receiver adds them back and matches the file exactly,
+and full file names work too), to keep the address short for apps that limit its length; `q`
 holds the streams as bit flags, added up: raw=1, hd=2, sd=4, low=8 (5 = raw + sd, 15 = all four;
 `q=raw` alone still works). With nothing ticked, the page shows "Choose at least one favourites
 list" or "Choose at least one stream quality" instead of the addresses. After changing the ticks,
