@@ -6,11 +6,13 @@ from enigma import eTimer
 
 from Components.ActionMap import ActionMap
 from Components.Label import Label
+from Components.Pixmap import Pixmap
 from Components.Sources.StaticText import StaticText
 from Plugins.Plugin import PluginDescriptor
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 
+from . import qr
 from .core import Busy, Session, controller, get_controller, log, tuner_letter
 
 VERSION = "1.0"
@@ -28,9 +30,18 @@ def _ip() -> str:
     return "<receiver IP>"
 
 
+def page_url() -> str:
+    return "http://%s/tunersetup/" % _ip()
+
+
+QR_FILE = "/tmp/tunersetup-qr.png"
+
+
 _SKIN = """
     <screen name="TunerSetupScreen" position="center,center" size="1100,620" title="Tuner Setup">
-        <widget name="info" position="20,15" size="1060,540" font="Regular;24" valign="top" />
+        <widget name="info" position="20,15" size="770,540" font="Regular;24" valign="top" />
+        <widget name="qr" position="800,15" size="280,280" alphatest="off" />
+        <widget name="qr_hint" position="800,300" size="280,60" font="Regular;20" halign="center" valign="top" />
         <widget source="key_red" render="Label" position="20,570" size="250,40" backgroundColor="#9f1313" foregroundColor="#ffffff" font="Regular;22" halign="center" valign="center" />
         <widget source="key_green" render="Label" position="290,570" size="250,40" backgroundColor="#1f771f" foregroundColor="#ffffff" font="Regular;22" halign="center" valign="center" />
         <widget source="key_yellow" render="Label" position="560,570" size="250,40" backgroundColor="#a08000" foregroundColor="#ffffff" font="Regular;22" halign="center" valign="center" />
@@ -63,6 +74,9 @@ class TunerSetupScreen(Screen):
         get_controller(session)
         self.ctl = controller()
         self["info"] = Label("")
+        self["qr"] = Pixmap()
+        self["qr_hint"] = Label("Scan to open the page\non a phone or tablet")
+        self.onLayoutFinish.append(self.show_qr)
         self["key_red"] = StaticText("Close / Cancel job")
         self["key_green"] = StaticText("Detect dishes")
         self["key_yellow"] = StaticText("Apply detected")
@@ -81,8 +95,19 @@ class TunerSetupScreen(Screen):
         self.timer.start(1000, False)
         self.onClose.append(self.timer.stop)
 
+    def show_qr(self) -> None:
+        """The page's address as a QR code, drawn at the widget's size (no scaling, sharp edges)."""
+        try:
+            size = self["qr"].instance.size()
+            with open(QR_FILE, "wb") as f:
+                f.write(qr.png(qr.encode(page_url()), min(size.width(), size.height())))
+            self["qr"].instance.setPixmapFromFile(QR_FILE)
+        except Exception as e:  # the screen works without it
+            log("QR code not shown: %s" % e)
+            self["qr_hint"].setText("")
+
     def refresh(self) -> None:
-        lines = ["Web page and API: http://%s/tunersetup/  (or port 8099)" % _ip(), ""]
+        lines = ["Web page and API:", page_url() + "  (or port 8099)", ""]
         for t in self.ctl.tuners():
             if not t.get("dvbs"):
                 continue

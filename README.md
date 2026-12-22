@@ -25,7 +25,8 @@ Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
 ## TunerSetup plugin
 
 Open **http://192.168.52.184/tunersetup/** (also on port 8099), or on the TV: Plugin Browser →
-Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job).
+Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
+TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 
 1. **Detect dishes:** for every satellite tuner and port A–D it tunes transponders of common
    satellites until something locks, reads the network tables, then confirms the satellite by
@@ -155,7 +156,7 @@ Save.
 - `plugin/TunerSetup/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (M3U playlist and XMLTV guide), `softcam.py` (softcam choice), `web/index.html` (setup page),
+  stream relay), `export.py` (M3U playlist and XMLTV guide), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `web/index.html` (setup page),
   `web/watch.html` (Watch page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.
