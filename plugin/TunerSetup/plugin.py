@@ -40,7 +40,7 @@ QR_FILE = "/tmp/tunersetup-qr.png"
 _SKIN = """
     <screen name="TunerSetupScreen" position="center,center" size="1100,620" title="Tuner Setup">
         <widget name="info" position="20,15" size="770,480" font="Regular;24" valign="top" />
-        <widget name="url" position="20,515" size="1060,40" font="Regular;24" valign="center" />
+        <widget name="url" position="20,515" size="1060,40" font="Regular;24" halign="center" valign="center" />
         <widget name="qr" position="800,15" size="280,280" alphatest="off" />
         <widget name="qr_hint" position="800,300" size="280,60" font="Regular;20" halign="center" valign="top" />
         <widget source="key_red" render="Label" position="20,570" size="250,40" backgroundColor="#9f1313" foregroundColor="#ffffff" font="Regular;22" halign="center" valign="center" />
