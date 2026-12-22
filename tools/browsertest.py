@@ -26,7 +26,10 @@ edge = next(p for p in (os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\
                         os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe")) if os.path.exists(p))
 profile = tempfile.mkdtemp(prefix="edge-test-")
 proc = subprocess.Popen([edge, "--headless=new", "--remote-debugging-port=%d" % PORT, "--user-data-dir=" + profile,
-                         "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--window-size=" + os.environ.get("BT_SIZE", "1280,800"),
+                         # BT_AUTOPLAY=strict: the browser's usual rule (sound only after a click)
+                         "--autoplay-policy=" + ("document-user-activation-required" if os.environ.get("BT_AUTOPLAY") == "strict"
+                                                 else "no-user-gesture-required"),
+                         "--mute-audio", "--window-size=" + os.environ.get("BT_SIZE", "1280,800"),
                          "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     for _ in range(50):
@@ -75,7 +78,7 @@ try:
     js = ("(() => { const v = document.querySelector('video'); const o = document.getElementById('overlay');"
           " return JSON.stringify({t: v && +v.currentTime.toFixed(1), ready: v && v.readyState, paused: v && v.paused,"
           " w: v && v.videoWidth, h: v && v.videoHeight, overlay: o && o.style.display !== 'none' ? o.textContent : '',"
-          " lists: document.querySelectorAll('#bouquet option').length, rows: document.querySelectorAll('.ch').length}); })()")
+          " muted: v && v.muted, lists: document.querySelectorAll('.bq').length, rows: document.querySelectorAll('.ch').length}); })()")
     next_poll = time.time() + 2
     acted = False
     ws.settimeout(0.5)

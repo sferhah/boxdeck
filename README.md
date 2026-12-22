@@ -93,7 +93,8 @@ three columns: the favourites lists, the chosen list's channels, then the player
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a
 row of tabs, then the channels). Up/down
 arrows change channel. The page shows what's on now and next, and remembers the list, channel and
-quality. The URL shows the list and channel
+quality: opened again, it resumes the last channel by itself (muted if the browser won't allow
+sound before a click; clicking the picture turns it on). The URL shows the list and channel
 (`watch#list=7-0-w-fav-algeria&ch=berbere-tv&id=1f4.3e8.2.e080000`, `id` being
 SID.TSID.ONID.namespace, or the whole service ref for IPTV entries); such a link opens that channel
 directly (by `id`, else by name), and back/forward move between channels.
