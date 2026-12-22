@@ -38,7 +38,7 @@ Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the 
 4. **Favourites:** for each favourites list counts playable entries, dead entries (on a satellite
    you receive but no longer broadcast) and entries for satellites this box isn't set up for.
    "Remove dead" removes only the dead ones, after a backup.
-5. **Softcam:** chooses which softcam runs (the program that decrypts channels with the card in
+5. **Softcam** (just below Tuners on the page): chooses which softcam runs for the whole receiver (the program that decrypts channels with the card in
    the receiver's card reader), from the start scripts `/etc/init.d/softcam.<name>` on the box. It
    works the openATV way: stops the running softcam, points the link `/etc/init.d/softcam` to the
    chosen script and starts it, so the choice also holds after a restart. Runs as a job (the log

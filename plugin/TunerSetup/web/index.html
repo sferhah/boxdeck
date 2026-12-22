@@ -58,6 +58,16 @@
       <tbody id="tuners"></tbody></table>
   </section>
 
+  <section id="softcam-card">
+    <h2>Softcam</h2>
+    <p class="hint">The program that decrypts channels with the card in the receiver's card reader. One runs for the whole receiver, whatever the tuner, port or satellite. The one chosen here also starts after a restart. Channels being watched lose their picture for a few seconds while it switches.</p>
+    <div class="row">
+      <select id="cam-list" onchange="camChanged()" aria-label="Softcam"></select>
+      <button id="cam-btn" onclick="switchCam()" disabled>Switch</button>
+      <span class="msg" id="cam-state"></span>
+    </div>
+  </section>
+
   <section id="job-card" hidden>
     <h2 id="job-title">Job</h2>
     <div class="row"><div class="bar"><div id="job-bar"></div></div><span id="job-pct" class="num">0%</span>
@@ -111,16 +121,6 @@
       <tr><th>Playlist</th><td><code id="exp-m3u"></code></td><td><button class="copy" id="exp-m3u-copy" onclick="copyAddress('exp-m3u', this)" title="Copy the address" aria-label="Copy the playlist address"></button></td></tr>
       <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><button class="copy" id="exp-epg-copy" onclick="copyAddress('exp-epg', this)" title="Copy the address" aria-label="Copy the TV guide address"></button></td></tr>
     </tbody></table>
-  </section>
-
-  <section>
-    <h2>5. Softcam</h2>
-    <p class="hint">The program that decrypts channels with the card in the receiver's card reader. The one chosen here also starts after a restart. Channels being watched lose their picture for a few seconds while it switches.</p>
-    <div class="row">
-      <select id="cam-list" onchange="camChanged()" aria-label="Softcam"></select>
-      <button id="cam-btn" onclick="switchCam()" disabled>Switch</button>
-      <span class="msg" id="cam-state"></span>
-    </div>
   </section>
 </main>
 
