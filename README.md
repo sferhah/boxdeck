@@ -1,10 +1,11 @@
-# Novaler 4K PRO tuner setup
+# BoxDeck
 
 Tools for the Novaler Multibox 4K PRO (openATV 8.1, at 192.168.52.184, SSH as root):
 
-- **BoxDeck**, an Enigma2 plugin installed on the receiver: finds which satellite is on each
-  DiSEqC switch port, applies the tuner setup, scans channels and checks favourites lists. It has a
-  web page and a JSON API.
+- **BoxDeck**, an Enigma2 plugin installed on the receiver, with a web page and a JSON API: finds
+  which satellite is on each DiSEqC switch port, applies the tuner setup, scans channels and checks
+  favourites lists; it also logs the dish signal, serves IPTV profiles, switches the softcam,
+  removes plugins with backups, plays channels in the browser and works as a remote.
 - The scripts used on 2026-12-21 before the plugin existed (kept for reference).
 
 Run everything from this folder in PowerShell. Needs: `python -m pip install --user paramiko`
