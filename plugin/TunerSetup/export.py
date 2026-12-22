@@ -1,10 +1,9 @@
 """Export favourites lists as one M3U playlist (for IPTV apps) plus an XMLTV guide.
 
 Both are built on each request: /tunersetup/playlist.m3u?q=5 and /tunersetup/epg.xml.
-The lists are the ones ticked on the setup page, saved on the receiver (SETTINGS) on each change
-(before any save: every TV list but "Last Scanned"). The streams are in the playlist address as
-bit flags (q); without q, raw. The saved streams only set the page's ticks.
-?bouquets=a.tv,b.tv overrides the saved lists."""
+The lists are the ones ticked on the setup page and saved on the receiver (SETTINGS; before any
+save: every TV list but "Last Scanned"). The streams are not saved: they are in the playlist address
+as bit flags (q); without q, raw. ?bouquets=a.tv,b.tv overrides the saved lists."""
 import enum
 import json
 import os
@@ -63,33 +62,28 @@ def _check_qualities(qualities):
 
 
 def get_settings():
+    """{"bouquets": [files] or None (never saved: every list but NOT_BY_DEFAULT)}. Older files
+    also hold a quality or qualities: no longer used, they're dropped at the next save."""
     try:
         with open(SETTINGS) as f:
             s = json.load(f)
     except (IOError, OSError, ValueError):
         s = {}
-    qualities = s.get("qualities")
-    if not isinstance(qualities, list) and s.get("quality") in QUALITIES:
-        qualities = [s["quality"]]  # saved before several qualities could be chosen
-    try:
-        s["qualities"] = _check_qualities(qualities)
-    except ValueError:
-        s["qualities"] = ["raw"]
-    s.pop("quality", None)
-    if not isinstance(s.get("bouquets"), list):
-        s["bouquets"] = None  # never saved: every list
-    return s
+    bouquets = s.get("bouquets") if isinstance(s, dict) else None
+    return {"bouquets": bouquets if isinstance(bouquets, list) else None}
 
 
-def save_settings(bouquets, qualities):
+def save_settings(bouquets):
     ctl = get_controller()
     known = set(ctl._bouquet_files())
     if not isinstance(bouquets, list) or not all(isinstance(b, str) for b in bouquets):
         raise ValueError("bouquets must be a list of favourites list files")
+    if not bouquets:
+        raise ValueError("Choose at least one favourites list")
     unknown = [b for b in bouquets if b not in known]
     if unknown:
         raise ValueError("Unknown favourites list: %s" % ", ".join(unknown))
-    s = {"bouquets": bouquets, "qualities": _check_qualities(qualities)}
+    s = {"bouquets": bouquets}
     tmp = SETTINGS + ".tmp"
     with open(tmp, "w") as f:
         json.dump(s, f)
@@ -264,12 +258,12 @@ def xmltv(base, bouquets=None):
 
 
 def summary(base):
-    """What the setup page needs to build the addresses: the lists, the saved ticks, the qualities
+    """What the setup page needs to build the addresses: the lists, the saved ones, the qualities
     with their flags, and the two base URLs."""
     from . import watch
     s = get_settings()
     lists = watch.bouquets()["bouquets"]
     chosen = s["bouquets"] if s["bouquets"] is not None else [b["file"] for b in lists if b["file"] not in NOT_BY_DEFAULT]
-    return {"bouquets": lists, "selected": chosen, "selected_qualities": s["qualities"],
+    return {"bouquets": lists, "selected": chosen,
             "qualities": list(QUALITIES), "quality_flags": {q.name.lower(): int(q) for q in Quality},
             "playlist_url": base + "/tunersetup/playlist.m3u", "guide_url": base + "/tunersetup/epg.xml"}

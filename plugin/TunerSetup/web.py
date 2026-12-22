@@ -58,9 +58,9 @@ class Api(resource.Resource):
         if route == ("GET", "export"):
             from . import export
             return export.summary(_base(request))
-        if route == ("POST", "export"):  # the page saves its ticks on each change
+        if route == ("POST", "export"):  # the page's Save: the ticked lists
             from . import export
-            return export.save_settings(body.get("bouquets"), body.get("qualities"))
+            return export.save_settings(body.get("bouquets"))
         if route == ("GET", "status"):
             return ctl.status()
         if route == ("GET", "tuners"):
@@ -139,7 +139,7 @@ def _base(request):
 class Export(resource.Resource):
     """/tunersetup/playlist.m3u and /tunersetup/epg.xml, built on each request from the query:
     q=FLAGS (playlist only; raw=1 hd=2 sd=4 low=8, added: 9 = raw + low)  download=1
-    bouquets=a.tv,b.tv overrides the lists. Without bouquets: the lists saved by the setup page.
+    bouquets=a.tv,b.tv overrides the lists. Without bouquets: the lists saved on the setup page.
     Without q: raw."""
     isLeaf = True
 

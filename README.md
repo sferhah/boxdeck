@@ -63,8 +63,8 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
 | `GET qualities` | Transcoded qualities for the Watch page (`/tunersetup/stream` also takes `q=raw`) |
-| `GET export` | Lists to export, the saved ticks, the quality flags, the playlist and guide base addresses |
-| `POST export` | `{"bouquets":["userbouquet.x.tv"], "qualities":["raw","hd"]}` saves the page's ticks |
+| `GET export` | Lists to export, the saved ones, the quality flags, the playlist and guide base addresses |
+| `POST export` | `{"bouquets":["userbouquet.x.tv"]}` saves the lists to export |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 500.
 
@@ -93,12 +93,13 @@ directly (by `id`, else by name), and back/forward move between channels.
 
 ### Export for IPTV apps
 
-Section 4 of the setup page: tick favourites lists and one or more streams (Original, or
-transcoded HD/SD/Low), then Save: it stores the ticks in `/etc/enigma2/tunersetup-export.json`
-(before any save: every TV list except "Last Scanned", raw). The page shows the two addresses with
-a copy icon; while the ticks differ from what is saved, it says "Not saved yet" and the copy icons
-are disabled, so a copied address always matches what the receiver gives. In the app on the other
-device (Apple TV…) enter:
+Section 4 of the setup page: tick favourites lists, then Save: it stores them in
+`/etc/enigma2/tunersetup-export.json` (before any save: every TV list except "Last Scanned").
+Below Save, tick one or more streams (Original, or transcoded HD/SD/Low): they are not saved on the
+receiver, they only change the playlist address (the browser remembers them). The page shows the
+two addresses with a copy icon; while the list ticks differ from what is saved, it says "Not saved
+yet" and the copy icons are disabled, so a copied address always matches what the receiver gives.
+In the app on the other device (Apple TV…) enter:
 
 - Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?q=5`, the saved lists once per stream
   in `q`, one group per list and stream, named with the stream first (`raw - 7,0 W - Fav Algeria`,
@@ -111,10 +112,11 @@ device (Apple TV…) enter:
 The receiver builds both on each request. `q` holds the streams as bit flags, added up: raw=1,
 hd=2, sd=4, low=8 (5 = raw + sd, 15 = all four; `q=raw` alone still works; without `q`, raw
 only). Changing the lists needs nothing in the app; changing the streams gives a new playlist
-address to enter. With nothing ticked in a row, Save is disabled and the page shows "Choose at least
-one favourites list" or "Choose at least one stream quality" instead of the addresses. Both
-addresses also accept `bouquets=a.tv,b.tv` (list file names) to override the saved lists. A choice
-saved before streams became a checklist (`"quality":"low"`) is read as that one stream.
+address to enter. With no list ticked, Save is disabled and both addresses read "Choose at least
+one favourites list"; with no stream ticked, the playlist address reads "Choose at least one stream
+quality". Both addresses also accept `bouquets=a.tv,b.tv` (list file names) to override the saved
+lists. Streams kept in the settings file by earlier versions are ignored and dropped at the next
+Save.
 
 - The links are `/tunersetup/stream?ref=…&q=raw`, not port 8001 directly. The 8001 stream server
   only serves a channel a tuner can reach right now: with the box on a Nilesat channel, an Astra
