@@ -44,8 +44,10 @@ class Switching(Base):
     def test_runs_stop_link_start(self):
         job = softcam.switch("oscam-emu")
         link = os.path.join(self.box.init_d, "softcam")
+        out = "/tmp/tunersetup-softcam-%d.log" % job.id
         self.assertEqual(FakeContainer.last.command,
-                         "sh %s stop; ln -sfn softcam.oscam-emu %s && sh %s start" % (link, link, link))
+                         "(sh %s stop; ln -sfn softcam.oscam-emu %s && sh %s start) >%s 2>&1 </dev/null; "
+                         "rc=$?; cat %s; rm -f %s; exit $rc" % (link, link, link, out, out, out))
         self.assertEqual((job.kind, job.state, job.params), ("softcam", "running", {"from": "None", "to": "oscam-emu"}))
 
     def test_done_when_the_link_moved_and_the_script_succeeded(self):
@@ -79,14 +81,33 @@ class Switching(Base):
         FakeContainer.last.closed(0)
         self.assertEqual((job.state, job.message), ("done", "Softcam: none"))
 
-    def test_timeout_stops_the_script(self):
-        job = softcam.switch("oscam-emu")
+    def test_a_softcam_running_inside_its_start_script_counts_as_switched(self):
+        # UltraCam's script runs the program in the foreground: the script never ends. After the
+        # wait the switch is done (the link moved), and nothing is killed: that would kill the softcam.
+        job = softcam.switch("UltraCam")
         container = FakeContainer.last
-        softcam._active._timeout()
+        self.box.point_softcam("UltraCam")
+        softcam._active.output = os.path.join(self.box.dir, "out.log")  # what the script wrote so far
+        with open(softcam._active.output, "wb") as f:
+            f.write(b"ultracam 1.0 started\n")
+        softcam._active._waited()
+        self.assertEqual(job.state, "done")
+        self.assertIn("UltraCam (its start script keeps running", job.message)
+        self.assertTrue(any(line.endswith("ultracam 1.0 started") for line in job.log))
+        self.assertFalse(container.killed)
+        self.assertIn(container, softcam._abandoned, "kept, since dropping a container kills it too")
+        self.assertIsNone(softcam._active)
+        container.output(b"late output\n")
+        container.closed(0)  # the script ending later changes nothing
+        self.assertEqual(job.state, "done")
+        self.assertFalse(any("late output" in line for line in job.log))
+        softcam.switch("oscam-emu")  # and the next switch can start
+
+    def test_a_stop_script_that_never_ends_is_an_error(self):
+        job = softcam.switch("oscam-emu")  # the link never moved
+        softcam._active._waited()
         self.assertEqual(job.state, "error")
-        self.assertTrue(container.killed)
-        container.closed(-1)  # appClosed after the kill changes nothing
-        self.assertEqual(job.state, "error")
+        self.assertIn("still None (the stop script of None did not end)", job.message)
 
     def test_unknown_names_are_refused(self):
         for name in ("CCcam", "../../bin/sh", "x;rm -rf /", None, 5):
