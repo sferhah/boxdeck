@@ -82,10 +82,23 @@ class OwnPort(Base):
                              "bouquets": ["userbouquet.fr.tv"], "qualities": ["raw"]})
         self.box.picon(FR2)
 
-    def test_the_own_port_serves_the_iptv_addresses_and_logos(self):
-        children = web._Wrapper(web.Root()).children
-        for path in (b"boxdeck", b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon"):
+    def test_the_own_port_serves_everything_at_the_top(self):
+        root = web.Root()
+        children = web._Wrapper(root).children
+        for path in (b"api", b"stream", b"watch", b"remote", b"screen", b"mpegts.js",
+                     b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon"):
             self.assertIn(path, children)
+        self.assertNotIn(b"boxdeck", children)  # no folder: :8099/ is the page
+        self.assertIs(children[b"api"], root.children[b"api"])  # the same resources as port 80's /boxdeck/
+
+    def test_the_page_is_at_the_top_of_the_own_port(self):
+        wrapper = web._Wrapper(web.Root())
+        for path in (b"", b"index.html"):
+            self.assertIs(wrapper.getChild(path, Request("GET")), wrapper)
+        req = Request("GET", postpath=[""])
+        req.path = b"/"
+        self.assertIn(b"port-warning", wrapper.render_GET(req))
+        self.assertIsInstance(wrapper.getChild(b"boxdeck", Request("GET")), web.resource.NoResource)
 
     def test_links_keep_the_port_the_app_used(self):
         auth = {"username": "salon", "password": "secret1"}
@@ -151,8 +164,10 @@ class OwnPortConflict(Base):
         from BoxDeck import plugin
         from unittest import mock
         with mock.patch.object(plugin, "_ip", lambda: "192.168.52.184"):
-            self.assertEqual(plugin.page_url(), "http://192.168.52.184:8099/boxdeck/")  # the TV screen and its QR code
-            self.assertEqual(plugin.url_line(), "Web page and API: http://192.168.52.184:8099/boxdeck/")
+            self.assertEqual(plugin.page_url(), "http://192.168.52.184:8099/")  # the TV screen and its QR code
+            self.assertEqual(plugin.url_line(), "Web page and API: http://192.168.52.184:8099/")
+            self.listen(OSError("Address already in use"))  # then only OpenWebif's folder has it
+            self.assertEqual(plugin.page_url(), "http://192.168.52.184/boxdeck/")
 
     def test_the_iptv_server_is_the_own_port_wherever_the_page_was_opened(self):
         self.listen()
@@ -181,11 +196,13 @@ class OwnPortConflict(Base):
 
     def test_port_80_sends_browsers_to_the_own_port(self):
         self.listen()
-        for uri in (b"/boxdeck/", b"/boxdeck/watch?debug", b"/boxdeck/api/status"):
+        for uri, to in ((b"/boxdeck/", b"/"), (b"/boxdeck", b"/"), (b"/boxdeck?x=1", b"/?x=1"),
+                        (b"/boxdeck/watch?debug", b"/watch?debug"), (b"/boxdeck/api/status", b"/api/status"),
+                        (b"/boxdeck/#plugins", b"/#plugins")):
             req = Request("GET", postpath=uri.split(b"?")[0].decode().split("/")[2:], uri=uri)
             self.assertEqual(web.ToOwnPort(web.Root()).render(req), b"")
             self.assertEqual(req.code, 307)
-            self.assertEqual(req.headers[b"Location"], b"http://192.168.52.184:8099" + uri)
+            self.assertEqual(req.headers[b"Location"], b"http://192.168.52.184:8099" + to, uri)
 
     def test_port_80_serves_the_plugin_when_the_own_port_is_not_open(self):
         self.listen(OSError("Address already in use"))

@@ -35,8 +35,8 @@ def page_url() -> str:
     OpenWebif's port 80 when the plugin's own port could not be opened."""
     from . import web
     if web.OWN_PORT["listening"]:
-        return "http://%s:%d/boxdeck/" % (_ip(), web.OWN_PORT["port"])
-    return "http://%s/boxdeck/" % _ip()
+        return "http://%s:%d/" % (_ip(), web.OWN_PORT["port"])
+    return "http://%s/%s/" % (_ip(), web.MOUNT.decode())
 
 
 def url_line() -> str:

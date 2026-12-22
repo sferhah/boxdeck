@@ -24,19 +24,22 @@ Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
 
 ## BoxDeck plugin
 
-Open **http://192.168.52.184:8099/boxdeck/**, the plugin's own port and its main address: it
-works without OpenWebif, and the TV screen, its QR code and the IPTV profiles screen give it.
-On OpenWebif's port 80, http://192.168.52.184/boxdeck/… sends the browser to the same address on
-port 8099 (307, query kept). The IPTV addresses are on port 8099 only.
-If another program has port 8099, port 80 serves the plugin itself as the fallback: the page there
-and the TV screen then say so, and show port 80 addresses (IPTV apps don't work meanwhile). Or on the TV: Plugin Browser →
+Open **http://192.168.52.184:8099/**, the plugin's own port and its main address: it works
+without OpenWebif, and the TV screen, its QR code and the IPTV profiles screen give it. Everything
+is at the top of that port: the page, `/api/`, `/watch`, `/remote`, and the IPTV addresses (port
+8099 only). OpenWebif gives plugins a folder on its port 80, so there it is
+http://192.168.52.184/boxdeck/…, which sends the browser to the same address at the top of port
+8099 (`/boxdeck/watch` → `:8099/watch`; 307, query kept).
+If another program has port 8099, port 80's `/boxdeck/` serves the plugin itself as the fallback:
+the page there and the TV screen then say so, and show that address (IPTV apps don't work
+meanwhile). Or on the TV: Plugin Browser →
 BoxDeck (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
 IPTV profiles, Softcam, Plugins, and a link to Watch channels. The address names the screen
-(`/boxdeck/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
+(`/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
 with a dot on its screen's menu entry.
 
 1. **Detect dishes:** for every satellite tuner and port A–D it tunes transponders of common
@@ -86,7 +89,7 @@ recording is running. Detection needs the tuner free: stop streams first.
 
 ### API
 
-All under `http://192.168.52.184/boxdeck/api/`, JSON in and out:
+All under `http://192.168.52.184:8099/api/`, JSON in and out:
 
 | Call | What it does |
 |------|--------------|
@@ -111,7 +114,7 @@ All under `http://192.168.52.184/boxdeck/api/`, JSON in and out:
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
-| `GET qualities` | Transcoded qualities for the Watch page (`/boxdeck/stream` also takes `q=raw`) |
+| `GET qualities` | Transcoded qualities for the Watch page (`/stream` also takes `q=raw`) |
 | `GET profiles` | The IPTV profiles, the lists and qualities to choose from, the server address for the apps |
 | `POST profiles` | `{"original":null, "username":"salon", "password":"…", "bouquets":["userbouquet.x.tv"], "qualities":["raw"]}` adds a profile (`original`: the username of one to change or rename). Returns all profiles |
 | `POST profiles/delete` | `{"username":"salon"}` |
@@ -124,7 +127,7 @@ Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 
 
 ### Remote
 
-**http://192.168.52.184:8099/boxdeck/remote** (the "◎ Remote" link on the setup page, in its own
+**http://192.168.52.184:8099/remote** (the "◎ Remote" link on the setup page, in its own
 tab): a remote control, with what the TV shows beside it (picture and menus), refreshed after each
 key and every 4 s while the tab is visible. Holding a button gives its long press; the PC keyboard
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
@@ -133,13 +136,13 @@ works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
   name, `dreambox advanced remote control (native)` (its name in `/proc/bus/input/devices`; the
   keymap binds keys per remote), and the Linux key codes. Press, release, and for a long press the
   long flag in between.
-- `/boxdeck/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
+- `/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
   a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
   behind, as on the TV.
 
 ### Watch in the browser
 
-**http://192.168.52.184/boxdeck/watch** (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
+**http://192.168.52.184:8099/watch** (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
 to that tab on the next click):
 three columns: the favourites lists, the chosen list's channels, then the player. Click a list,
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a
@@ -152,10 +155,10 @@ SID.TSID.ONID.namespace, or the whole service ref for IPTV entries); such a link
 directly (by `id`, else by name), and back/forward move between channels.
 `watch#ref=SERVICEREF` plays a service that is in no list.
 
-- `/boxdeck/stream?ref=REF&q=hd|sd|low` zaps the box, has its hardware encoder transcode to
+- `/stream?ref=REF&q=hd|sd|low` zaps the box, has its hardware encoder transcode to
   H.264/AAC (HD 1280x720 2.5 Mbit/s, SD 1024x576 1.2 Mbit/s, Low 640x360 0.6 Mbit/s), and relays
   the stream from port 8001. Browsers can't read port 8001 directly: it sends no CORS headers and
-  is a different origin, so the plugin relays it through OpenWebif's port. The page plays it with
+  is a different origin, so the plugin relays it through its own port. The page plays it with
   mpegts.js 1.8.2 (Apache-2.0, `web/vendor/`), with two patches for Safari/WebKit (described at
   the top of the file; keep them when updating the library, and raise the `?v=` number in
   `watch.html`, since browsers cache the file a day). iPhone Safari stopped after ~4 s with
@@ -261,7 +264,7 @@ repaired, line breaks and control characters removed, no double quote in attribu
 titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-per-entry structure.
 - `tools/apitest.py`: `status`, `detect [tuner...]`, `apply`, `scan [orbital...]`, `favourites`.
 - `tools/detect_ports.py 0 AD`: detects some ports and prints every candidate with its score.
-- `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `/boxdeck/stream` and reports start
+- `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `:8099/stream` and reports start
   time and bitrate.
 - `tools/browsertest.py [URL] [seconds] [shot.png] [js]`: runs the Watch page in headless Edge
   and prints the player state every 3 s (`$env:BT_SIZE='390,844'` for a phone-sized window).

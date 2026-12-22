@@ -45,7 +45,8 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   everything, IPTV addresses and logos included, and must keep working with OpenWebif off. It has
   no authentication and bypasses OpenWebif's password even when that is on. Design a login for it
   (the page and API; the IPTV addresses keep their profile logins). Port 8099 is the main address,
-  and `/boxdeck/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
+  with everything at its top (`:8099/`, `/api/`, `/watch`...; decided 2026-12-22), and
+  OpenWebif's folder `/boxdeck/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
   which serves the plugin itself if 8099 isn't open). The IPTV addresses are on 8099 only
   (decided 2026-12-22).
 - **The API has no authentication of its own.** Through OpenWebif it follows OpenWebif's setting,
@@ -53,11 +54,11 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones
   in /etc/init.d only), remove plugins or restore their backups (opkg remove / tar as root, only
   plugins the list shows), restart the TV interface, press remote keys (Remote page: anything the
-  real remote can do, standby and menus included), or see the TV (`/boxdeck/screen`). Discuss with the user: enable OpenWebif
+  real remote can do, standby and menus included), or see the TV (`/screen`). Discuss with the user: enable OpenWebif
   HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
   extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
 - **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of port
-  8099 only, plus `/picon/`) check a profile's own username and password, not root's; `/boxdeck/stream` (Watch page)
+  8099 only, plus `/picon/`) check a profile's own username and password, not root's; `/stream` (Watch page)
   is open. Xtream apps can't send HTTP Basic auth: if OpenWebif's authentication is turned on,
   check these still work, or keep them reachable on purpose.
 - Found on 2026-12-22, to discuss when doing this: the API reads any POST body as JSON and checks

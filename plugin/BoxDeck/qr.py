@@ -2,7 +2,7 @@
 correction level M (15 % of the code can be damaged), versions 1 to 10 (up to 213 bytes, plenty for
 a URL), the mask with the lowest penalty. png() draws one as a grayscale PNG with zlib.
 
-encode("http://192.168.52.184/boxdeck/") -> rows of booleans (True = dark), no quiet zone."""
+encode("http://192.168.52.184:8099/") -> rows of booleans (True = dark), no quiet zone."""
 import struct
 import zlib
 

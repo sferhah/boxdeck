@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 
-BASE = "http://192.168.52.184/boxdeck/api/"
+BASE = "http://192.168.52.184:8099/api/"
 
 
 def call(path, body=None):
