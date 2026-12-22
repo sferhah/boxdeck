@@ -118,7 +118,8 @@ Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 
 
 ### Watch in the browser
 
-**http://192.168.52.184/tunersetup/watch** (or the "▶ Watch channels" link on the setup page):
+**http://192.168.52.184/tunersetup/watch** (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
+to that tab on the next click):
 three columns: the favourites lists, the chosen list's channels, then the player. Click a list,
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a
 row of tabs, then the channels). Up/down
