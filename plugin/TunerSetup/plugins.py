@@ -15,8 +15,9 @@ import time
 from collections.abc import Callable
 from typing import TypedDict
 
-from enigma import eConsoleAppContainer
+from enigma import eConsoleAppContainer, eTimer
 
+from . import core
 from .core import Busy, Job, Json, controller, log
 
 ROOT = "/"  # where the box's paths start (a temporary folder in the tests)
@@ -518,6 +519,19 @@ def restart() -> Json:
     """Restart the GUI (Enigma2's own way, as its menu does), so the TV's menus follow."""
     _check_idle()
     from Screens.Standby import TryQuitMainloop
-    log("plugins: restarting the GUI")
-    controller().session.open(TryQuitMainloop, 3)
-    return {"restarting": True}
+    session = controller().session
+
+    def go() -> None:
+        log("plugins: restarting the GUI")
+        session.open(TryQuitMainloop, 3)
+    # half a second later: this answer leaves first (the restart drops the connection)
+    global _restart_timer
+    timer = _restart_timer = eTimer()  # kept: a timer nothing holds is destroyed and never fires
+    timer.callback.append(go)
+    timer.start(RESTART_DELAY_MS, True)
+    # the page waits for GET status to give another gui_started
+    return {"restarting": True, "gui_started": core.STARTED}
+
+
+RESTART_DELAY_MS = 500
+_restart_timer: object = None

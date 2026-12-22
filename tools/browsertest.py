@@ -81,6 +81,8 @@ try:
           " muted: v && v.muted, lists: document.querySelectorAll('.bq').length, rows: document.querySelectorAll('.ch').length}); })()")
     next_poll = time.time() + 2
     acted = False
+    # BT_SHOTS=20,45: also screenshots at these seconds (SHOT with -20, -45 added to its name)
+    shots_at = [float(x) for x in os.environ.get("BT_SHOTS", "").split(",") if x.strip()] if SHOT else []
     ws.settimeout(0.5)
     while time.time() - t0 < SECONDS:
         try:
@@ -93,6 +95,13 @@ try:
             r = call("Runtime.evaluate", expression=ACTION, returnByValue=True)
             ws.settimeout(0.5)
             print("%5.1fs ACTION -> %s" % (time.time() - t0, r.get("result", {}).get("value")))
+        if shots_at and time.time() - t0 >= shots_at[0]:
+            at = shots_at.pop(0)
+            ws.settimeout(10)
+            name = "%s-%d%s" % (os.path.splitext(SHOT)[0], at, os.path.splitext(SHOT)[1])
+            open(name, "wb").write(base64.b64decode(call("Page.captureScreenshot", format="png")["data"]))
+            ws.settimeout(0.5)
+            print("%5.1fs screenshot: %s" % (time.time() - t0, name))
         if time.time() >= next_poll:
             next_poll = time.time() + 3
             ws.settimeout(5)

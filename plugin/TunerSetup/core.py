@@ -21,6 +21,7 @@ BACKUP_DIR = os.path.join(E2DIR, "tunersetup-backup")
 PORTS = "ABCD"
 NOTHING = 3601
 LOG_LINES = 300
+STARTED = time.time()  # when Enigma2 loaded the plugin: changes with every restart of the GUI
 
 # Types (checked by mypy on the PC, see mypy.ini; Python ignores them when the code runs)
 ServiceKey = tuple[int, int, int, int]  # (sid, tsid, onid, namespace): a channel in the channel list
@@ -212,7 +213,7 @@ class Controller(object):
     def status(self) -> Json:
         return {"busy": self.busy(), "streams": self.active_streams,
                 "job": self.job.to_dict(with_log=False) if self.job else None,
-                "tuners": self.tuners(), "has_detect": bool(self.last_detect)}
+                "tuners": self.tuners(), "has_detect": bool(self.last_detect), "gui_started": STARTED}
 
     def busy(self) -> bool:
         return bool(self.job and self.job.state == "running")

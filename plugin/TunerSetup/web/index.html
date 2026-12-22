@@ -159,6 +159,8 @@
 
 <dialog id="cam-dialog" aria-labelledby="cam-d-title">
   <h2 id="cam-d-title">Switching softcam</h2>
+  <!-- the softcam switch's popup; the restart's follows below -->
+
   <ol class="steps" id="cam-d-steps"></ol>
   <div class="row"><div class="bar"><div id="cam-d-bar"></div></div><span id="cam-d-pct" class="num">0%</span></div>
   <div class="msg" id="cam-d-msg" role="status"></div>
@@ -166,6 +168,16 @@
   <div class="row" style="justify-content:flex-end; margin-top:14px">
     <button class="danger" id="cam-d-abort" onclick="abortCam()" title="Stops at the next step and starts the previous softcam again">Abort</button>
     <button class="secondary" id="cam-d-close" onclick="closeCamDialog()">Hide</button>
+  </div>
+</dialog>
+
+<dialog id="restart-dialog" aria-labelledby="rs-title">
+  <h2 id="rs-title">Restarting the TV interface</h2>
+  <ol class="steps" id="rs-steps"></ol>
+  <div class="row"><div class="bar"><div id="rs-bar"></div></div><span id="rs-time" class="num">0 s</span></div>
+  <div class="msg" id="rs-msg" role="status"></div>
+  <div class="row" style="justify-content:flex-end; margin-top:14px">
+    <button class="secondary" id="rs-close" onclick="closeRestart()">Hide</button>
   </div>
 </dialog>
 
@@ -678,19 +690,76 @@ async function deleteBackup(b) {
   if (!confirm(`Delete the backup ${b.file}? ${(b.titles || [b.label]).join(', ')} can't be restored from it any more.`)) return;
   try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderBackups(); } catch (e) { showError(e); }
 }
+// Restarting the TV interface: a popup follows it. The plugin's start time (gui_started) changes
+// with every restart, so "back" means the status answers with another one; the restart is kept in
+// sessionStorage, so the popup carries on after a reload of the page.
+const RESTART_KEY = 'ts.restart', RESTART_TYPICAL = 35, RESTART_GIVE_UP = 180;
 async function restartGui() {
-  if (!confirm('Restart the TV interface now? The TV picture goes off for about 30 seconds, and this page waits for it to come back.')) return;
-  const st = document.getElementById('plug-state');
-  try { await api('restart', {}); } catch (e) { showError(e); return; }
-  st.dataset.sticky = '1'; st.className = 'msg'; st.textContent = 'Restarting the TV interface…';
-  document.getElementById('plug-restart').disabled = true;
-  await new Promise(r => setTimeout(r, 8000));
-  for (let i = 0; i < 40; i++) {  // the page's API is back once the interface is
-    try { await api('plugins'); break; } catch (e) { await new Promise(r => setTimeout(r, 3000)); }
+  if (!confirm('Restart the TV interface now? The TV picture goes off for about 30 seconds.')) return;
+  let before;
+  try { before = (await api('status')).gui_started; } catch (e) { showError(e); return; }
+  sessionStorage.setItem(RESTART_KEY, JSON.stringify({ before, at: Date.now() }));
+  try { await api('restart', {}); }
+  catch (e) {
+    // fetch's TypeError: no answer, the connection dropped as the restart began; follow it.
+    // Any other error is the receiver's refusal (a job running, for example).
+    if (!(e instanceof TypeError)) { sessionStorage.removeItem(RESTART_KEY); showError(e); return; }
   }
-  delete st.dataset.sticky; st.className = 'ok'; st.textContent = 'The TV interface restarted.';
-  showError(null); loadPlugins();
+  followRestart();
 }
+let restartFollowing = false;
+async function followRestart() {
+  let pending; try { pending = JSON.parse(sessionStorage.getItem(RESTART_KEY)); } catch (e) {}
+  if (!pending || restartFollowing) return;
+  restartFollowing = true;
+  const d = document.getElementById('restart-dialog');
+  if (!d.open) d.showModal();
+  let step = 0, wentDown = false;  // 0 asked, 1 stopping, 2 starting again, 3 back
+  const show = (msg, cls) => {
+    const secs = Math.round((Date.now() - pending.at) / 1000);
+    const steps = ['Ask the TV interface to restart', 'The TV interface stops (the TV picture goes off)', 'It starts again', 'Back: the TV picture returns'];
+    document.getElementById('rs-steps').replaceChildren(...steps.map((t, i) =>
+      el('li', { class: i < step || step === 3 ? 'done' : i === step && !cls ? 'now' : '' }, t)));
+    document.getElementById('rs-bar').style.width = (step === 3 ? 100 : Math.min(95, 100 * secs / RESTART_TYPICAL)) + '%';
+    document.getElementById('rs-time').textContent = secs + ' s';
+    const m = document.getElementById('rs-msg');
+    m.textContent = msg; m.className = 'msg' + (cls ? ' ' + cls : '');
+  };
+  show('Asked. Waiting for it to stop…');
+  try {
+    while (true) {
+      const secs = (Date.now() - pending.at) / 1000;
+      let s = null;
+      try {
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+        const resp = await fetch(API + 'status', { signal: ctl.signal, cache: 'no-store' });
+        clearTimeout(t);
+        if (resp.ok) s = await resp.json();
+      } catch (e) {}  // not answering: stopped, or starting again
+      if (s && s.gui_started !== pending.before) {
+        step = 3;
+        show(`The TV interface restarted in ${Math.round(secs)} s.`, 'ok');
+        sessionStorage.removeItem(RESTART_KEY);
+        plug.restart = false; showError(null); loadPlugins(); refresh();
+        break;
+      }
+      if (!s) { wentDown = true; step = 2; show('Not answering yet: starting again…'); }
+      else if (wentDown) { step = 2; show('Starting again…'); }
+      else if (secs > 20) { step = 1; show('Still running after ' + Math.round(secs) + ' s: the TV may be asking for confirmation (a recording or timer, for example). Check the TV.', 'warn'); }
+      else { step = 1; show('Waiting for it to stop…'); }
+      if (secs > RESTART_GIVE_UP) {
+        show(`Not back after ${RESTART_GIVE_UP / 60} minutes: check the TV.`, 'bad');
+        sessionStorage.removeItem(RESTART_KEY);
+        break;
+      }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  } finally {
+    restartFollowing = false;
+    document.getElementById('rs-close').textContent = 'Close';
+  }
+}
+function closeRestart() { document.getElementById('restart-dialog').close(); }
 
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
@@ -698,6 +767,7 @@ async function restartGui() {
   loadExport();
   loadSoftcam();
   loadPlugins();
+  followRestart();  // a restart asked before this page was reloaded
 })();
 </script>
 </body>
