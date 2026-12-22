@@ -176,12 +176,17 @@ def start_stream(request: Request, ref: str, quality: str) -> object:
     return server.NOT_DONE_YET
 
 
-def _base(request: Request) -> str:
-    """http://<receiver address as the client used it>, on OpenWebif's port (logos are served there)."""
+def _hostname(request: Request) -> str:
+    """The receiver's address as the client used it, without the port."""
     host = request.getRequestHostname() if request else "127.0.0.1"
-    if isinstance(host, bytes):
-        host = host.decode("ascii", "replace")
-    return "http://" + host
+    return host.decode("ascii", "replace") if isinstance(host, bytes) else str(host)
+
+
+def _base(request: Request) -> str:
+    """http://<receiver address as the client used it>[:port]: links (streams, logos, guide) come back
+    the same way, on OpenWebif's port 80 or on the plugin's own port, which works without OpenWebif."""
+    port = int(request.getHost().port) if request else 80
+    return "http://" + _hostname(request) + ("" if port == 80 else ":%d" % port)
 
 
 def _args(request: Request) -> dict[str, str]:
@@ -196,8 +201,8 @@ def _text(request: Request, code: int, text: str) -> bytes:
 
 
 class Xtream(resource.Resource):
-    """The addresses IPTV apps' "Xtream Codes" login uses, at the top of OpenWebif's port (see
-    xtream.py): player_api.php, get.php and xmltv.php, each with username= and password=."""
+    """The addresses IPTV apps' "Xtream Codes" login uses, at the top of the server (see xtream.py):
+    player_api.php, get.php and xmltv.php, each with username= and password=."""
     isLeaf = True
 
     def __init__(self, kind: str) -> None:
@@ -214,9 +219,8 @@ class Xtream(resource.Resource):
             if self.kind == "api":
                 if profile is None:  # what the apps expect for a wrong login
                     return _json(request, 200, {"user_info": {"auth": 0}})
-                base = _base(request)
-                return _json(request, 200, xtream.api(profile, args.get("action", ""), args, base[len("http://"):],
-                                                      request.getHost().port, base))
+                return _json(request, 200, xtream.api(profile, args.get("action", ""), args, _hostname(request),
+                                                      request.getHost().port, _base(request)))
             if profile is None:
                 return _text(request, 401, "Wrong username or password")
             if self.kind == "m3u":
@@ -248,6 +252,28 @@ class Live(resource.Resource):
         if found is None:
             return _text(request, 404, "No such stream: %s" % parts[2])
         return start_stream(request, found[0], found[1])
+
+
+class Picon(resource.Resource):
+    """/picon/NAME.png: a channel logo from the receiver's picon folder, on the plugin's own port (on
+    port 80 OpenWebif serves the same address). Only names the folder lists are served."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> bytes:
+        from . import export
+        name = "/".join(p.decode("utf-8", "replace") for p in request.postpath)
+        if name not in export._picon_files():
+            return _text(request, 404, "No such logo")
+        request.setHeader(b"Content-Type", b"image/png")
+        request.setHeader(b"Cache-Control", b"max-age=86400")
+        with open(os.path.join(export.PICON_DIR, name), "rb") as f:
+            return f.read()
+
+
+def top_level() -> dict[bytes, Any]:
+    """What goes at the top of the server besides /tunersetup/: the IPTV apps' addresses."""
+    return {b"player_api.php": Xtream("api"), b"get.php": Xtream("m3u"), b"xmltv.php": Xtream("xmltv"),
+            b"live": Live()}
 
 
 class StaticFile(resource.Resource):
@@ -298,13 +324,13 @@ def register() -> bool:
         mounted = bool(addExternalChild(("tunersetup", root, "Tuner Setup", "1", True)))
         log("registered with OpenWebif: %s" % mounted)
         # IPTV apps' Xtream login looks for these at the top of the server (no entry in OpenWebif's menu)
-        for name, child in (("player_api.php", Xtream("api")), ("get.php", Xtream("m3u")),
-                            ("xmltv.php", Xtream("xmltv")), ("live", Live())):
+        for path, child in top_level().items():
+            name = path.decode()
             if not addExternalChild((name, child, "Tuner Setup: " + name, "1", False)):
                 log("could not register /%s with OpenWebif" % name)
     except Exception as e:
         log("OpenWebif hook not available: %s" % e)
-    # Own port as well, so the API works even if OpenWebif is off or loaded before us.
+    # Own port as well, with everything (IPTV addresses and logos too): the plugin works without OpenWebif.
     try:
         from twisted.internet import reactor
         reactor.listenTCP(FALLBACK_PORT, server.Site(_Wrapper(root)))
@@ -315,12 +341,15 @@ def register() -> bool:
 
 
 class _Wrapper(resource.Resource):
-    """Serves the same tree at / and at /tunersetup/ on the fallback port."""
+    """The plugin's own port: /tunersetup/, the IPTV apps' addresses and /picon/; / goes to the page."""
 
     def __init__(self, root: Root) -> None:
         resource.Resource.__init__(self)
         self.root = root
         self.putChild(b"tunersetup", root)
+        for path, child in top_level().items():
+            self.putChild(path, child)
+        self.putChild(b"picon", Picon())
 
     def getChild(self, path: bytes, request: Request) -> Any:
         if path == b"":

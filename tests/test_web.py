@@ -72,6 +72,43 @@ class ProfilesApi(Base):
             self.assertEqual(req.code, 400, raw)
             self.assertIn("error", data)
 
+class OwnPort(Base):
+    """The plugin's own port has everything, so it works without OpenWebif; links keep the port."""
+
+    def setUp(self):
+        super().setUp()
+        from TunerSetup import xtream
+        xtream.save_profile({"original": None, "username": "salon", "password": "secret1",
+                             "bouquets": ["userbouquet.fr.tv"], "qualities": ["raw"]})
+        self.box.picon(FR2)
+
+    def test_the_own_port_serves_the_iptv_addresses_and_logos(self):
+        children = web._Wrapper(web.Root()).children
+        for path in (b"tunersetup", b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon"):
+            self.assertIn(path, children)
+
+    def test_links_keep_the_port_the_app_used(self):
+        auth = {"username": "salon", "password": "secret1"}
+        m3u = web.Xtream("m3u").render(Request("GET", args=auth, port=web.FALLBACK_PORT)).decode()
+        self.assertIn("http://192.168.52.184:8099/live/salon/secret1/", m3u)
+        self.assertIn('tvg-logo="http://192.168.52.184:8099/picon/', m3u)
+        self.assertIn("http://192.168.52.184:8099/xmltv.php?", m3u)
+        on80 = web.Xtream("m3u").render(Request("GET", args=auth)).decode()
+        self.assertIn("http://192.168.52.184/live/salon/secret1/", on80)
+        info = json.loads(web.Xtream("api").render(Request("GET", args=auth, port=web.FALLBACK_PORT)))
+        self.assertEqual((info["server_info"]["url"], info["server_info"]["port"]), ("192.168.52.184", "8099"))
+
+    def test_logos_only_from_the_picon_folder(self):
+        name = "_".join(FR2.split(":")[:10]).upper() + ".png"
+        req = Request("GET", postpath=[name])
+        self.assertEqual(web.Picon().render_GET(req), b"")
+        self.assertEqual((req.code, req.headers[b"Content-Type"]), (200, b"image/png"))
+        for bad in ("../lamedb5", "nothere.png", "picon/../../x.png"):
+            req = Request("GET", postpath=bad.split("/"))
+            web.Picon().render_GET(req)
+            self.assertEqual(req.code, 404, bad)
+
+
 class PageScreens(unittest.TestCase):
     """index.html: the menu's screens and the sections that make them up must match."""
 
