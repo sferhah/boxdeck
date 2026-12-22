@@ -42,8 +42,10 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   OpenWebif (decided 2026-12-22): port 8099 (`_Wrapper` in `plugin/TunerSetup/web.py`) serves
   everything, IPTV addresses and logos included, and must keep working with OpenWebif off. It has
   no authentication and bypasses OpenWebif's password even when that is on. Design a login for it
-  (the page and API; the IPTV addresses keep their profile logins), then decide with the user
-  what port 80 keeps.
+  (the page and API; the IPTV addresses keep their profile logins). Port 8099 is the main address,
+  and `/tunersetup/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
+  which serves the plugin itself if 8099 isn't open). Still to decide: whether the IPTV addresses
+  at the top of port 80 stay.
 - **The API has no authentication of its own.** Through OpenWebif it follows OpenWebif's setting,
   which is currently off: anyone on the LAN can run detection/scans, apply a tuner setup, remove
   favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones

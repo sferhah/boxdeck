@@ -161,6 +161,23 @@ class OwnPortConflict(Base):
         self.listen(OSError("Address already in use"))
         self.assertEqual(json.loads(web.Api().render(Request("GET", postpath=["profiles"])))["server"], "http://192.168.52.184")
 
+    def test_port_80_sends_browsers_to_the_own_port(self):
+        self.listen()
+        for uri in (b"/tunersetup/", b"/tunersetup/watch?debug", b"/tunersetup/api/status"):
+            req = Request("GET", postpath=uri.split(b"?")[0].decode().split("/")[2:], uri=uri)
+            self.assertEqual(web.ToOwnPort(web.Root()).render(req), b"")
+            self.assertEqual(req.code, 307)
+            self.assertEqual(req.headers[b"Location"], b"http://192.168.52.184:8099" + uri)
+
+    def test_port_80_serves_the_plugin_when_the_own_port_is_not_open(self):
+        self.listen(OSError("Address already in use"))
+        req = Request("GET", postpath=["api", "status"], uri=b"/tunersetup/api/status")
+        status = json.loads(web.ToOwnPort(web.Root()).render(req))
+        self.assertEqual((req.code, status["own_port"]["listening"]), (200, False))
+        req = Request("GET", postpath=[""], uri=b"/tunersetup/")
+        req.path = b"/tunersetup/"
+        self.assertIn(b"port-warning", web.ToOwnPort(web.Root()).render(req))
+
     def test_the_page_shows_the_warning_on_every_screen(self):
         with open(web.PAGE, encoding="utf-8") as f:
             page = f.read()

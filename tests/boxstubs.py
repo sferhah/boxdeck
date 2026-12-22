@@ -157,6 +157,12 @@ class _Resource(object):
     def getChild(self, path, request):
         return self.children.get(path)
 
+    def getChildWithDefault(self, path, request):  # as twisted's: the children first
+        return self.children[path] if path in self.children else self.getChild(path, request)
+
+    def render(self, request):  # as twisted's: render_GET, render_POST...
+        return getattr(self, "render_" + request.method.decode())(request)
+
 
 _module("twisted")
 _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, ClientFactory=object),
@@ -333,7 +339,7 @@ class FakeBox(object):
 class Request(object):
     """Enough of twisted's Request for the plugin's resources."""
 
-    def __init__(self, method="GET", args=None, body=b"", postpath=(), host=b"192.168.52.184", port=80):
+    def __init__(self, method="GET", args=None, body=b"", postpath=(), host=b"192.168.52.184", port=80, uri=b"/"):
         self.method = method.encode()
         self.args = {k.encode(): [v.encode()] for k, v in (args or {}).items()}
         self.content = types.SimpleNamespace(read=lambda: body)
@@ -342,6 +348,13 @@ class Request(object):
         self.headers = {}
         self._host = host
         self._port = port
+        self.uri = uri
+        self.prepath = []
+        self.path = uri.split(b"?")[0]
+
+    def redirect(self, url):
+        self.code = 302
+        self.headers[b"Location"] = url
 
     def setResponseCode(self, code):
         self.code = code

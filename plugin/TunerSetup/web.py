@@ -326,12 +326,36 @@ class Root(resource.Resource):
             return f.read()
 
 
+class ToOwnPort(resource.Resource):
+    """/tunersetup/ on OpenWebif's port 80: sends browsers to the same address on the plugin's own
+    port, the main one (307: a POST stays a POST). If that port isn't open, serves the plugin here."""
+    isLeaf = True
+
+    def __init__(self, root: Root) -> None:
+        resource.Resource.__init__(self)
+        self.root = root
+
+    def render(self, request: Request) -> object:
+        if OWN_PORT["listening"]:
+            url = "http://%s:%d%s" % (_hostname(request), OWN_PORT["port"], request.uri.decode("utf-8", "replace"))
+            request.setResponseCode(307)
+            request.setHeader(b"Location", url.encode("utf-8"))
+            request.setHeader(b"Cache-Control", b"no-store")  # back here if the port is lost later
+            return b""
+        target: Any = self.root  # walk the tree the way twisted would have
+        while request.postpath and not getattr(target, "isLeaf", False):
+            path = request.postpath.pop(0)
+            request.prepath.append(path)
+            target = target.getChildWithDefault(path, request)
+        return target.render(request)
+
+
 def register() -> bool:
     root = Root()
     mounted = False
     try:
         from Plugins.Extensions.WebInterface.WebChilds.Toplevel import addExternalChild
-        mounted = bool(addExternalChild(("tunersetup", root, "Tuner Setup", "1", True)))
+        mounted = bool(addExternalChild(("tunersetup", ToOwnPort(root), "Tuner Setup", "1", True)))
         log("registered with OpenWebif: %s" % mounted)
         # IPTV apps' Xtream login looks for these at the top of the server (no entry in OpenWebif's menu)
         for path, child in top_level().items():
