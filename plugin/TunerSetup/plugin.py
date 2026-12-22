@@ -39,7 +39,8 @@ QR_FILE = "/tmp/tunersetup-qr.png"
 
 _SKIN = """
     <screen name="TunerSetupScreen" position="center,center" size="1100,620" title="Tuner Setup">
-        <widget name="info" position="20,15" size="770,540" font="Regular;24" valign="top" />
+        <widget name="info" position="20,15" size="770,480" font="Regular;24" valign="top" />
+        <widget name="url" position="20,515" size="1060,40" font="Regular;24" valign="center" />
         <widget name="qr" position="800,15" size="280,280" alphatest="off" />
         <widget name="qr_hint" position="800,300" size="280,60" font="Regular;20" halign="center" valign="top" />
         <widget source="key_red" render="Label" position="20,570" size="250,40" backgroundColor="#9f1313" foregroundColor="#ffffff" font="Regular;22" halign="center" valign="center" />
@@ -74,6 +75,7 @@ class TunerSetupScreen(Screen):
         get_controller(session)
         self.ctl = controller()
         self["info"] = Label("")
+        self["url"] = Label("Web page and API: %s  (or port 8099)" % page_url())
         self["qr"] = Pixmap()
         self["qr_hint"] = Label("Scan to open the page\non a phone or tablet")
         self.onLayoutFinish.append(self.show_qr)
@@ -107,7 +109,7 @@ class TunerSetupScreen(Screen):
             self["qr_hint"].setText("")
 
     def refresh(self) -> None:
-        lines = ["Web page and API:", page_url() + "  (or port 8099)", ""]
+        lines = []
         for t in self.ctl.tuners():
             if not t.get("dvbs"):
                 continue
