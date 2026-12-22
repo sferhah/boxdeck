@@ -1,11 +1,10 @@
-"""web.py: the playlist and guide addresses, and the export API, as an IPTV app or the page call them."""
+"""web.py: the profiles API as the page calls it, the page's screens, and the answers before the plugin starts."""
 import json
 import unittest
-import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
 from boxstubs import FakeBox, Request, ref
-from TunerSetup import core, export, web
+from TunerSetup import core, web
 
 FR2, TV5 = ref(0x245A), ref(0x1B03, 0x3FE, stype=1)
 
@@ -22,81 +21,56 @@ class Base(unittest.TestCase):
         self.box.close()
 
 
-class PlaylistAddress(Base):
-    def get(self, **args):
-        req = Request(args=args)
-        body = web.Export("m3u").render_GET(req)
-        return req, body.decode("utf-8")
-
-    def streams(self, text):
-        return [line.rsplit("&q=", 1)[1] for line in text.split("\n") if line.startswith("http")]
-
-    def test_flags_choose_the_streams(self):
-        req, text = self.get(q="9")
-        self.assertEqual(req.code, 200)
-        self.assertEqual(req.headers[b"Content-Type"], b"audio/x-mpegurl; charset=utf-8")
-        self.assertEqual(self.streams(text), ["raw", "raw", "low", "low"])
-
-    def test_no_q_means_raw(self):
-        self.assertEqual(self.streams(self.get()[1]), ["raw", "raw"])
-
-    def test_a_single_name_still_works(self):
-        self.assertEqual(self.streams(self.get(q="sd")[1]), ["sd", "sd"])
-
-    def test_bad_flags_answer_400_with_the_reason(self):
-        for q in ("0", "16", "abc"):
-            req, text = self.get(q=q)
-            self.assertEqual(req.code, 400, q)
-            self.assertIn("raw=1, hd=2, sd=4, low=8", text)
-
-    def test_saved_lists_and_override(self):
-        export.save_settings(["userbouquet.mix.tv"])
-        self.assertIn("TV5MONDE", self.get()[1])
-        self.assertNotIn("FRANCE 2", self.get()[1])
-        self.assertIn("FRANCE 2", self.get(bouquets="userbouquet.fr.tv")[1])
-
-    def test_download_names_the_file(self):
-        req, _ = self.get(download="1")
-        self.assertEqual(req.headers[b"Content-Disposition"], b'attachment; filename="receiver.m3u"')
-
-
-class GuideAddress(Base):
-    def test_is_well_formed_xmltv(self):
-        req = Request()
-        root = ET.fromstring(web.Export("xml").render_GET(req))
-        self.assertEqual(req.headers[b"Content-Type"], b"application/xml; charset=utf-8")
-        self.assertEqual([c.findtext("display-name") for c in root.iter("channel")], ["FRANCE 2", "TV5MONDE"])
-
-
-class ExportApi(Base):
-    def call(self, method, body=None):
-        req = Request(method, body=json.dumps(body).encode() if body is not None else b"", postpath=["export"])
+class ProfilesApi(Base):
+    def call(self, method, path="profiles", body=None, args=None):
+        req = Request(method, body=json.dumps(body).encode() if body is not None else b"", postpath=path.split("/"), args=args)
         return req, json.loads(web.Api().render(req))
 
-    def test_get_gives_lists_flags_and_addresses(self):
+    def profile(self, **kw):
+        p = {"username": "salon", "password": "secret1", "bouquets": ["userbouquet.fr.tv"], "qualities": ["raw"]}
+        p.update(kw)
+        return p
+
+    def test_get_gives_profiles_lists_qualities_and_the_server(self):
         req, data = self.call("GET")
         self.assertEqual(req.code, 200)
-        self.assertEqual(data["selected"], ["userbouquet.fr.tv", "userbouquet.mix.tv"])
-        self.assertEqual(data["playlist_url"], "http://192.168.52.184/tunersetup/playlist.m3u")
+        self.assertEqual(data["profiles"], [])
+        self.assertEqual([b["file"] for b in data["bouquets"]], ["userbouquet.fr.tv", "userbouquet.mix.tv"])
+        self.assertEqual(data["qualities"], ["raw", "hd", "sd", "low"])
+        self.assertEqual(data["server"], "http://192.168.52.184")
 
-    def test_post_saves_the_lists(self):
-        req, data = self.call("POST", {"bouquets": ["userbouquet.mix.tv"]})
-        self.assertEqual((req.code, data), (200, {"bouquets": ["userbouquet.mix.tv"]}))
-        self.assertEqual(self.call("GET")[1]["selected"], ["userbouquet.mix.tv"])
+    def test_add_change_rename_and_delete(self):
+        req, data = self.call("POST", body=self.profile())
+        self.assertEqual((req.code, [p["username"] for p in data["profiles"]]), (200, ["salon"]))
+        _, data = self.call("POST", body=self.profile(original="salon", username="living", bouquets=["userbouquet.mix.tv"]))
+        self.assertEqual(data["profiles"], [{"username": "living", "password": "secret1", "bouquets": ["userbouquet.mix.tv"], "qualities": ["raw"]}])
+        _, data = self.call("POST", "profiles/delete", {"username": "living"})
+        self.assertEqual(data["profiles"], [])
 
-    def test_post_refuses_bad_input_with_400(self):
-        for body in ({"bouquets": []}, {"bouquets": ["userbouquet.nope.tv"]}, {}):
-            req, data = self.call("POST", body)
-            self.assertEqual(req.code, 400, body)
-            self.assertIn("error", data)
+    def test_bad_profiles_are_refused_with_the_reason(self):
+        self.call("POST", body=self.profile())
+        for bad, reason in ((self.profile(username="Salon"), "already a profile"),  # names differ by case only
+                            (self.profile(username="a b"), "username"),
+                            (self.profile(username="x", password="p/w"), "password"),
+                            (self.profile(username="x", bouquets=[]), "at least one favourites list"),
+                            (self.profile(username="x", bouquets=["userbouquet.nope.tv"]), "Unknown favourites list"),
+                            (self.profile(username="x", qualities=[]), "at least one stream quality"),
+                            (self.profile(username="x", original="gone"), "No profile gone")):
+            req, data = self.call("POST", body=bad)
+            self.assertEqual(req.code, 400, bad)
+            self.assertIn(reason, data["error"])
+        self.assertEqual([p["username"] for p in self.call("GET")[1]["profiles"]], ["salon"])
+
+    def test_new_password_is_url_safe(self):
+        pw = self.call("GET", "profiles/password")[1]["password"]
+        self.assertRegex(pw, r"^[A-Za-z0-9_-]{12}$")
 
     def test_post_body_must_be_a_json_object(self):
         for raw in (b"[1, 2]", b"\"text\"", b"{broken"):
-            req = Request("POST", body=raw, postpath=["export"])
+            req = Request("POST", body=raw, postpath=["profiles"])
             data = json.loads(web.Api().render(req))
             self.assertEqual(req.code, 400, raw)
             self.assertIn("error", data)
-
 
 class PageScreens(unittest.TestCase):
     """index.html: the menu's screens and the sections that make them up must match."""

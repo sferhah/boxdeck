@@ -30,7 +30,7 @@ TV screen also shows the page's address as a QR code, to open it on a phone or t
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
-Export for IPTV apps, Softcam, Plugins, and a link to Watch channels. The address names the screen
+IPTV profiles, Softcam, Plugins, and a link to Watch channels. The address names the screen
 (`/tunersetup/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
 with a dot on its screen's menu entry.
 
@@ -107,8 +107,12 @@ All under `http://192.168.52.184/tunersetup/api/`, JSON in and out:
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
 | `GET qualities` | Transcoded qualities for the Watch page (`/tunersetup/stream` also takes `q=raw`) |
-| `GET export` | Lists to export, the saved ones, the quality flags, the playlist and guide base addresses |
-| `POST export` | `{"bouquets":["userbouquet.x.tv"]}` saves the lists to export |
+| `GET profiles` | The IPTV profiles, the lists and qualities to choose from, the server address for the apps |
+| `POST profiles` | `{"original":null, "username":"salon", "password":"…", "bouquets":["userbouquet.x.tv"], "qualities":["raw"]}` adds a profile (`original`: the username of one to change or rename). Returns all profiles |
+| `POST profiles/delete` | `{"username":"salon"}` |
+| `GET profiles/password` | A new random password (12 URL-safe characters) |
+| `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
+| `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 500.
 
@@ -138,35 +142,35 @@ directly (by `id`, else by name), and back/forward move between channels.
 - With one connected tuner, the box can show one transponder at a time: watching zaps it, so
   only one channel plays at once. Detection and scans refuse to start (409) while a stream is open.
 
-### Export for IPTV apps
+### IPTV profiles (Xtream login)
 
-Section 4 of the setup page: tick favourites lists, then Save: it stores them in
-`/etc/enigma2/tunersetup-export.json` (before any save: every TV list except "Last Scanned").
-Below Save, tick one or more streams (Original, or transcoded HD/SD/Low): they are not saved on the
-receiver, they only change the playlist address (the browser remembers them). The page shows the
-two addresses with a copy icon; while the list ticks differ from what is saved, a **Cancel** button
-next to Save ticks the saved lists again, and the copy icons are disabled, so a copied address
-always matches what the receiver gives.
-In the app on the other device (Apple TV…) enter:
+The "IPTV profiles" screen of the page. A profile is a login for an IPTV app's **Xtream Codes**
+option (most apps have one): a username, a password, the favourites lists it gets and the streams
+(Original, or transcoded HD/SD/Low). In the app enter the server `http://192.168.52.184`, the
+username and the password; the app then reads, at the top of OpenWebif's port:
 
-- Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?q=5`, the saved lists once per stream
-  in `q`, one group per list and stream, named with the stream first (`raw - 7,0 W - Fav Algeria`,
-  `low - 7,0 W - Fav Algeria`; all raw groups, then hd, sd, low), with logos from the receiver's
-  picons (`/picon/…`) and `tvg-id`s matching the guide (the same channel has the same `tvg-id` in
-  every stream).
-- Guide: `http://192.168.52.184/tunersetup/epg.xml` (XMLTV for the saved lists, 7 days of whatever
-  the receiver's EPG cache holds).
+- `player_api.php?username=…&password=…`: the account (`auth: 0` for a wrong login), then with
+  `action=`: `get_live_categories` (one per list; with several streams, one per list and stream,
+  "Fav Algeria (SD)"), `get_live_streams[&category_id=]` (name, logo from the receiver's picons,
+  `epg_channel_id` matching the guide), `get_short_epg&stream_id=[&limit=]` and
+  `get_simple_data_table&stream_id=` (titles and descriptions in base64, as the apps expect).
+  Films and series: empty lists.
+- `xmltv.php?username=…&password=…`: the XMLTV guide for the profile's lists (7 days of whatever the
+  receiver's EPG cache holds).
+- `live/USERNAME/PASSWORD/STREAM_ID.ts`: a channel, through the plugin's relay (see below).
+- `get.php?username=…&password=…&type=m3u_plus&output=ts`: the same channels as an M3U playlist,
+  for apps without the Xtream login (the page's **M3U** button shows it and the guide address).
 
-The receiver builds both on each request. `q` holds the streams as bit flags, added up: raw=1,
-hd=2, sd=4, low=8 (5 = raw + sd, 15 = all four; `q=raw` alone still works; without `q`, raw
-only). Changing the lists needs nothing in the app; changing the streams gives a new playlist
-address to enter. With no list ticked, Save is disabled and both addresses read "Choose at least
-one favourites list"; with no stream ticked, the playlist address reads "Choose at least one stream
-quality". Both addresses also accept `bouquets=a.tv,b.tv` (list file names) to override the saved
-lists. Streams kept in the settings file by earlier versions are ignored and dropped at the next
-Save.
+The plugin mounts these four through OpenWebif's `addExternalChild`, like `/tunersetup/`.
+Profiles are saved in `/etc/enigma2/tunersetup-profiles.json`, with a number for each channel and
+list, given the first time they're seen and kept: stream id = channel number × 10 + stream (raw 1,
+hd 2, sd 3, low 4), so the app's favourites survive changes to the lists. A channel in two lists
+keeps one stream id. Usernames are unique whatever their case (some apps don't tell it apart);
+usernames and passwords are letters, digits, `.`, `-`, `_` (they go into URL paths).
 
-- The links are `/tunersetup/stream?ref=…&q=raw`, not port 8001 directly. The 8001 stream server
+Profiles keep each device's lists tidy; they don't restrict anything: the password is in every
+stream link, so it must not be a real password (the page offers a random one).
+- The stream links go through the plugin, not port 8001 directly. The 8001 stream server
   only serves a channel a tuner can reach right now: with the box on a Nilesat channel, an Astra
   link on 8001 answers "200 OK" followed by "400 Bad Request". (OpenWebif's "Zap before
   streaming" doesn't apply to direct 8001 links.) The plugin switches the box to the channel
@@ -177,12 +181,33 @@ Save.
   recently, plus those whose transponders carry the guide for other channels. In December 2026
   that was about 80 of ~1,000 channels.
 
+### Dish signal log
+
+The "Dish signal" screen of the page: one chart per satellite over 24 hours, 3 days or 14 days, a
+summary (latest, lowest, median, readings without signal) and every reading in a table. It is meant
+to show what rain does to each dish, and whether a cut outlasts the rain (water in a connector, the
+switch).
+
+- **While watching** (TV on): every minute, the plugin reads Enigma2's own figures for the channel
+  on screen (quality %, SNR dB, lock). Different channels have different levels, so this line jumps
+  when the channel changes.
+- **In standby**: every 10 minutes, the worker tunes each satellite in turn on the same reference
+  transponder (the Ku one with the most channels in lamedb, on the port the tuner setup uses), reads
+  the SNR and strength 5 times (median), then reads the SDT. A reading counts only if the network
+  ID (TSID/ONID) is the expected one. This is the line to compare day to day.
+- No reading starts while a stream, a detection or a scan runs, during a recording or 5 minutes
+  before one. Leaving standby or starting a stream stops a reading at once.
+- "Measure now" takes a standby-type reading at any time (with the TV on, the picture stops for
+  10–20 s and comes back on the same channel).
+- Saved in `/home/root/tunersetup-signal.jsonl` (one line per reading, written every 10 minutes,
+  14 days kept).
+
 ### Files
 
 - `plugin/TunerSetup/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (M3U playlist and XMLTV guide), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
   `web/watch.html` (Watch page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.
@@ -195,8 +220,8 @@ Save.
   `boxstubs.py` stands in for the receiver: fake `enigma`, `Components` and `twisted` modules, a fake
   EPG cache, and `FakeBox`, a temporary `/etc/enigma2` with real-format files (bouquets.tv,
   favourites lists, lamedb5) that the real Controller reads. Covers the EPG text repair, the
-  export (quality flags, saved lists, playlist and its M3U writer, guide), the web routes and the
-  Watch API. A file left open fails the run too.
+  export (lists, M3U writer, guide), the IPTV profiles and Xtream addresses, the web routes
+  and the Watch API. A file left open fails the run too.
 
 The guide is built with ElementTree. The playlist has no library to build on (extended M3U is a
 player convention with no escaping), so `export.M3UWriter` makes every value safe instead: encoding

@@ -3,7 +3,7 @@ import re
 import unittest
 
 from boxstubs import FakeBox, ref
-from TunerSetup import export
+from TunerSetup import xtream
 from TunerSetup.export import M3UWriter, m3u_attr, m3u_text, m3u_title
 
 ATTR = re.compile(r' ([a-z][a-z0-9-]*)="([^"]*)"')
@@ -105,15 +105,14 @@ class PlaylistWithHostileNames(unittest.TestCase):
         self.box.close()
 
     def test_every_entry_parses_and_names_are_clean(self):
-        text, count = export.playlist("192.168.52.184", "http://192.168.52.184", qualities=["raw", "low"])
-        entries = parse(text)
-        self.assertEqual(len(entries), count)
-        self.assertEqual(count, 6)
+        profile = {"username": "salim", "password": "pw", "bouquets": ["userbouquet.x.tv"], "qualities": ["raw", "low"]}
+        entries = parse(xtream.m3u(profile, "http://192.168.52.184"))
+        self.assertEqual(len(entries), 6)
         self.assertEqual([t for _, t, _ in entries[:3]], ["TF1 HD", "T\u00e9l\u00e9 Sud Info", "RMC D\u00e9couverte"])
-        self.assertEqual(entries[1][0]["tvg-name"], "T\u00e9l\u00e9 Sud, Info")
+        self.assertEqual(entries[1][0]["tvg-name"], "T\u00e9l\u00e9 Sud, Info")  # only the title loses its comma
         # the list's decorative "::" go, as on the Watch page; its \x86 goes; its quotes turn single
-        self.assertEqual(entries[0][0]["group-title"], "raw - Fav 'Alg\u00e9rie'")
-        self.assertEqual(entries[3][0]["group-title"], "low - Fav 'Alg\u00e9rie'")
+        self.assertEqual(entries[0][0]["group-title"], "Fav 'Alg\u00e9rie' (Original)")
+        self.assertEqual(entries[3][0]["group-title"], "Fav 'Alg\u00e9rie' (Low)")
 
 
 if __name__ == "__main__":

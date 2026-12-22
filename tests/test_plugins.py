@@ -317,14 +317,15 @@ class Backups(Base):
 class Restart(Base):
 
     def test_opens_enigma2_s_restart_screen(self):
-        sys.modules["Screens.Standby"] = types.SimpleNamespace(TryQuitMainloop="TryQuitMainloop")
+        standby = sys.modules["Screens.Standby"]  # boxstubs' stand-in
+        standby.TryQuitMainloop = "TryQuitMainloop"
         try:
             self.assertEqual(plugins.restart(), {"restarting": True, "gui_started": core.STARTED})
             self.assertEqual(FAKE_SESSION.opened, [], "the answer leaves first")
             for cb in plugins._restart_timer.callback:  # the timer fires (a fresh one per restart)
                 cb()
         finally:
-            del sys.modules["Screens.Standby"]
+            del standby.TryQuitMainloop
         self.assertEqual(FAKE_SESSION.opened, [("TryQuitMainloop", (3,))])
 
 

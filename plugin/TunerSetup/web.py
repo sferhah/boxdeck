@@ -1,4 +1,5 @@
-"""HTTP side of TunerSetup: a JSON API under /tunersetup/api/ and the web page at /tunersetup/.
+"""HTTP side of TunerSetup: a JSON API under /tunersetup/api/ and the web page at /tunersetup/,
+plus the IPTV apps' Xtream addresses at the top (player_api.php, get.php, xmltv.php, live/).
 Mounted into OpenWebif when possible, otherwise served on its own port."""
 import json
 import os
@@ -59,12 +60,24 @@ class Api(resource.Resource):
     def dispatch(self, ctl: Controller, method: str, path: str, body: Json, request: Request = None) -> object:
         """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
-        if route == ("GET", "export"):
-            from . import export
-            return export.summary(_base(request))
-        if route == ("POST", "export"):  # the page's Save: the ticked lists
-            from . import export
-            return export.save_settings(body.get("bouquets"))
+        if route[1].startswith("signal"):
+            if ctl.signal is None:
+                raise Busy("The signal log has not started")
+            if route == ("GET", "signal"):  # ?hours=48
+                return ctl.signal.summary(min(24 * 14, max(1.0, float(body.get("hours") or 48))))
+            if route == ("POST", "signal/probe"):  # measure now (with the TV on, live TV stops a few seconds)
+                ctl.signal.start_probe(manual=True)
+                return {"probing": True}
+        if route[1].startswith("profiles"):
+            from . import xtream
+            if route == ("GET", "profiles"):
+                return xtream.summary(_base(request))
+            if route == ("POST", "profiles"):  # {original, username, password, bouquets, qualities}
+                return {"profiles": xtream.save_profile(body)}
+            if route == ("POST", "profiles/delete"):  # {"username": ...}
+                return {"profiles": xtream.delete_profile(body.get("username"))}
+            if route == ("GET", "profiles/password"):  # a new random one, for the page's form
+                return {"password": xtream.new_password()}
         if route == ("GET", "softcam"):
             from . import softcam
             return softcam.summary()
@@ -135,26 +148,32 @@ class Stream(resource.Resource):
 
     def render_GET(self, request: Request) -> object:
         """bytes for an error, or NOT_DONE_YET: the relay writes the stream as it comes."""
-        from . import watch
-        ctl = get_controller()
-        if ctl is None:
-            request.setResponseCode(503)
-            return b"Plugin not started yet"
         ref = (request.args.get(b"ref") or [b""])[0].decode("utf-8", "replace")
         quality = (request.args.get(b"q") or [b"hd"])[0].decode("ascii", "replace")
-        if quality not in watch.QUALITIES and quality != "raw":
-            quality = "hd"
-        kind, _ = ctl._classify(ref) if ref else ("other", None)
-        if kind != "dvb":
-            request.setResponseCode(400)
-            return b"Give ref= with a satellite channel reference"
-        if ctl.busy():
-            request.setResponseCode(409)
-            return ("A %s is running on the receiver: watching is not possible until it ends" % ctl.current_job().kind).encode("utf-8")
-        request.setHeader(b"Content-Type", b"video/mp2t")
-        request.setHeader(b"Cache-Control", b"no-store")
-        watch.Relay(request, ref, quality).start()
-        return server.NOT_DONE_YET
+        return start_stream(request, ref, quality)
+
+
+def start_stream(request: Request, ref: str, quality: str) -> object:
+    """Switches the receiver to the channel and relays it (the Watch page, IPTV apps). bytes for an
+    error, or NOT_DONE_YET: the relay writes the stream as it comes."""
+    from . import watch
+    ctl = get_controller()
+    if ctl is None:
+        request.setResponseCode(503)
+        return b"Plugin not started yet"
+    if quality not in watch.QUALITIES and quality != "raw":
+        quality = "hd"
+    kind, _ = ctl._classify(ref) if ref else ("other", None)
+    if kind != "dvb":
+        request.setResponseCode(400)
+        return b"Give ref= with a satellite channel reference"
+    if ctl.busy():
+        request.setResponseCode(409)
+        return ("A %s is running on the receiver: watching is not possible until it ends" % ctl.current_job().kind).encode("utf-8")
+    request.setHeader(b"Content-Type", b"video/mp2t")
+    request.setHeader(b"Cache-Control", b"no-store")
+    watch.Relay(request, ref, quality).start()
+    return server.NOT_DONE_YET
 
 
 def _base(request: Request) -> str:
@@ -165,50 +184,70 @@ def _base(request: Request) -> str:
     return "http://" + host
 
 
-class Export(resource.Resource):
-    """/tunersetup/playlist.m3u and /tunersetup/epg.xml, built on each request from the query:
-    q=FLAGS (playlist only; raw=1 hd=2 sd=4 low=8, added: 9 = raw + low)  download=1
-    bouquets=a.tv,b.tv overrides the lists. Without bouquets: the lists saved on the setup page.
-    Without q: raw."""
+def _args(request: Request) -> dict[str, str]:
+    """The query (or a form POST, which some apps send), first value of each."""
+    return {k.decode("utf-8", "replace"): v[0].decode("utf-8", "replace") for k, v in request.args.items() if v}
+
+
+def _text(request: Request, code: int, text: str) -> bytes:
+    request.setResponseCode(code)
+    request.setHeader(b"Content-Type", b"text/plain; charset=utf-8")
+    return text.encode("utf-8")
+
+
+class Xtream(resource.Resource):
+    """The addresses IPTV apps' "Xtream Codes" login uses, at the top of OpenWebif's port (see
+    xtream.py): player_api.php, get.php and xmltv.php, each with username= and password=."""
     isLeaf = True
 
     def __init__(self, kind: str) -> None:
         resource.Resource.__init__(self)
-        self.kind = kind
+        self.kind = kind  # "api", "m3u" or "xmltv"
 
-    def render_GET(self, request: Request) -> bytes:
-        from . import export
-
-        def arg(k: bytes) -> str:
-            return str((request.args.get(k) or [b""])[0].decode("utf-8", "replace"))
-        bouquets = [b for b in arg(b"bouquets").split(",") if b] or None
-        qualities: list[str] | None
+    def render(self, request: Request) -> bytes:  # GET, or POST with a form for some apps
+        from . import export, xtream
+        if get_controller() is None:
+            return _json(request, 503, {"error": "Plugin not started yet"}) if self.kind == "api" else _text(request, 503, "Plugin not started yet")
+        args = _args(request)
+        profile = xtream.authenticate(args.get("username", ""), args.get("password", ""))
         try:
-            base = _base(request)
+            if self.kind == "api":
+                if profile is None:  # what the apps expect for a wrong login
+                    return _json(request, 200, {"user_info": {"auth": 0}})
+                base = _base(request)
+                return _json(request, 200, xtream.api(profile, args.get("action", ""), args, base[len("http://"):],
+                                                      request.getHost().port, base))
+            if profile is None:
+                return _text(request, 401, "Wrong username or password")
             if self.kind == "m3u":
-                q = arg(b"q")
-                if q in export.QUALITIES:
-                    qualities = [q]  # q=raw, as links made before the flags still use
-                else:
-                    qualities = export.qualities_from_flags(q) if q else None  # q=9: raw + low
-                text, _ = export.playlist(base[len("http://"):], base, bouquets, qualities)
-                ctype, fname = b"audio/x-mpegurl; charset=utf-8", b"receiver.m3u"
+                text, ctype = xtream.m3u(profile, _base(request)), b"audio/x-mpegurl; charset=utf-8"
             else:
-                text = export.xmltv(base, bouquets)
-                ctype, fname = b"application/xml; charset=utf-8", b"receiver-epg.xml"
-        except ValueError as e:
-            request.setResponseCode(400)
-            request.setHeader(b"Content-Type", b"text/plain; charset=utf-8")
-            return str(e).encode("utf-8")
+                text, ctype = export.xmltv(_base(request), profile["bouquets"]), b"application/xml; charset=utf-8"
+        except KeyError as e:
+            return _json(request, 400, {"error": str(e)})
         except Exception:
-            log("export error: %s" % traceback.format_exc())
-            request.setResponseCode(500)
-            return b"Export failed, see the plugin log"
+            log("xtream error on %s: %s" % (self.kind, traceback.format_exc()))
+            return _text(request, 500, "Failed, see the plugin log")
         request.setHeader(b"Content-Type", ctype)
         request.setHeader(b"Cache-Control", b"no-store")
-        if arg(b"download"):
-            request.setHeader(b"Content-Disposition", b'attachment; filename="' + fname + b'"')
         return text.encode("utf-8")
+
+
+class Live(resource.Resource):
+    """/live/USERNAME/PASSWORD/STREAM_ID.ts: a channel of a profile, as Xtream apps build the link."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> object:
+        from . import xtream
+        parts = [p.decode("utf-8", "replace") for p in request.postpath]
+        if len(parts) != 3:
+            return _text(request, 404, "Use /live/USERNAME/PASSWORD/STREAM_ID.ts")
+        if xtream.authenticate(parts[0], parts[1]) is None:
+            return _text(request, 401, "Wrong username or password")
+        found = xtream.stream_of(parts[2].split(".")[0])
+        if found is None:
+            return _text(request, 404, "No such stream: %s" % parts[2])
+        return start_stream(request, found[0], found[1])
 
 
 class StaticFile(resource.Resource):
@@ -233,8 +272,6 @@ class Root(resource.Resource):
         resource.Resource.__init__(self)
         self.putChild(b"api", Api())
         self.putChild(b"stream", Stream())
-        self.putChild(b"playlist.m3u", Export("m3u"))
-        self.putChild(b"epg.xml", Export("xmltv"))
         self.putChild(b"watch", StaticFile(WATCH_PAGE))
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
 
@@ -260,6 +297,11 @@ def register() -> bool:
         from Plugins.Extensions.WebInterface.WebChilds.Toplevel import addExternalChild
         mounted = bool(addExternalChild(("tunersetup", root, "Tuner Setup", "1", True)))
         log("registered with OpenWebif: %s" % mounted)
+        # IPTV apps' Xtream login looks for these at the top of the server (no entry in OpenWebif's menu)
+        for name, child in (("player_api.php", Xtream("api")), ("get.php", Xtream("m3u")),
+                            ("xmltv.php", Xtream("xmltv")), ("live", Live())):
+            if not addExternalChild((name, child, "Tuner Setup: " + name, "1", False)):
+                log("could not register /%s with OpenWebif" % name)
     except Exception as e:
         log("OpenWebif hook not available: %s" % e)
     # Own port as well, so the API works even if OpenWebif is off or loaded before us.

@@ -194,6 +194,12 @@ class Relay(object):
 
     def start(self) -> None:
         ctl = controller()
+        if self.closed:
+            return
+        if ctl.signal is not None and ctl.signal.probing:  # a standby signal reading holds the tuner
+            ctl.signal.abort()
+            reactor.callLater(1.5, self.start)
+            return
         ctl.active_streams += 1
         self.counted = True
         cur = ctl.session.nav.getCurrentlyPlayingServiceOrGroup()

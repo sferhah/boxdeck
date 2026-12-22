@@ -95,9 +95,39 @@ class FakeContainer(object):
             cb(retval)
 
 
+class FakeFrontend(object):
+    def __init__(self):
+        self.closed = False
+
+    def closeFrontend(self, force=False):
+        self.closed = True
+        return 0
+
+    def reopenFrontend(self):
+        self.closed = False
+
+
+class FakeResourceManager(object):
+    """eDVBResourceManager stand-in: hands out a raw channel per tuner, unless busy."""
+    busy = False
+    frontend = FakeFrontend()
+
+    @classmethod
+    def getInstance(cls):
+        return cls()
+
+    def allocateRawChannel(self, slot):
+        if FakeResourceManager.busy:
+            return None
+        return types.SimpleNamespace(getFrontend=lambda: FakeResourceManager.frontend)
+
+
 _module("enigma", eComponentScan=object, eConsoleAppContainer=FakeContainer, eDVBDB=_DB,
-        eDVBResourceManager=object, eTimer=_Timer, eServiceReference=lambda ref: ref,
-        eEPGCache=types.SimpleNamespace(getInstance=lambda: EPG), getDesktop=lambda n: None)
+        eDVBResourceManager=FakeResourceManager, eTimer=_Timer, eServiceReference=lambda ref: ref,
+        eEPGCache=types.SimpleNamespace(getInstance=lambda: EPG), getDesktop=lambda n: None,
+        iFrontendInformation=types.SimpleNamespace(signalQuality=1, signalQualitydB=2, signalPower=3, lockState=4))
+_module("Screens")
+_module("Screens.Standby", inStandby=None)  # a test sets a standby screen (with onClose) to mean "in standby"
 _module("Components")
 _module("Components.config", config=types.SimpleNamespace(), configfile=types.SimpleNamespace(save=lambda: None))
 _module("Components.NimManager", nimmanager=types.SimpleNamespace(getSatListForNim=lambda slot: []))
@@ -125,7 +155,7 @@ _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, Clie
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
 
-from TunerSetup import core, export, plugins, softcam  # noqa: E402  (needs the fakes above)
+from TunerSetup import core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
 
 
 class FakeNav(object):
@@ -165,6 +195,7 @@ class FakeBox(object):
         self.picons = os.path.join(self.dir, "picon")
         os.mkdir(self.picons)
         self.services = {}  # ref -> name, written to lamedb5
+        self.transponders = []  # lamedb5 "t:" lines
         self.lists = []  # [(file, title, lines)], written to bouquets.tv in this order
         self.init_d = os.path.join(self.dir, "init.d")  # stands in for /etc/init.d
         os.mkdir(self.init_d)
@@ -172,18 +203,21 @@ class FakeBox(object):
         self.proc = os.path.join(self.dir, "proc")  # stands in for /proc
         os.mkdir(self.root)
         os.mkdir(self.proc)
-        self._saved = (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
+        self._saved = (core.E2DIR, xtream.PROFILES, export.PICON_DIR, core._controller, softcam.INIT_DIR,
                        softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR, softcam._kill)
         softcam.TMP_DIR = self.dir
         softcam.ROOT, softcam.PROC_DIR = self.root, self.proc
         self.killed = []  # (pid, signal) of every kill, in order
         softcam._kill = self.kill
         core.E2DIR = self.dir
-        export.SETTINGS = os.path.join(self.dir, "tunersetup-export.json")
+        xtream.PROFILES = os.path.join(self.dir, "tunersetup-profiles.json")
         export.PICON_DIR = self.picons
         export._PiconCache.mtime, export._PiconCache.files = None, set()
         softcam.INIT_DIR = self.init_d
         softcam._active = None
+        self._saved_signal = (signallog.LOG_FILE, signallog.JOB_FILE)
+        signallog.LOG_FILE = os.path.join(self.dir, "signal.jsonl")
+        signallog.JOB_FILE = os.path.join(self.dir, "signal-job.json")
         self._saved_plugins = (plugins.ROOT, plugins._active, plugins._restart_needed)
         plugins.ROOT, plugins._active, plugins._restart_needed = self.root, None, False
         core._controller = core.Controller(FAKE_SESSION)
@@ -191,9 +225,10 @@ class FakeBox(object):
         self._write()
 
     def close(self):
-        (core.E2DIR, export.SETTINGS, export.PICON_DIR, core._controller, softcam.INIT_DIR,
+        (core.E2DIR, xtream.PROFILES, export.PICON_DIR, core._controller, softcam.INIT_DIR,
          softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR, softcam._kill) = self._saved
         plugins.ROOT, plugins._active, plugins._restart_needed = self._saved_plugins
+        signallog.LOG_FILE, signallog.JOB_FILE = self._saved_signal
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):
@@ -259,6 +294,11 @@ class FakeBox(object):
         self.lists.append((filename, title, lines))
         self._write()
 
+    def transponder(self, ns, tsid, onid, freq_khz, sr, pol, orbital, system=0, modulation=1):
+        """A transponder as lamedb5 lists it; orbital as lamedb writes it (-70 for 7.0°W)."""
+        self.transponders.append("t:%08x:%04x:%04x,s:%d:%d:%d:4:%d:2:0:%d:%d:0:2" % (ns, tsid, onid, freq_khz, sr, pol, orbital, system, modulation))
+        self._write()
+
     def picon(self, service_ref):
         with open(os.path.join(self.picons, "_".join(service_ref.split(":")[:10]).upper() + ".png"), "wb"):
             pass
@@ -273,6 +313,8 @@ class FakeBox(object):
                 f.write("\n".join(lines) + "\n")
         with open(os.path.join(self.dir, "lamedb5"), "w", encoding="utf-8") as f:
             f.write("eDVB services /5/\n")
+            for line in self.transponders:
+                f.write(line + "\n")
             for r, name in self.services.items():
                 p = r.split(":")
                 f.write('s:%s:%s:%s:%s:%s:0,"%s",p:test\n' % (p[3].zfill(4), p[6].zfill(8), p[4].zfill(4), p[5].zfill(4), p[2], name))

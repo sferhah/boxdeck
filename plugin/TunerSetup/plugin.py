@@ -170,6 +170,11 @@ def sessionstart(reason: int, session: Session = None, **kwargs: Any) -> None:
             register()
         except Exception as e:
             log("web registration failed: %s" % e)
+        try:
+            from .signallog import SignalLog
+            SignalLog(controller())
+        except Exception as e:
+            log("signal log not started: %s" % e)
 
 
 def Plugins(**kwargs: Any) -> list[Any]:

@@ -137,6 +137,7 @@ class Controller(object):
         self.session = session
         self.job: Job | None = None
         self.active_streams = 0  # browser streams relayed by watch.py
+        self.signal: Any = None  # the signal log (signallog.SignalLog), once started
         self.last_detect: dict[str, Json] | None = None  # {slot: proposal}
         self._old_service: Any = None  # an eServiceReference
         self._service_stopped = False
@@ -228,6 +229,8 @@ class Controller(object):
             raise Busy("A recording is in progress")
         if self.active_streams:
             raise Busy("A channel is being watched in a browser: stop it first")
+        if self.signal is not None and self.signal.probing:
+            raise Busy("The dish signal is being measured (a few seconds): try again shortly")
 
     def _stop_service(self) -> None:
         self._restore_timer.stop()

@@ -1,7 +1,4 @@
-"""export.py: quality flags, saved lists, which lists go out, the M3U playlist and the XMLTV guide."""
-import json
-import os
-import re
+"""export.py: which lists go out, and the XMLTV guide (the M3U writer: test_m3u.py)."""
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -23,53 +20,6 @@ def box_with_lists():
     return box
 
 
-class QualityFlags(unittest.TestCase):
-    def test_numbers_name_the_streams(self):
-        self.assertEqual(export.qualities_from_flags("1"), ["raw"])
-        self.assertEqual(export.qualities_from_flags("9"), ["raw", "low"])
-        self.assertEqual(export.qualities_from_flags("6"), ["hd", "sd"])
-        self.assertEqual(export.qualities_from_flags("15"), ["raw", "hd", "sd", "low"])
-
-    def test_bad_values_are_refused(self):
-        for v in ("0", "16", "-1", "abc", "", None):
-            with self.assertRaises(ValueError, msg=repr(v)):
-                export.qualities_from_flags(v)
-
-
-class Settings(unittest.TestCase):
-    def setUp(self):
-        self.box = box_with_lists()
-
-    def tearDown(self):
-        self.box.close()
-
-    def test_nothing_saved_means_none(self):
-        self.assertEqual(export.get_settings(), {"bouquets": None})
-
-    def test_save_stores_only_the_lists(self):
-        export.save_settings(["userbouquet.fr.tv"])
-        with open(export.SETTINGS) as f:
-            self.assertEqual(json.load(f), {"bouquets": ["userbouquet.fr.tv"]})
-        self.assertEqual(export.get_settings(), {"bouquets": ["userbouquet.fr.tv"]})
-
-    def test_streams_from_older_versions_are_ignored(self):
-        with open(export.SETTINGS, "w") as f:
-            json.dump({"bouquets": ["userbouquet.mix.tv"], "quality": "low", "qualities": ["raw", "sd"]}, f)
-        self.assertEqual(export.get_settings(), {"bouquets": ["userbouquet.mix.tv"]})
-
-    def test_unreadable_file_means_none(self):
-        with open(export.SETTINGS, "w") as f:
-            f.write("{not json")
-        self.assertEqual(export.get_settings(), {"bouquets": None})
-
-    def test_bad_saves_are_refused_and_change_nothing(self):
-        export.save_settings(["userbouquet.fr.tv"])
-        for bad in ([], ["userbouquet.nope.tv"], "userbouquet.fr.tv", [1]):
-            with self.assertRaises(ValueError, msg=repr(bad)):
-                export.save_settings(bad)
-        self.assertEqual(export.get_settings(), {"bouquets": ["userbouquet.fr.tv"]})
-
-
 class Selection(unittest.TestCase):
     def setUp(self):
         self.box = box_with_lists()
@@ -77,75 +27,19 @@ class Selection(unittest.TestCase):
     def tearDown(self):
         self.box.close()
 
-    def groups(self, bouquets=None):
-        return [(title, [r for r, _ in chans]) for title, chans in export._selection(bouquets)]
+    def groups(self, bouquets):
+        return [(f, title, [r for r, _ in chans]) for f, title, chans in export._selection(bouquets)]
 
-    def test_before_any_save_every_list_but_last_scanned(self):
-        self.assertEqual(self.groups(), [("19,2 E - TNT Fr", [FR2, TF1]), ("Mix", [TV5, CNEWS])])
+    def test_in_the_order_of_the_box_whatever_the_order_asked(self):
+        self.assertEqual(self.groups(["userbouquet.mix.tv", "userbouquet.fr.tv"]),
+                         [("userbouquet.fr.tv", "19,2 E - TNT Fr", [FR2, TF1]), ("userbouquet.mix.tv", "Mix", [TV5, CNEWS])])
 
-    def test_saved_lists(self):
-        export.save_settings(["userbouquet.mix.tv"])
-        self.assertEqual(self.groups(), [("Mix", [TV5, CNEWS])])
-
-    def test_override_and_lists_that_no_longer_exist(self):
+    def test_lists_that_no_longer_exist_are_skipped(self):
         self.assertEqual(self.groups(["userbouquet.LastScanned.tv", "userbouquet.deleted.tv"]),
-                         [("Last Scanned", [FR2, TF1, TV5, CNEWS])])
+                         [("userbouquet.LastScanned.tv", "Last Scanned", [FR2, TF1, TV5, CNEWS])])
 
     def test_skips_channels_not_in_the_channel_list_and_section_markers(self):
-        self.assertNotIn(GONE, self.groups()[0][1])
-        self.assertEqual(len(self.groups()[0][1]), 2)
-
-
-class Playlist(unittest.TestCase):
-    def setUp(self):
-        self.box = box_with_lists()
-        self.box.picon(FR2)
-
-    def tearDown(self):
-        self.box.close()
-
-    def entries(self, text):
-        lines = text.strip().split("\n")
-        return [(lines[i], lines[i + 1]) for i in range(1, len(lines), 2)]
-
-    def test_header_points_to_the_guide(self):
-        text, _ = export.playlist("192.168.52.184", BASE)
-        self.assertEqual(text.split("\n")[0], '#EXTM3U url-tvg="%s/tunersetup/epg.xml" x-tvg-url="%s/tunersetup/epg.xml"' % (BASE, BASE))
-
-    def test_without_q_raw_only(self):
-        text, count = export.playlist("192.168.52.184", BASE)
-        self.assertEqual(count, 4)
-        self.assertTrue(all(url.endswith("&q=raw") for _, url in self.entries(text)))
-
-    def test_each_stream_repeats_every_list_with_the_stream_first_in_the_group(self):
-        text, count = export.playlist("192.168.52.184", BASE, qualities=["low", "raw"])  # order of QUALITIES wins
-        self.assertEqual(count, 8)
-        groups = [re.search('group-title="([^"]*)"', info).group(1) for info, _ in self.entries(text)]
-        self.assertEqual(sorted(set(groups), key=groups.index),
-                         ["raw - 19,2 E - TNT Fr", "raw - Mix", "low - 19,2 E - TNT Fr", "low - Mix"])
-        streams = [url.rsplit("&q=", 1)[1] for _, url in self.entries(text)]
-        self.assertEqual(streams, ["raw"] * 4 + ["low"] * 4)
-
-    def test_same_channel_keeps_one_tvg_id_in_every_stream(self):
-        text, _ = export.playlist("192.168.52.184", BASE, qualities=["raw", "sd"])
-        ids = [re.search('tvg-id="([^"]*)"', info).group(1) for info, _ in self.entries(text)]
-        self.assertEqual(ids[:4], ids[4:])
-        self.assertEqual(ids[0], "1_0_19_245A_440_1_C00000_0_0_0")
-
-    def test_stream_link_and_logo(self):
-        text, _ = export.playlist("192.168.52.184", BASE)
-        info, url = self.entries(text)[0]
-        self.assertEqual(url, BASE + "/tunersetup/stream?ref=1:0:19:245A:440:1:C00000:0:0:0:&q=raw")
-        self.assertIn('tvg-logo="%s/picon/1_0_19_245A_440_1_C00000_0_0_0.png"' % BASE, info)
-        self.assertTrue(info.endswith(",FRANCE 2"))
-
-    def test_bad_quality_is_refused(self):
-        with self.assertRaises(ValueError):
-            export.playlist("192.168.52.184", BASE, qualities=["4k"])
-
-    def test_override_lists_also_go_to_the_guide_address(self):
-        text, _ = export.playlist("192.168.52.184", BASE, bouquets=["userbouquet.mix.tv"])
-        self.assertIn('url-tvg="%s/tunersetup/epg.xml?bouquets=userbouquet.mix.tv"' % BASE, text)
+        self.assertEqual(self.groups(["userbouquet.fr.tv"])[0][2], [FR2, TF1])
 
 
 class Guide(unittest.TestCase):
@@ -156,8 +50,8 @@ class Guide(unittest.TestCase):
     def tearDown(self):
         self.box.close()
 
-    def guide(self, bouquets=None):
-        text = export.xmltv(BASE, bouquets)
+    def guide(self, bouquets=("userbouquet.fr.tv", "userbouquet.mix.tv")):
+        text = export.xmltv(BASE, list(bouquets))
         self.assertTrue(text.startswith('<?xml version="1.0" encoding="UTF-8"?>\n'))
         return ET.fromstring(text.encode("utf-8"))  # raises if the guide isn't well-formed
 
@@ -198,23 +92,6 @@ class Guide(unittest.TestCase):
     def test_override_lists(self):
         root = self.guide(["userbouquet.mix.tv"])
         self.assertEqual([c.findtext("display-name") for c in root.iter("channel")], ["TV5MONDE", "CNEWS"])
-
-
-class Summary(unittest.TestCase):
-    def setUp(self):
-        self.box = box_with_lists()
-
-    def tearDown(self):
-        self.box.close()
-
-    def test_what_the_setup_page_gets(self):
-        s = export.summary(BASE)
-        self.assertEqual([b["file"] for b in s["bouquets"]], ["userbouquet.fr.tv", "userbouquet.mix.tv", "userbouquet.LastScanned.tv"])
-        self.assertEqual(s["selected"], ["userbouquet.fr.tv", "userbouquet.mix.tv"])
-        self.assertEqual(s["quality_flags"], {"raw": 1, "hd": 2, "sd": 4, "low": 8})
-        self.assertEqual((s["playlist_url"], s["guide_url"]), (BASE + "/tunersetup/playlist.m3u", BASE + "/tunersetup/epg.xml"))
-        export.save_settings(["userbouquet.mix.tv"])
-        self.assertEqual(export.summary(BASE)["selected"], ["userbouquet.mix.tv"])
 
 
 if __name__ == "__main__":

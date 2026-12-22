@@ -49,6 +49,21 @@ Deferred on 2026-12-21 at the user's request. Do these before calling the projec
   plugins the list shows), or restart the TV interface. Discuss with the user: enable OpenWebif
   HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
   extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
-- **The playlist and streams are open too** (`/tunersetup/playlist.m3u`, `epg.xml`, `stream`). If
-  auth is added, check the user's Apple TV IPTV app can send it (e.g. `http://user:pass@…` in the
-  playlist links), or keep these read-only paths open on the LAN on purpose.
+- **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of port
+  80) check a profile's own username and password, not root's; `/tunersetup/stream` (Watch page)
+  is open. Xtream apps can't send HTTP Basic auth: if OpenWebif's authentication is turned on,
+  check these still work, or keep them reachable on purpose.
+- Found on 2026-12-22, to discuss when doing this: the API reads any POST body as JSON and checks
+  no Origin/Host, so any web page open in the user's browser can POST to it (CSRF; also DNS
+  rebinding). Fix proposed: require `Content-Type: application/json` and a matching Origin/Host.
+  OpenWebif's auth (setting `auth`, HTTP Basic) uses the box's root password. Also ask whether to
+  look at the box's other open services (telnet 23 and FTP 21 send the root password in clear,
+  Samba 445, NFS 2049, unidentified 8080/9999/17999/8383/4004/4323).
+
+## After the security work: rename the plugin
+
+"Tuner Setup" no longer fits (it does IPTV profiles, softcam, plugins, watching too). The user
+asked on 2026-12-22 to rename it once the security work gives a clearer view. Names discussed:
+NoobWebBox, NextWebif (but it doesn't replace OpenWebif: bouquet editing stays there), WebBox. The
+box is not in use by others yet, so no old address needs to keep working. Files on the box named
+after the plugin (`/etc/enigma2/tunersetup-*`, `/home/root/tunersetup-backups`) need moving.

@@ -1,58 +1,25 @@
-"""Export favourites lists as one M3U playlist (for IPTV apps) plus an XMLTV guide.
-
-Both are built on each request: /tunersetup/playlist.m3u?q=5 and /tunersetup/epg.xml.
-The lists are the ones ticked on the setup page and saved on the receiver (SETTINGS; before any
-save: every TV list but "Last Scanned"). The streams are not saved: they are in the playlist address
-as bit flags (q); without q, raw. ?bouquets=a.tv,b.tv overrides the saved lists."""
-import enum
-import json
+"""The building blocks of the IPTV export (xtream.py): the favourites lists with their channels,
+the channels' logos, a safe M3U writer, and the XMLTV guide."""
 import os
 import re
 import time
 import unicodedata
 from collections.abc import Iterable
-from typing import TypedDict
-from urllib.parse import quote
 import xml.etree.ElementTree as ET
 
 from enigma import eEPGCache
 
-from .core import Json, controller, fix_mojibake, log
+from .core import controller, fix_mojibake, log
 
-SETTINGS = "/etc/enigma2/tunersetup-export.json"
 PICON_DIR = "/usr/share/enigma2/picon"
 QUALITIES = ("raw", "hd", "sd", "low")
 
 Channel = tuple[str, str]  # (service reference, name)
-Group = tuple[str, list[Channel]]  # (favourites list title, its channels)
+Group = tuple[str, str, list[Channel]]  # (favourites list file, its title, its channels)
 Attrs = Iterable[tuple[str, str | None]]  # M3U attributes, in order; None: left out
 
 
-class Settings(TypedDict):
-    bouquets: list[str] | None  # list files; None: never saved (every list but NOT_BY_DEFAULT)
-
-
-class Quality(enum.IntFlag):
-    """Streams as bit flags, so one number in a URL names several: q=9 is raw + low."""
-    RAW = 1
-    HD = 2
-    SD = 4
-    LOW = 8
-
-
-def qualities_from_flags(value: str | int) -> list[str]:
-    """'9' -> ['raw', 'low']; ValueError if it is not a number from 1 to 15."""
-    try:
-        n = int(value)
-    except (TypeError, ValueError):
-        raise ValueError("q must be a number: the sum of raw=1, hd=2, sd=4, low=8")
-    if not 0 < n <= sum(Quality):
-        raise ValueError("q must be from 1 to %d: the sum of raw=1, hd=2, sd=4, low=8" % sum(Quality))
-    return [name for name in QUALITIES if n & Quality[name.upper()]]
-
-
 GUIDE_DAYS = 7
-NOT_BY_DEFAULT = ("userbouquet.LastScanned.tv",)  # what the last scan found, unsorted
 
 
 def _clean_title(title: str, fallback: str) -> str:
@@ -71,48 +38,12 @@ def _check_qualities(qualities: object) -> list[str]:
     return [q for q in QUALITIES if q in qualities]
 
 
-def get_settings() -> Settings:
-    """The saved settings. A file that is missing or broken counts as never saved. Older files
-    also hold a quality or qualities: no longer used, they're dropped at the next save."""
-    try:
-        with open(SETTINGS) as f:
-            s = json.load(f)
-    except (IOError, OSError, ValueError):
-        s = {}
-    bouquets = s.get("bouquets") if isinstance(s, dict) else None
-    if not isinstance(bouquets, list) or not all(isinstance(b, str) for b in bouquets):
-        bouquets = None
-    return {"bouquets": bouquets}
-
-
-def save_settings(bouquets: object) -> Settings:
-    """bouquets: as the page sends it (any JSON value); ValueError unless it is a non-empty list
-    of the receiver's list files."""
-    known = set(controller()._bouquet_files())
-    if not isinstance(bouquets, list) or not all(isinstance(b, str) for b in bouquets):
-        raise ValueError("bouquets must be a list of favourites list files")
-    if not bouquets:
-        raise ValueError("Choose at least one favourites list")
-    unknown = [b for b in bouquets if b not in known]
-    if unknown:
-        raise ValueError("Unknown favourites list: %s" % ", ".join(unknown))
-    s: Settings = {"bouquets": bouquets}
-    tmp = SETTINGS + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(s, f)
-    os.rename(tmp, SETTINGS)
-    return s
-
-
-def _selection(bouquets: list[str] | None = None) -> list[Group]:
-    """The chosen lists with their channels, in the order of the box.
-    bouquets: list file names; None: the saved lists. A list that no longer exists is skipped."""
+def _selection(bouquets: list[str]) -> list[Group]:
+    """These lists (file names) with their channels, in the order of the box. A list that no
+    longer exists, or has no channel in the channel list, is skipped."""
     ctl = controller()
-    if bouquets is None:
-        bouquets = get_settings()["bouquets"]
-    files = [f for f in ctl._bouquet_files() if f.endswith(".tv")]
-    wanted = set(bouquets) if bouquets is not None else set(f for f in files if f not in NOT_BY_DEFAULT)
-    files = [f for f in files if f in wanted]
+    wanted = set(bouquets)
+    files = [f for f in ctl._bouquet_files() if f.endswith(".tv") and f in wanted]
     services = ctl._load_services()
     out = []
     for name in files:
@@ -123,7 +54,7 @@ def _selection(bouquets: list[str] | None = None) -> list[Group]:
             if key is not None and key in services:
                 chans.append((ref, services[key] or desc or ref))
         if chans:
-            out.append((_clean_title(title, name), chans))
+            out.append((name, _clean_title(title, name), chans))
     return out
 
 
@@ -234,43 +165,6 @@ class M3UWriter(object):
         return "\n".join(self._lines) + "\n"
 
 
-# ---------------------------------------------------------------- playlist
-
-
-def stream_url(base: str, ref: str, quality: str) -> str:
-    """Through the plugin, not straight to port 8001: the stream server only serves a channel the
-    tuner can reach right now, so the receiver has to switch to it first."""
-    return "%s/tunersetup/stream?ref=%s&q=%s" % (base, quote(ref, safe=":"), quality)
-
-
-def guide_url(base: str, bouquets: list[str] | None = None) -> str:
-    url = base + "/tunersetup/epg.xml"
-    return url + "?bouquets=" + quote(",".join(bouquets), safe=",") if bouquets else url
-
-
-def playlist(host: str, base: str, bouquets: list[str] | None = None,
-             qualities: list[str] | None = None) -> tuple[str, int]:
-    """M3U text. host: the receiver's address as the client sees it; base: http://host[:port].
-    Each chosen list appears once per chosen quality, as a group named "<quality> - <list>"
-    (all lists in raw first, then hd, sd, low); the same channel keeps one tvg-id in every group.
-    qualities: names from QUALITIES (qualities_from_flags gives them); None (no q): raw."""
-    qualities = _check_qualities(qualities) if qualities else ["raw"]
-    files = _picon_files()
-    guide = guide_url(base, bouquets)  # the guide for the same lists
-    m3u = M3UWriter([("url-tvg", guide), ("x-tvg-url", guide)])
-    selection = _selection(bouquets)
-    for quality in qualities:
-        for group, chans in selection:
-            for ref, name in chans:
-                name = m3u_text(name)
-                logo = _picon(ref, name, files)
-                m3u.add(name, stream_url(base, ref, quality), [
-                    ("tvg-id", _channel_id(ref)), ("tvg-name", name),
-                    ("tvg-logo", "%s/picon/%s" % (base, logo) if logo else None),
-                    ("group-title", "%s - %s" % (quality, m3u_text(group)))])
-    return m3u.text(), m3u.count
-
-
 # ---------------------------------------------------------------- guide
 
 _BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
@@ -301,11 +195,11 @@ def _programme(tv: ET.Element, ref: str, begin: int, duration: int, title: str, 
         _add(p, "desc", text=desc)
 
 
-def xmltv(base: str, bouquets: list[str] | None = None) -> str:
-    """The XMLTV guide, built with ElementTree (which escapes all text and attributes)."""
+def xmltv(base: str, bouquets: list[str]) -> str:
+    """The XMLTV guide for these lists, built with ElementTree (which escapes all text and attributes)."""
     files = _picon_files()
     seen: dict[str, str] = {}  # {ref: name}, each channel once
-    for _, chans in _selection(bouquets):
+    for _, _, chans in _selection(bouquets):
         for ref, name in chans:
             seen.setdefault(ref, name)
     tv = ET.Element("tv", {"generator-info-name": "TunerSetup"})
@@ -351,15 +245,3 @@ def xmltv(base: str, bouquets: list[str] | None = None) -> str:
     tv.text = "\n"
     log("export: guide with %d channels, %d programmes" % (len(seen), programmes))
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(tv, encoding="unicode") + "\n"
-
-
-def summary(base: str) -> Json:
-    """What the setup page needs to build the addresses: the lists, the saved ones, the qualities
-    with their flags, and the two base URLs."""
-    from . import watch
-    s = get_settings()
-    lists = watch.bouquets()["bouquets"]
-    chosen = s["bouquets"] if s["bouquets"] is not None else [b["file"] for b in lists if b["file"] not in NOT_BY_DEFAULT]
-    return {"bouquets": lists, "selected": chosen,
-            "qualities": list(QUALITIES), "quality_flags": {name: int(Quality[name.upper()]) for name in QUALITIES},
-            "playlist_url": base + "/tunersetup/playlist.m3u", "guide_url": base + "/tunersetup/epg.xml"}

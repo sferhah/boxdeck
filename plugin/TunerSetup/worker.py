@@ -4,6 +4,9 @@ Runs as a separate process (python3 worker.py JOBFILE) while Enigma2 has release
 frontend. Talks to the Linux DVB API directly: sends DiSEqC 1.0 commands, tunes, and reads
 SDT/NIT to identify the satellite on each switch port. Prints one JSON object per line.
 
+With "mode": "signal" in the job file it measures instead (see signal_check): "checks" lists the
+transponders to tune, one per satellite.
+
 Job file (JSON), all keys optional except frontend:
   {"frontend": 0, "adapter": 0, "demux": 4, "ports": ["A","B","C","D"],
    "first": [192, 3530],            # orbital positions to try first (e.g. already configured)
@@ -399,11 +402,52 @@ def detect(job: Job) -> None:
         os.close(fd)
 
 
+def median(values: list[int | None]) -> int | None:
+    """The middle reading, ignoring failed ones; None if all failed."""
+    ok = sorted(v for v in values if v is not None)
+    return ok[len(ok) // 2] if ok else None
+
+
+def signal_check(job: Job) -> None:
+    """The signal log's reading in standby (signal.py): for each check {port, orbital, tp: a
+    transponder from the channel list}, tune it, read SNR and strength (median of 5 readings), and
+    the SDT's network IDs, so the reading is confirmed to come from that satellite."""
+    path = "/dev/dvb/adapter%d/frontend%d" % (job.get("adapter", 0), job["frontend"])
+    fd = os.open(path, os.O_RDWR)
+    try:
+        for c in job["checks"]:
+            tp = tuple(c["tp"])
+            ms = tune(fd, job, PORTS.index(c["port"]), (tp[0], tp[1], tp[2], tp[3], tp[4]))
+            res: Info = {"port": c["port"], "orbital": c["orbital"], "locked": ms is not None, "ms": ms}
+            if ms is not None:
+                time.sleep(0.5)  # let the reading settle after lock
+                snrs, strengths = [], []
+                for _ in range(5):
+                    snrs.append(read_u(fd, FE_READ_SNR, "<H"))
+                    strengths.append(read_u(fd, FE_READ_SIGNAL_STRENGTH, "<H"))
+                    time.sleep(0.1)
+                res.update(snr=pct(median(snrs)), strength=pct(median(strengths)))
+                sdt = read_section(job, 0x11, 0x42)
+                if sdt:
+                    res["tsid"], res["onid"], _ = parse_sdt(sdt)
+            emit(event="signal", **res)
+    finally:
+        try:
+            fcntl.ioctl(fd, FE_SET_TONE, SEC_TONE_OFF)
+            fcntl.ioctl(fd, FE_SET_VOLTAGE, SEC_VOLTAGE_OFF)
+        except OSError:
+            pass
+        os.close(fd)
+
+
 def main() -> None:
     with open(sys.argv[1]) as f:
         job = json.load(f)
     try:
-        detect(job)
+        if job.get("mode") == "signal":
+            signal_check(job)
+        else:
+            detect(job)
         emit(event="done")
     except Exception as e:
         emit(event="error", msg="%s: %s" % (type(e).__name__, e))

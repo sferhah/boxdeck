@@ -54,7 +54,24 @@
   button.copy svg { width:18px; height:18px; }
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:8px 0; }
   label { display:inline-flex; gap:6px; align-items:center; }
-  select, input[type=search] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  /* Dish signal charts: colors by role (dataviz reference palette, validated on this page's surfaces) */
+  :root { --s1:#257de0; --s2:#f47230; --crit:#dc3c3d; --grid:#e7e7e7; --axis:#c2c2c2; }
+  @media (prefers-color-scheme: dark) { :root { --s1:#338ced; --s2:#e76624; --grid:#303030; --axis:#474747; } }
+  .sig-fig { position:relative; margin:14px 0 6px; }
+  .sig-fig h3 { font-size:15px; margin:0 0 2px; }
+  .sig-fig svg { display:block; width:100%; height:200px; overflow:visible; }
+  .sig-fig svg:focus { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+  .sig-legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:4px 0 2px; }
+  .sig-legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sig-key { width:16px; height:0; border-top:2px solid; display:inline-block; }
+  .sig-tip { position:absolute; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.15); white-space:nowrap; z-index:2; }
+  .sig-tip .v { font-weight:700; color:var(--ink); }
+  .sig-tip div { display:flex; align-items:center; gap:6px; }
+  .seg button[aria-pressed=true] { background:var(--accent); color:#fff; }
+  .seg button { border-radius:0; margin-left:-1px; }
+  .seg button:first-child { border-radius:7px 0 0 7px; } .seg button:last-child { border-radius:0 7px 7px 0; }
+  .off { display:none !important; }
+  select, input[type=search], input[type=text] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
   .bar > div { height:100%; background:var(--accent); width:0; transition:width .4s; }
   .msg { color:var(--muted); font-size:14px; min-height:1.4em; }
@@ -85,8 +102,9 @@
   <h1>Tuner Setup</h1>
   <p class="sub">Novaler 4K PRO</p>
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
+  <a href="#signal" data-screen="signal">Dish signal</a>
   <a href="#favourites" data-screen="favourites">Favourites lists</a>
-  <a href="#export" data-screen="export">Export for IPTV apps</a>
+  <a href="#iptv" data-screen="iptv">IPTV profiles</a>
   <a href="#softcam" data-screen="softcam">Softcam</a>
   <a href="#plugins" data-screen="plugins">Plugins</a>
   <hr>
@@ -148,6 +166,20 @@
     <div id="scan-result"></div>
   </section>
 
+  <section data-screen="signal">
+    <h2>Dish signal</h2>
+    <p class="hint">How well each dish receives, over time, to see what rain does. While the TV is on, the channel being watched is read every minute. In standby, every 10 minutes, the receiver briefly tunes each satellite on the same transponder each time and checks its network ID. A drop that comes and goes with the rain is the weather; a cut that lasts after the rain points to water in a connector or the switch.</p>
+    <div class="row"><span id="sig-state" class="msg" role="status"></span>
+      <button class="secondary" id="sig-measure" onclick="measureSignal()">Measure now</button></div>
+    <div class="row seg" role="group" aria-label="Time range">
+      <button class="secondary" data-hours="24" onclick="signalRange(24)">24 hours</button><button class="secondary" data-hours="72" onclick="signalRange(72)">3 days</button><button class="secondary" data-hours="336" onclick="signalRange(336)">14 days</button>
+    </div>
+    <div id="sig-charts"><p class="msg">Loading…</p></div>
+    <h3 class="part">Summary</h3>
+    <div id="sig-summary"></div>
+    <details><summary>Every reading in this range</summary><div id="sig-table"></div></details>
+  </section>
+
   <section data-screen="favourites">
     <h2>Favourites lists</h2>
     <p class="hint">Checks which entries of each favourites list still exist in the channel list. Dead entries are channels that are no longer broadcast where the list expects them.</p>
@@ -155,24 +187,35 @@
     <div id="fav-result"></div>
   </section>
 
-  <section data-screen="export">
-    <h2>Export for IPTV apps</h2>
-    <p class="hint">One playlist (M3U) with the chosen favourites lists, plus a TV guide (XMLTV), for an IPTV app on another device. Tick lists and streams, then enter the two addresses below in the app. Press Save to apply the ticked lists: both addresses always give the saved lists. The streams only change the playlist address, so after changing them, enter the new playlist address in the app.</p>
-    <div class="row"><button class="secondary" onclick="exportAll(true)">All</button><button class="secondary" onclick="exportAll(false)">None</button></div>
-    <div class="sats" id="exp-lists"></div>
+  <section data-screen="iptv">
+    <h2>IPTV profiles</h2>
+    <p class="hint">Each profile is a login for an IPTV app, with its "Xtream Codes" option: in the app, enter the server below and the profile's username and password. The app gets the profile's favourites lists as categories, with the TV guide. Profiles keep each device's lists tidy; they don't restrict anything: the password travels in every stream link, so never reuse a real one.</p>
+    <div class="row"><span>Server</span><code id="xt-server"></code><span id="xt-server-copy"></span></div>
+    <table><thead><tr><th>Username</th><th>Password</th><th>Favourites lists</th><th>Streams</th><th></th></tr></thead>
+      <tbody id="xt-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
+    <div class="row"><button onclick="editProfile(null)">Add a profile</button></div>
+  </section>
+
+  <!-- shown while adding or editing a profile (class off hides it, whatever the screen) -->
+  <section data-screen="iptv" id="xt-form" class="off">
+    <h2 id="xt-form-title">New profile</h2>
     <div class="row">
-      <button id="exp-save" onclick="saveExport()" disabled>Save</button>
-      <button class="secondary" id="exp-cancel" onclick="cancelExport()" title="Tick the saved lists again" hidden>Cancel</button>
-      <span id="exp-state" class="ok" role="status"></span>
+      <label>Username <input type="text" id="xt-user" autocomplete="off" spellcheck="false" maxlength="32"></label>
+      <label>Password <input type="text" id="xt-pass" autocomplete="off" spellcheck="false" maxlength="64"></label>
+      <button class="secondary" onclick="newPassword()">New password</button>
     </div>
-    <div class="row">
-      <span>Streams</span><span id="exp-quality" class="row" style="margin:0"></span>
-      <span class="msg" id="exp-msg"></span>
+    <p class="hint">Letters, digits, dots, dashes and underscores. The password is shown, not hidden: it goes into the app and into every stream link anyway.</p>
+    <h3 class="part">Favourites lists</h3>
+    <div class="row"><button class="secondary" onclick="profileAll(true)">All</button><button class="secondary" onclick="profileAll(false)">None</button><span class="msg" id="xt-count"></span></div>
+    <div class="sats" id="xt-lists"></div>
+    <h3 class="part">Streams</h3>
+    <p class="hint">Each list comes once per stream ticked. The transcoded ones use the receiver's encoder.</p>
+    <div class="sats" id="xt-quality"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="xt-save" onclick="saveProfile()">Save</button>
+      <button class="secondary" onclick="closeProfile()">Cancel</button>
+      <span id="xt-msg" class="bad" role="status"></span>
     </div>
-    <table id="exp-urls" hidden><tbody>
-      <tr><th>Playlist</th><td><code id="exp-m3u"></code></td><td><button class="copy" id="exp-m3u-copy" onclick="copyAddress('exp-m3u', this)" title="Copy the address" aria-label="Copy the playlist address"></button></td></tr>
-      <tr><th>TV guide</th><td><code id="exp-epg"></code></td><td><button class="copy" id="exp-epg-copy" onclick="copyAddress('exp-epg', this)" title="Copy the address" aria-label="Copy the TV guide address"></button></td></tr>
-    </tbody></table>
   </section>
 
   <section id="plugins-card" data-screen="plugins">
@@ -249,8 +292,8 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
-const SCREENS = { tuners: 'Tuners and channels', favourites: 'Favourites lists',
-                  export: 'Export for IPTV apps', softcam: 'Softcam', plugins: 'Plugins' };
+const SCREENS = { tuners: 'Tuners and channels', signal: 'Dish signal', favourites: 'Favourites lists',
+                  iptv: 'IPTV profiles', softcam: 'Softcam', plugins: 'Plugins' };
 const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins' };
 let currentScreen = 'tuners';
 function showScreen() {
@@ -262,6 +305,7 @@ function showScreen() {
   document.getElementById('screen-title').textContent = SCREENS[currentScreen];
   document.title = SCREENS[currentScreen] + ' · Tuner Setup';
   showJobCard();
+  signalScreen(currentScreen === 'signal');
   openMenu(false);
   window.scrollTo(0, 0);
 }
@@ -463,69 +507,235 @@ async function cleanFav(b, btn) {
   catch (e) { btn.disabled = false; showError(e); }
 }
 
-const QUALITY_LABELS = { raw: 'Original (as broadcast, best quality)', hd: 'Transcoded HD 720p', sd: 'Transcoded SD 576p', low: 'Transcoded low 360p' };
-function renderExport(x) {
-  const box = document.getElementById('exp-lists'); box.replaceChildren();
-  const chosen = new Set(x.selected);
-  let qs; try { qs = new Set(JSON.parse(localStorage.getItem('ts.export.streams'))); } catch (e) {}
-  if (!qs || !qs.size) qs = new Set(['raw']);
-  for (const b of x.bouquets)
-    box.append(el('label', {}, el('input', Object.assign({ type: 'checkbox', value: b.file, onchange: showExport }, chosen.has(b.file) ? { checked: '' } : {})),
-      b.name, el('span', { class: 'tag', 'data-n': b.channels }, b.channels)));
-  const q = document.getElementById('exp-quality'); q.replaceChildren();
-  for (const id of x.qualities)
-    q.append(el('label', {}, el('input', Object.assign({ type: 'checkbox', value: id, onchange: streamsChanged }, qs.has(id) ? { checked: '' } : {})),
-      QUALITY_LABELS[id] || id));
-  exp = { flags: x.quality_flags, m3u: x.playlist_url, epg: x.guide_url, saved: null };
-  exp.saved = exportKey();
-  document.getElementById('exp-urls').hidden = false;
-  showExport();
+// Dish signal: the signal log's readings (signallog.py), one chart per satellite. "probe": the
+// standby reading on the satellite's reference transponder; "watch": the channel being watched.
+// No lock is drawn as a red tick on the baseline. Loaded when the screen opens, then every minute.
+const SIG = { hours: 24, data: null, timer: null };
+const SIG_GAP = { probe: 1500, watch: 180 };  // seconds: a longer gap between readings breaks the line
+const SIG_NAME = { probe: 'Standby reading', watch: 'While watching' };
+const SIG_COLOR = { probe: 'var(--s1)', watch: 'var(--s2)' };
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs = {}) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+const hhmm = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const dayTime = t => new Date(t * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function loadSignal() {
+  try { SIG.data = await api('signal?hours=' + SIG.hours); renderSignal(); showError(null); } catch (e) { showError(e); }
 }
-// Save stores the ticked lists on the receiver: both addresses give the saved lists. While the list
-// ticks differ from what is saved, the copy icons are disabled, so a copied address always matches
-// what the receiver gives. The streams are not saved on the receiver: they only change the playlist
-// address, as bit flags q (raw=1 hd=2 sd=4 low=8: q=5 is raw + sd); this browser remembers them.
-let exp = { flags: {}, m3u: '', epg: '', saved: null };
-const exportKey = () => JSON.stringify([...document.querySelectorAll('#exp-lists input:checked')].map(i => i.value));
-// "46 channels", or "46 channels × 2 streams = 92 entries" when several qualities are chosen
-function exportCount(n, nq) { return nq > 1 ? `${n} channels × ${nq} streams = ${n * nq} entries` : `${n} channels`; }
-function streamsChanged() {
-  localStorage.setItem('ts.export.streams', JSON.stringify([...document.querySelectorAll('#exp-quality input:checked')].map(i => i.value)));
-  showExport();
+function signalScreen(on) {
+  clearInterval(SIG.timer); SIG.timer = null;
+  if (on) { loadSignal(); SIG.timer = setInterval(loadSignal, 60000); }
 }
-function showExport() {
-  const lists = [...document.querySelectorAll('#exp-lists input:checked')];
-  const streams = [...document.querySelectorAll('#exp-quality input:checked')];
-  const n = lists.reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0);
-  const noList = lists.length ? '' : 'Choose at least one favourites list';
-  const noStream = streams.length ? '' : 'Choose at least one stream quality';
-  const dirty = exportKey() !== exp.saved;
-  document.getElementById('exp-msg').textContent = noList || noStream ? '' : exportCount(n, streams.length);
-  document.getElementById('exp-save').disabled = !dirty || !!noList;
-  document.getElementById('exp-cancel').hidden = !dirty;
-  if (dirty) document.getElementById('exp-state').textContent = '';
-  const q = streams.reduce((s, i) => s | exp.flags[i.value], 0);
-  const show = (id, url, problem) => {
-    const code = document.getElementById(id), btn = document.getElementById(id + '-copy');
-    code.textContent = problem || url;
-    code.className = problem ? 'error' : '';
-    btn.hidden = !!problem;
-    btn.disabled = dirty;
-    btn.title = dirty ? 'Save first: the address gives the saved lists' : 'Copy the address';
-    if (!btn.firstChild) btn.innerHTML = COPY_ICON;
+function signalRange(h) { SIG.hours = h; loadSignal(); }
+async function measureSignal() {
+  const d = SIG.data;
+  if (d && !d.standby && !confirm('Measure both dishes now? The TV picture stops for about 10 to 20 seconds, then comes back.')) return;
+  const btn = document.getElementById('sig-measure'); btn.disabled = true;
+  try { await api('signal/probe', {}); setTimeout(loadSignal, 12000); setTimeout(loadSignal, 25000); loadSignal(); }
+  catch (e) { showError(e); }
+  finally { setTimeout(() => { btn.disabled = false; }, 20000); }
+}
+function renderSignal() {
+  const d = SIG.data;
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String(+b.dataset.hours === SIG.hours));
+  const st = document.getElementById('sig-state');
+  st.textContent = d.probing ? 'Measuring now…'
+    : d.standby ? (d.blocked ? `In standby, but no reading now: ${d.blocked}.` : `In standby: next reading at about ${hhmm(d.next_probe)}.`)
+    : 'The TV is on: the channel being watched is read every minute.';
+  const box = document.getElementById('sig-charts');
+  if (!d.satellites.length) { box.replaceChildren(el('p', { class: 'msg' }, 'No satellite with channels is set up on a tuner.')); return; }
+  box.replaceChildren(...d.satellites.map(s => signalChart(s, d.samples.filter(x => x.orbital === s.orbital), d.now)));
+  // the table view: a summary per satellite and source, then every reading
+  const rows = [];
+  for (const s of d.satellites) for (const src of ['probe', 'watch']) {
+    const xs = d.samples.filter(x => x.orbital === s.orbital && x.src === src);
+    if (!xs.length) continue;
+    const q = xs.filter(x => x.lock && x.q != null && (src === 'watch' || x.ok)).map(x => x.q).sort((a, b) => a - b);
+    const last = xs[xs.length - 1];
+    rows.push(el('tr', {}, el('td', {}, s.name), el('td', {}, SIG_NAME[src]), el('td', { class: 'num' }, xs.length),
+      el('td', { class: 'num' }, last.lock && last.q != null ? last.q + '%' : 'no signal'), el('td', { class: 'num' }, q.length ? q[0] + '%' : '—'),
+      el('td', { class: 'num' }, q.length ? q[q.length >> 1] + '%' : '—'), el('td', { class: 'num' }, xs.filter(x => !x.lock).length)));
+  }
+  document.getElementById('sig-summary').replaceChildren(rows.length
+    ? el('table', {}, el('thead', {}, el('tr', {}, ['Satellite', 'Reading', 'Readings', 'Latest', 'Lowest', 'Median', 'No signal'].map((h, i) => el('th', i > 1 ? { class: 'num' } : {}, h)))), el('tbody', {}, rows))
+    : el('p', { class: 'msg' }, 'No readings in this range yet.'));
+  const label = o => (d.satellites.find(s => s.orbital === o) || { label: o }).label;
+  const all = d.samples.slice(-400).reverse();
+  document.getElementById('sig-table').replaceChildren(all.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Time', 'Satellite', 'Reading', 'Signal', 'SNR', 'Network'].map(h => el('th', {}, h)))),
+    el('tbody', {}, all.map(x => el('tr', {}, el('td', { class: 'nowrap' }, dayTime(x.t)), el('td', {}, label(x.orbital) + (x.port ? ' (port ' + x.port + ')' : '')),
+      el('td', {}, SIG_NAME[x.src] || x.src), el('td', { class: 'num' }, x.lock ? (x.q != null ? x.q + '%' : '—') : el('span', { class: 'bad' }, 'no signal')),
+      el('td', { class: 'num' }, x.db != null ? x.db + ' dB' : ''),
+      el('td', {}, x.src === 'probe' && x.lock ? (x.ok ? el('span', { class: 'ok' }, 'confirmed') : el('span', { class: 'warn' }, 'other network: not counted')) : ''))))) : '');
+  if (d.samples.length > 400) document.getElementById('sig-table').prepend(el('p', { class: 'msg' }, 'The newest 400 readings.'));
+}
+function signalChart(sat, xs, now) {
+  const W = Math.max(320, document.getElementById('sig-charts').clientWidth || 700), H = 200, L = 40, R = 10, T = 8, B = 24;
+  const t1 = now, t0 = now - SIG.hours * 3600;
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = q => T + (1 - q / 100) * (H - T - B);
+  const g = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: '0',
+    'aria-label': `Signal of ${sat.label} ${sat.name} over the last ${SIG.hours} hours; the table below has the values` });
+  for (const q of [0, 25, 50, 75, 100]) {
+    g.append(svgEl('line', { x1: L, x2: W - R, y1: Y(q), y2: Y(q), stroke: q ? 'var(--grid)' : 'var(--axis)', 'stroke-width': 1 }));
+    const tx = svgEl('text', { x: L - 6, y: Y(q) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }); tx.textContent = q + '%'; g.append(tx);
+  }
+  const step = SIG.hours <= 24 ? 3 * 3600 : SIG.hours <= 72 ? 12 * 3600 : 48 * 3600;
+  const offset = new Date().getTimezoneOffset() * 60;  // ticks on local hours
+  for (let t = Math.ceil((t0 - offset) / step) * step + offset; t <= t1; t += step) {
+    const tx = svgEl('text', { x: X(t), y: H - 6, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' });
+    tx.textContent = SIG.hours <= 24 ? hhmm(t) : new Date(t * 1000).toLocaleDateString([], { weekday: 'short', day: 'numeric' }) + (SIG.hours <= 72 ? ' ' + hhmm(t) : '');
+    g.append(tx);
+  }
+  for (const src of ['watch', 'probe']) {  // the standby line on top: it's the comparable one
+    const pts = xs.filter(x => x.src === src && x.lock && x.q != null && (src === 'watch' || x.ok));
+    let dpath = '', prev = null;
+    for (const p of pts) { dpath += (prev && p.t - prev.t <= SIG_GAP[src] ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.q).toFixed(1); prev = p; }
+    if (dpath) g.append(svgEl('path', { d: dpath, fill: 'none', stroke: SIG_COLOR[src], 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    if (src === 'probe') for (const p of pts) g.append(svgEl('circle', { cx: X(p.t), cy: Y(p.q), r: 4, fill: SIG_COLOR[src], stroke: 'var(--card)', 'stroke-width': 2 }));
+  }
+  for (const p of xs.filter(x => !x.lock))  // no signal: a red tick on the baseline
+    g.append(svgEl('line', { x1: X(p.t), x2: X(p.t), y1: Y(0) - 9, y2: Y(0), stroke: 'var(--crit)', 'stroke-width': 2 }));
+  // hover and keyboard: a crosshair on the nearest reading, the values of both readings there
+  const cross = svgEl('line', { y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
+  g.append(cross);
+  const fig = el('div', { class: 'sig-fig' });
+  const tip = el('div', { class: 'sig-tip', hidden: '' });
+  const times = [...new Set(xs.map(x => x.t))].sort((a, b) => a - b);
+  let at = -1;
+  const show = t => {
+    if (t == null) { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; return; }
+    cross.setAttribute('x1', X(t)); cross.setAttribute('x2', X(t)); cross.setAttribute('visibility', 'visible');
+    const lines = [el('div', { class: 'msg' }, dayTime(t))];
+    for (const src of ['probe', 'watch']) {
+      const near = xs.filter(x => x.src === src && Math.abs(x.t - t) <= SIG_GAP[src] / 2).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+      if (!near) continue;
+      const v = !near.lock ? 'no signal' : near.q == null ? '—' : near.q + '%' + (near.db != null ? ` (${near.db} dB)` : '');
+      lines.push(el('div', {}, el('span', { class: 'sig-key', style: `border-color:${SIG_COLOR[src]}` }), el('span', { class: 'v' }, v), ' ',
+        el('span', { class: 'msg' }, SIG_NAME[src] + (src === 'probe' && near.lock && !near.ok ? ' (other network: not counted)' : ''))));
+    }
+    tip.replaceChildren(...lines);
+    tip.hidden = false;
+    const scale = g.getBoundingClientRect().width / W;
+    const left = X(t) * scale;
+    tip.style.top = '28px';
+    tip.style.left = Math.min(left + 12, fig.clientWidth - tip.offsetWidth - 4) + 'px';
+    if (left + 12 + tip.offsetWidth > fig.clientWidth) tip.style.left = Math.max(0, left - tip.offsetWidth - 12) + 'px';
   };
-  show('exp-m3u', `${exp.m3u}?q=${q}`, noList || noStream);
-  show('exp-epg', exp.epg, noList);
+  const nearest = t => times.reduce((b, x) => (b == null || Math.abs(x - t) < Math.abs(b - t) ? x : b), null);
+  g.addEventListener('pointermove', e => {
+    const r = g.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (t1 - t0);
+    const n = nearest(t); at = times.indexOf(n); show(n);
+  });
+  g.addEventListener('pointerleave', () => show(null));
+  g.addEventListener('blur', () => show(null));
+  g.addEventListener('focus', () => { if (times.length) { at = times.length - 1; show(times[at]); } });
+  g.addEventListener('keydown', e => {
+    if (!times.length || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    at = e.key === 'Home' ? 0 : e.key === 'End' ? times.length - 1 : Math.max(0, Math.min(times.length - 1, at + (e.key === 'ArrowLeft' ? -1 : 1)));
+    show(times[at]);
+  });
+  const legend = el('div', { class: 'sig-legend' },
+    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--s1)' }), 'Standby reading (same transponder each time)'),
+    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--s2)' }), 'While watching (the channel on)'),
+    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--crit); width:2px; height:9px; border-top:0; border-left:2px solid var(--crit)' }), 'No signal'));
+  fig.append(el('h3', {}, sat.name),
+    el('div', { class: 'msg' }, `Port ${sat.port} · measured in standby on ${sat.freq} MHz ${sat.pol} (${sat.channels} channels, network ${sat.onid}/${sat.tsid})`),
+    legend, g, tip);
+  return fig;
 }
-async function saveExport() {
-  const btn = document.getElementById('exp-save'); btn.disabled = true;
-  const key = exportKey();
+
+// IPTV profiles: logins for IPTV apps' Xtream option (xtream.py on the receiver). The form edits
+// one profile at a time; Save sends it whole, the receiver checks it and answers with every profile.
+const QUALITY_LABELS = { raw: 'Original (as broadcast, best quality)', hd: 'Transcoded HD 720p', sd: 'Transcoded SD 576p', low: 'Transcoded low 360p' };
+const QUALITY_SHORT = { raw: 'Original', hd: 'HD', sd: 'SD', low: 'Low' };
+let xt = { profiles: [], bouquets: [], qualities: [], server: '', editing: undefined, open: new Set() };
+function copyButton(id, label) {
+  const b = el('button', { class: 'copy', title: 'Copy', 'aria-label': 'Copy the ' + label });
+  b.onclick = () => copyAddress(id, b);
+  b.innerHTML = COPY_ICON;
+  return b;
+}
+async function loadProfiles() {
+  try { Object.assign(xt, await api('profiles')); renderProfiles(); } catch (e) { showError(e); }
+}
+function renderProfiles() {
+  document.getElementById('xt-server').textContent = xt.server;
+  document.getElementById('xt-server-copy').replaceChildren(copyButton('xt-server', 'server address'));
+  const names = Object.fromEntries(xt.bouquets.map(b => [b.file, b.name]));
+  const tb = document.getElementById('xt-list');
+  if (!xt.profiles.length) {
+    tb.replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'msg' }, 'No profile yet: add one for each device or person.')));
+    return;
+  }
+  tb.replaceChildren(...xt.profiles.flatMap((p, i) => {
+    const lists = p.bouquets.map(f => names[f] || f);
+    const open = xt.open.has(p.username);
+    const row = el('tr', {}, el('td', {}, el('b', {}, p.username)), el('td', {}, el('code', {}, p.password)),
+      el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : `${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`),
+      el('td', {}, p.qualities.map(q => QUALITY_SHORT[q] || q).join(', ')),
+      el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => editProfile(p) }, 'Edit'), ' ',
+        el('button', { class: 'secondary', 'aria-expanded': String(open), title: 'For apps without the Xtream login', onclick: () => toggleAddresses(p.username) }, 'M3U'), ' ',
+        el('button', { class: 'danger', onclick: () => deleteProfile(p) }, 'Delete')));
+    if (!open) return [row];
+    const auth = `username=${encodeURIComponent(p.username)}&password=${encodeURIComponent(p.password)}`;
+    const line = (label, id, url) => el('div', { class: 'row', style: 'margin:2px 0' },
+      el('span', { style: 'min-width:90px' }, label), el('code', { id }, url), copyButton(id, label + ' address'));
+    return [row, el('tr', {}, el('td', { colspan: 5 },
+      el('div', { class: 'msg' }, 'For apps without the Xtream login: the same channels as a playlist, and the guide.'),
+      line('Playlist', 'xt-m3u-' + i, `${xt.server}/get.php?${auth}&type=m3u_plus&output=ts`),
+      line('TV guide', 'xt-epg-' + i, `${xt.server}/xmltv.php?${auth}`)))];
+  }));
+}
+function toggleAddresses(name) { if (!xt.open.delete(name)) xt.open.add(name); renderProfiles(); }
+function editProfile(p) {
+  xt.editing = p ? p.username : null;  // null: a new one
+  document.getElementById('xt-form-title').textContent = p ? 'Edit profile ' + p.username : 'New profile';
+  document.getElementById('xt-user').value = p ? p.username : '';
+  document.getElementById('xt-pass').value = p ? p.password : '';
+  const chosen = new Set(p ? p.bouquets : []);
+  document.getElementById('xt-lists').replaceChildren(...xt.bouquets.map(b =>
+    el('label', {}, el('input', Object.assign({ type: 'checkbox', value: b.file, onchange: profileCount }, chosen.has(b.file) ? { checked: '' } : {})),
+      b.name, el('span', { class: 'tag', 'data-n': b.channels }, b.channels))));
+  const qs = new Set(p ? p.qualities : ['raw']);
+  document.getElementById('xt-quality').replaceChildren(...xt.qualities.map(q =>
+    el('label', {}, el('input', Object.assign({ type: 'checkbox', value: q, onchange: profileCount }, qs.has(q) ? { checked: '' } : {})), QUALITY_LABELS[q] || q)));
+  document.getElementById('xt-msg').textContent = '';
+  profileCount();
+  const form = document.getElementById('xt-form');
+  form.classList.remove('off');
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('xt-user').focus({ preventScroll: true });
+  if (!p) newPassword();
+}
+async function newPassword() {
+  try { document.getElementById('xt-pass').value = (await api('profiles/password')).password; } catch (e) { showError(e); }
+}
+function profileAll(on) { for (const i of document.querySelectorAll('#xt-lists input')) i.checked = on; profileCount(); }
+// "46 channels", or "46 channels × 2 streams = 92 entries" when several streams are ticked
+function profileCount() {
+  const n = [...document.querySelectorAll('#xt-lists input:checked')].reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0);
+  const nq = document.querySelectorAll('#xt-quality input:checked').length;
+  document.getElementById('xt-count').textContent = nq > 1 ? `${n} channels × ${nq} streams = ${n * nq} entries` : `${n} channels`;
+}
+async function saveProfile() {
+  const ticked = sel => [...document.querySelectorAll(sel + ' input:checked')].map(i => i.value);
+  const body = { original: xt.editing, username: document.getElementById('xt-user').value.trim(),
+                 password: document.getElementById('xt-pass').value.trim(), bouquets: ticked('#xt-lists'), qualities: ticked('#xt-quality') };
+  const btn = document.getElementById('xt-save'); btn.disabled = true;
   try {
-    await api('export', { bouquets: JSON.parse(key) });
-    exp.saved = key;
-    showExport();
-    document.getElementById('exp-state').textContent = 'Saved';
-  } catch (e) { showError(e); showExport(); }
+    xt.profiles = (await api('profiles', body)).profiles;
+    if (xt.editing && xt.open.delete(xt.editing)) xt.open.add(body.username);  // renamed: keep its addresses open
+    closeProfile(); renderProfiles();
+  } catch (e) { document.getElementById('xt-msg').textContent = e.message; }
+  finally { btn.disabled = false; }
+}
+function closeProfile() { document.getElementById('xt-form').classList.add('off'); xt.editing = undefined; }
+async function deleteProfile(p) {
+  if (!confirm(`Delete the profile ${p.username}? Apps logged in with it stop getting channels.`)) return;
+  try {
+    xt.profiles = (await api('profiles/delete', { username: p.username })).profiles;
+    if (xt.editing === p.username) closeProfile();
+    renderProfiles();
+  } catch (e) { showError(e); }
 }
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const DONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>';
@@ -547,16 +757,8 @@ async function copyAddress(id, btn) {
   btn.innerHTML = ok ? DONE_ICON : COPY_ICON;
   btn.title = ok ? 'Copied' : 'Copy failed: select the address and copy it by hand';
   clearTimeout(btn.reset);
-  btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; showExport(); }, 1500);
+  btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = 'Copy'; }, 1500);
 }
-// Cancel: back to the saved lists (the streams are not saved on the receiver, so they stay as ticked)
-function cancelExport() {
-  const saved = new Set(JSON.parse(exp.saved));
-  for (const i of document.querySelectorAll('#exp-lists input')) i.checked = saved.has(i.value);
-  showExport();
-}
-function exportAll(on) { for (const i of document.querySelectorAll('#exp-lists input')) i.checked = on; showExport(); }  // lists only, not streams
-async function loadExport() { try { renderExport(await api('export')); } catch (e) { showError(e); } }
 
 // Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
 let cam = { current: null, running: [], missing: [], shownJob: null, dialogJob: null, hiddenJob: null };
@@ -848,7 +1050,7 @@ showScreen();
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
   refresh();
-  loadExport();
+  loadProfiles();
   loadSoftcam();
   loadPlugins();
   followRestart();  // a restart asked before this page was reloaded
