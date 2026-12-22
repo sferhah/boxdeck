@@ -96,7 +96,7 @@
 
   <section>
     <h2>4. Export for IPTV apps</h2>
-    <p class="hint">One playlist (M3U) with the chosen favourites lists, plus a TV guide (XMLTV), for an IPTV app on another device. Tick lists and streams, then enter the two addresses below in the app. The addresses hold the whole choice and the receiver builds the playlist and guide from them on each request, so after changing the ticks, enter the new addresses in the app.</p>
+    <p class="hint">One playlist (M3U) with the chosen favourites lists, plus a TV guide (XMLTV), for an IPTV app on another device. Tick lists and streams, then enter the two addresses below in the app. The ticked lists are saved here as you tick, and the addresses always give them. The streams are part of the playlist address, so after changing them, enter the new playlist address in the app.</p>
     <div class="row"><button class="secondary" onclick="exportAll(true)">All</button><button class="secondary" onclick="exportAll(false)">None</button></div>
     <div class="sats" id="exp-lists"></div>
     <div class="row">
@@ -319,9 +319,9 @@ function renderExport(x) {
   document.getElementById('exp-urls').hidden = false;
   showExport(true);
 }
-// The addresses hold the whole choice: bouquets=a.tv,b.tv and, for the playlist, the ticked streams
-// as bit flags q (raw=1 hd=2 sd=4 low=8: q=5 is raw + sd). The ticks are also saved on the receiver
-// on each change, so the page shows them again (and plain addresses without a query use them).
+// The ticks are saved on the receiver on each change: both addresses give the saved lists. The
+// playlist address carries the ticked streams as bit flags q (raw=1 hd=2 sd=4 low=8: q=5 is raw + sd).
+// While a row has nothing ticked, nothing is saved and the addresses show what is missing.
 let exp = { flags: {}, m3u: '', epg: '' };
 // "46 channels", or "46 channels × 2 streams = 92 entries" when several qualities are chosen
 function exportCount(n, nq) { return nq > 1 ? `${n} channels × ${nq} streams = ${n * nq} entries` : `${n} channels`; }
@@ -331,9 +331,6 @@ function showExport(loading) {
   const n = lists.reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0);
   const problem = !lists.length ? 'Choose at least one favourites list' : !streams.length ? 'Choose at least one stream quality' : '';
   document.getElementById('exp-msg').textContent = problem ? '' : exportCount(n, streams.length);
-  // short names: only the fixed "userbouquet." and ".tv" are left out; the box adds them back exactly
-  const short = f => { const m = /^userbouquet\.(.+)\.tv$/.exec(f); return m ? m[1] : f; };
-  const bq = 'bouquets=' + lists.map(i => encodeURIComponent(short(i.value))).join(',');
   const q = streams.reduce((s, i) => s | exp.flags[i.value], 0);
   const show = (id, url) => {
     const code = document.getElementById(id), btn = document.getElementById(id + '-copy');
@@ -342,8 +339,8 @@ function showExport(loading) {
     btn.hidden = !!problem;
     if (!btn.firstChild) btn.innerHTML = COPY_ICON;
   };
-  show('exp-m3u', `${exp.m3u}?${bq}&q=${q}`);
-  show('exp-epg', `${exp.epg}?${bq}`);
+  show('exp-m3u', `${exp.m3u}?q=${q}`);
+  show('exp-epg', exp.epg);
   if (!problem && loading !== true)
     api('export', { bouquets: lists.map(i => i.value), qualities: streams.map(i => i.value) }).catch(showError);
 }

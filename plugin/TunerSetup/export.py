@@ -1,10 +1,10 @@
 """Export favourites lists as one M3U playlist (for IPTV apps) plus an XMLTV guide.
 
-Both are built on each request from their address:
-/tunersetup/playlist.m3u?bouquets=a.tv,b.tv&q=5 and /tunersetup/epg.xml?bouquets=a.tv,b.tv.
-The setup page also saves the ticks on the receiver (SETTINGS), to show them again and as the
-default for an address without bouquets or q (before any save: every TV list but "Last Scanned",
-raw)."""
+Both are built on each request: /tunersetup/playlist.m3u?q=5 and /tunersetup/epg.xml.
+The lists are the ones ticked on the setup page, saved on the receiver (SETTINGS) on each change
+(before any save: every TV list but "Last Scanned"). The streams are in the playlist address as
+bit flags (q); without q, raw. The saved streams only set the page's ticks.
+?bouquets=a.tv,b.tv overrides the saved lists."""
 import enum
 import json
 import os
@@ -97,25 +97,14 @@ def save_settings(bouquets, qualities):
     return s
 
 
-def bouquet_file(name):
-    """List file from its name in an address, which may leave out the fixed "userbouquet." and
-    ".tv" to keep the address short: "novaler4k_nilsat7.0-02" -> "userbouquet.novaler4k_nilsat7.0-02.tv".
-    Only that fixed text is added back and the result is matched exactly, so two lists with
-    similar names can never be confused. A full file name is taken as is."""
-    if name.startswith("userbouquet.") and name.endswith(".tv"):
-        return name
-    return "userbouquet.%s.tv" % name
-
-
 def _selection(bouquets=None):
     """[(group title, [(ref, name)])] for the chosen lists, in the order of the box.
-    bouquets: file names, or short names (bouquet_file); None: the saved lists. A list that no
-    longer exists is skipped, so an app's address keeps working after a list is deleted."""
+    bouquets: list file names; None: the saved lists. A list that no longer exists is skipped."""
     ctl = get_controller()
     if bouquets is None:
         bouquets = get_settings()["bouquets"]
     files = [f for f in ctl._bouquet_files() if f.endswith(".tv")]
-    wanted = set(bouquet_file(b) for b in bouquets) if bouquets is not None else set(f for f in files if f not in NOT_BY_DEFAULT)
+    wanted = set(bouquets) if bouquets is not None else set(f for f in files if f not in NOT_BY_DEFAULT)
     files = [f for f in files if f in wanted]
     services = ctl._load_services()
     out = []
@@ -189,8 +178,8 @@ def playlist(host, base, bouquets=None, qualities=None):
     """M3U text. host: the receiver's address as the client sees it; base: http://host[:port].
     Each chosen list appears once per chosen quality, as a group named "<quality> - <list>"
     (all lists in raw first, then hd, sd, low); the same channel keeps one tvg-id in every group.
-    qualities: names from QUALITIES (qualities_from_flags gives them); None: the saved ones."""
-    qualities = _check_qualities(qualities) if qualities else get_settings()["qualities"]
+    qualities: names from QUALITIES (qualities_from_flags gives them); None (no q): raw."""
+    qualities = _check_qualities(qualities) if qualities else ["raw"]
     files = _picon_files()
     guide = guide_url(base, bouquets)  # the guide for the same lists
     lines = ['#EXTM3U url-tvg="%s" x-tvg-url="%s"' % (guide, guide)]

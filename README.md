@@ -94,29 +94,25 @@ directly (by `id`, else by name), and back/forward move between channels.
 ### Export for IPTV apps
 
 Section 4 of the setup page: tick favourites lists and one or more streams (Original, or
-transcoded HD/SD/Low); the page shows the two addresses for that choice as you tick. In the app on
-the other device (Apple TV…) enter:
+transcoded HD/SD/Low). The page saves the ticks on each change, in
+`/etc/enigma2/tunersetup-export.json` (before any save: every TV list except "Last Scanned", raw),
+and shows the two addresses with a copy icon. In the app on the other device (Apple TV…) enter:
 
-- Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?bouquets=a,b&q=5`, one group per
-  list and stream, named with the stream first (`raw - 7,0 W - Fav Algeria`, `low - 7,0 W - Fav
-  Algeria`; all raw groups, then hd, sd, low), with logos from the receiver's picons (`/picon/…`)
-  and `tvg-id`s matching the guide (the same channel has the same `tvg-id` in every stream).
-- Guide: `http://192.168.52.184/tunersetup/epg.xml?bouquets=a,b` (XMLTV, 7 days of whatever
+- Playlist: `http://192.168.52.184/tunersetup/playlist.m3u?q=5`, the saved lists once per stream
+  in `q`, one group per list and stream, named with the stream first (`raw - 7,0 W - Fav Algeria`,
+  `low - 7,0 W - Fav Algeria`; all raw groups, then hd, sd, low), with logos from the receiver's
+  picons (`/picon/…`) and `tvg-id`s matching the guide (the same channel has the same `tvg-id` in
+  every stream).
+- Guide: `http://192.168.52.184/tunersetup/epg.xml` (XMLTV for the saved lists, 7 days of whatever
   the receiver's EPG cache holds).
 
-The receiver builds both on each request from the address: `bouquets` are list file names
-without the fixed `userbouquet.` and `.tv` (`novaler4k_nilsat7.0-02` for
-`userbouquet.novaler4k_nilsat7.0-02.tv`; the receiver adds them back and matches the file exactly,
-and full file names work too), to keep the address short for apps that limit its length; `q`
-holds the streams as bit flags, added up: raw=1, hd=2, sd=4, low=8 (5 = raw + sd, 15 = all four;
-`q=raw` alone still works). With nothing ticked, the page shows "Choose at least one favourites
-list" or "Choose at least one stream quality" instead of the addresses. After changing the ticks,
-enter the new addresses in the app.
-
-The page also saves its ticks on each change, in `/etc/enigma2/tunersetup-export.json`, to show
-them again next time. An address without `bouquets` or `q` uses them (before any save: every TV
-list except "Last Scanned", raw). A choice saved before streams became a checklist
-(`"quality":"low"`) is read as that one stream.
+The receiver builds both on each request. `q` holds the streams as bit flags, added up: raw=1,
+hd=2, sd=4, low=8 (5 = raw + sd, 15 = all four; `q=raw` alone still works; without `q`, raw
+only). Changing the lists needs nothing in the app; changing the streams gives a new playlist
+address to enter. With nothing ticked in a row, the page saves nothing and shows "Choose at least
+one favourites list" or "Choose at least one stream quality" instead of the addresses. Both
+addresses also accept `bouquets=a.tv,b.tv` (list file names) to override the saved lists. A choice
+saved before streams became a checklist (`"quality":"low"`) is read as that one stream.
 
 - The links are `/tunersetup/stream?ref=…&q=raw`, not port 8001 directly. The 8001 stream server
   only serves a channel a tuner can reach right now: with the box on a Nilesat channel, an Astra
