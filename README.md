@@ -31,7 +31,8 @@ TV screen also shows the page's address as a QR code, to open it on a phone or t
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
 Export for IPTV apps, Softcam, Plugins, and a link to Watch channels. The address names the screen
-(`/tunersetup/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen, with a dot on its screen's menu entry.
+(`/tunersetup/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
+with a dot on its screen's menu entry.
 
 1. **Detect dishes:** for every satellite tuner and port A–D it tunes transponders of common
    satellites until something locks, reads the network tables, then confirms the satellite by
