@@ -26,8 +26,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   OpenWebif's bouquet editor (old-looking but it works): the user doesn't want it rebuilt.
   Timers aren't wanted either (the box has no storage for recordings).
 - The code is on GitHub (https://github.com/sferhah/boxdeck, **public**; named novaler-setup until
-  2026-12-23, and the folder on the PC still is): commit and push
-  each change once it's tested on the box, so it can be reverted. Never commit the password or
+  2026-12-23): commit and push each change once it's tested on the box, so it can be reverted. Never commit the password or
   other secrets. `.gitattributes` keeps LF endings, since the files run on the Linux box.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
