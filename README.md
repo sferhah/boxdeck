@@ -24,10 +24,11 @@ Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
 
 ## TunerSetup plugin
 
-Open **http://192.168.52.184/tunersetup/** (OpenWebif's port), or
-**http://192.168.52.184:8099/tunersetup/** (the plugin's own port, which works without OpenWebif:
-everything below is on both, IPTV addresses and channel logos included; if another program has
-port 8099, the page on port 80 and the TV screen say so), or on the TV: Plugin Browser →
+Open **http://192.168.52.184:8099/tunersetup/**, the plugin's own port and its main address: it
+works without OpenWebif, and the TV screen, its QR code and the IPTV profiles screen give it.
+Everything below also works on OpenWebif's port 80 (http://192.168.52.184/tunersetup/, the
+IPTV addresses and channel logos included), the fallback if another program has port 8099: the
+page on port 80 and the TV screen then say so, and show port 80 addresses. Or on the TV: Plugin Browser →
 Tuner Setup (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
 
@@ -157,10 +158,10 @@ directly (by `id`, else by name), and back/forward move between channels.
 
 The "IPTV profiles" screen of the page. A profile is a login for an IPTV app's **Xtream Codes**
 option (most apps have one): a username, a password, the favourites lists it gets and the streams
-(Original, or transcoded HD/SD/Low). In the app enter the server `http://192.168.52.184`, the
-username and the password (or `http://192.168.52.184:8099`, the plugin's own port, to keep working
-without OpenWebif; the links the app gets keep the port it used); the app then reads, at the top of
-the server:
+(Original, or transcoded HD/SD/Low). In the app enter the server `http://192.168.52.184:8099` (the
+plugin's own port, which the page shows; `http://192.168.52.184` works too while OpenWebif runs, and
+the links the app gets keep the port it used), the username and the password; the app then reads,
+at the top of the server:
 
 - `player_api.php?username=…&password=…`: the account (`auth: 0` for a wrong login), then with
   `action=`: `get_live_categories` (one per list; with several streams, one per list and stream,

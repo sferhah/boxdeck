@@ -73,7 +73,7 @@ class Api(resource.Resource):
         if route[1].startswith("profiles"):
             from . import xtream
             if route == ("GET", "profiles"):
-                return xtream.summary(_base(request))
+                return xtream.summary(_app_base(request))
             if route == ("POST", "profiles"):  # {original, username, password, bouquets, qualities}
                 return {"profiles": xtream.save_profile(body)}
             if route == ("POST", "profiles/delete"):  # {"username": ...}
@@ -189,6 +189,14 @@ def _base(request: Request) -> str:
     the same way, on OpenWebif's port 80 or on the plugin's own port, which works without OpenWebif."""
     port = int(request.getHost().port) if request else 80
     return "http://" + _hostname(request) + ("" if port == 80 else ":%d" % port)
+
+
+def _app_base(request: Request) -> str:
+    """The server address the page tells people to enter in IPTV apps: the plugin's own port, the
+    main one (it works without OpenWebif), wherever the page was opened; port 80 if it isn't open."""
+    if OWN_PORT["listening"]:
+        return "http://%s:%d" % (_hostname(request), OWN_PORT["port"])
+    return "http://" + _hostname(request)
 
 
 def _args(request: Request) -> dict[str, str]:

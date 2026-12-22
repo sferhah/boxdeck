@@ -149,7 +149,17 @@ class OwnPortConflict(Base):
         self.listen()
         self.assertEqual(self.status(), {"port": 8099, "listening": True, "error": None})
         from TunerSetup import plugin
-        self.assertIn("(or port 8099)", plugin.url_line())
+        from unittest import mock
+        with mock.patch.object(plugin, "_ip", lambda: "192.168.52.184"):
+            self.assertEqual(plugin.page_url(), "http://192.168.52.184:8099/tunersetup/")  # the TV screen and its QR code
+            self.assertEqual(plugin.url_line(), "Web page and API: http://192.168.52.184:8099/tunersetup/")
+
+    def test_the_iptv_server_is_the_own_port_wherever_the_page_was_opened(self):
+        self.listen()
+        req = Request("GET", postpath=["profiles"])  # the page opened on port 80
+        self.assertEqual(json.loads(web.Api().render(req))["server"], "http://192.168.52.184:8099")
+        self.listen(OSError("Address already in use"))
+        self.assertEqual(json.loads(web.Api().render(Request("GET", postpath=["profiles"])))["server"], "http://192.168.52.184")
 
     def test_the_page_shows_the_warning_on_every_screen(self):
         with open(web.PAGE, encoding="utf-8") as f:

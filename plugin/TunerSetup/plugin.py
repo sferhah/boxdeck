@@ -31,6 +31,11 @@ def _ip() -> str:
 
 
 def page_url() -> str:
+    """The page's address on the plugin's own port, the main one (it works without OpenWebif);
+    OpenWebif's port 80 when the plugin's own port could not be opened."""
+    from . import web
+    if web.OWN_PORT["listening"]:
+        return "http://%s:%d/tunersetup/" % (_ip(), web.OWN_PORT["port"])
     return "http://%s/tunersetup/" % _ip()
 
 
@@ -39,7 +44,7 @@ def url_line() -> str:
     from . import web
     own = web.OWN_PORT
     if own["listening"]:
-        return "Web page and API: %s  (or port %d)" % (page_url(), own["port"])
+        return "Web page and API: %s" % page_url()
     return "Web page: %s  (%s)" % (page_url(), own["error"] or "port %d is not open" % own["port"])
 
 
