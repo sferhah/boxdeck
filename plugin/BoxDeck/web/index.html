@@ -269,7 +269,7 @@
       <p class="hint" id="img-help"></p>
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="img-install-part">
-        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="page">A web page with Enigma2 images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
+        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">Official images</option><option value="page">A web page with Enigma2 images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
         <div id="img-list-row">
           <div class="row" id="img-list-system-row" hidden><label>System <select id="img-list-system" onchange="showImages('list')"></select></label></div>
           <div class="row"><label>Image <select id="img-list"></select></label></div>
@@ -1331,7 +1331,7 @@ function pageImageChanged() {
 }
 async function loadCatalog() {
   const list = document.getElementById('img-list');
-  if (!img.catalog.length) list.replaceChildren(el('option', { value: '' }, 'Asking the image makers…'));
+  if (!img.catalog.length) list.replaceChildren(el('option', { value: '' }, 'Looking for the official images…'));
   let c;
   try { do { c = await api('images/catalog'); if (c.busy) await new Promise(r => setTimeout(r, 1000)); } while (c.busy); }
   catch (e) { c = { images: [], error: e.message }; }

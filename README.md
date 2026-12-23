@@ -278,7 +278,7 @@ asks for the root password; deleting a system also asks for its name.
   or **Wake up**. BoxDeck keeps working in standby. Deep standby isn't offered: nothing on the network could
   start the receiver again.
 - **Remove**: deletes its folder. Its kernel stays in its partition, unused.
-- **Install** or **Replace**: an image from the makers' lists (openATV and OpenPLi, by the names the
+- **Install** or **Replace**: an official image (from openATV's and OpenPLi's own sites, by the names the
   installed images give the receiver: the newest build of each version), a web page that links to images
   (your receiver maker's downloads, say: its address is remembered on the receiver, and backups of
   somebody's configured receiver are marked), a `.zip` of your computer, or an address. **System** shortens
