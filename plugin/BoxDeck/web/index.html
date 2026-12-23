@@ -83,6 +83,12 @@
   .sig-tip { position:absolute; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.15); white-space:nowrap; z-index:2; }
   .sig-tip .v { font-weight:700; color:var(--ink); }
   .sig-tip div { display:flex; align-items:center; gap:6px; }
+  button.icon { padding:6px 8px; line-height:0; margin-left:6px; }
+  button.icon svg { width:18px; height:18px; }
+  tr.gone b { color:var(--muted); }
+  #plug-list td:nth-child(2) { overflow-wrap:anywhere; }
+  #plug-list .tag { margin-left:6px; }
+  @media (max-width: 600px) { #plug-table .wide { display:none; } #plug-table th, #plug-table td { padding:7px 4px; } #plug-table button.icon { margin-left:2px; } #plug-filter button { padding:7px 9px; } }
   .seg button[aria-pressed=true] { background:var(--accent); color:#fff; }
   .seg button { border-radius:0; margin-left:-1px; }
   .seg button:first-child { border-radius:7px 0 0 7px; } .seg button:last-child { border-radius:0 7px 7px 0; }
@@ -241,30 +247,23 @@
 
   <section id="plugins-card" data-screen="plugins">
     <h2>Plugins</h2>
-    <p class="hint">The plugins installed on the receiver. Tick the ones to remove: each is backed up on the receiver first, and Restore puts it back. The TV's menus change once the TV interface restarts.</p>
+    <p class="hint">Tick installed plugins to remove them: each is backed up on the receiver first, and can be restored from this list. The TV's menus change once the TV interface restarts.</p>
     <div class="row">
+      <span class="seg" id="plug-filter" role="group" aria-label="Which plugins to show">
+        <button class="secondary" data-show="all" aria-pressed="true" onclick="filterPlugins('all')">All</button><button class="secondary" data-show="installed" aria-pressed="false" onclick="filterPlugins('installed')">Installed</button><button class="secondary" data-show="removed" aria-pressed="false" onclick="filterPlugins('removed')">Removed</button><button class="secondary" data-show="new" aria-pressed="false" onclick="filterPlugins('new')">Install new</button>
+      </span>
       <input type="search" id="plug-search" placeholder="Search plugins" aria-label="Search plugins" oninput="renderPlugins()">
       <label><input type="checkbox" id="plug-system" onchange="renderPlugins()"> Show system plugins</label>
-      <span class="msg" id="plug-count"></span>
+      <span class="msg" id="plug-count" role="status"></span>
     </div>
-    <table><thead><tr><th></th><th>Plugin</th><th>Package</th><th class="num">Size</th><th>Notes</th></tr></thead>
-      <tbody id="plug-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
+    <p class="hint" id="plug-new-help" hidden>From this image's own package lists. BoxDeck first checks what comes along: a plugin that would change something already installed, or bring a kernel, is refused.</p>
     <div class="row">
       <button class="danger" id="plug-remove" onclick="removePlugins()" disabled>Remove ticked</button>
       <button id="plug-restart" onclick="restartGui()" hidden>Restart the TV interface</button>
       <span id="plug-state" role="status"></span>
     </div>
-    <h3 style="font-size:15px; margin:14px 0 4px">Backups</h3>
-    <div id="plug-backups" class="msg">None yet.</div>
-    <h3 style="font-size:15px; margin:18px 0 4px">Install a plugin</h3>
-    <p class="hint">From this image's own package lists. BoxDeck first checks what comes along: a plugin that would change something already installed, or bring a kernel, is refused.</p>
-    <div class="row">
-      <button class="secondary" id="feed-show" onclick="loadFeed()">Show the plugins to install</button>
-      <span id="feed-tools" hidden><input type="search" id="feed-search" placeholder="Search plugins to install" aria-label="Search plugins to install" oninput="renderFeed()">
-        <label><input type="checkbox" id="feed-system" onchange="renderFeed()"> Show system plugins</label></span>
-      <span class="msg" id="feed-state" role="status"></span>
-    </div>
-    <table id="feed-table" hidden><tbody id="feed-list"></tbody></table>
+    <table id="plug-table"><thead><tr><th></th><th>Plugin</th><th class="wide">Package</th><th class="num">Size</th><th></th></tr></thead>
+      <tbody id="plug-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
   </section>
 
   <section data-screen="images">
@@ -1003,7 +1002,7 @@ document.getElementById('cam-dialog').addEventListener('close', () => {
 });
 
 // Plugins: the installed ones, ticked ones removed as a job (each backed up first), backups restorable.
-let plug = { list: [], byId: {}, ticked: new Set(), backups: [], dir: '', restart: false, shownJob: null };
+let plug = { show: 'all', list: [], byId: {}, ticked: new Set(), backups: [], dir: '', restart: false, shownJob: null };
 const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B';
 async function loadPlugins() {
   try {
@@ -1011,7 +1010,7 @@ async function loadPlugins() {
     plug.list = s.plugins; plug.byId = Object.fromEntries(s.plugins.map(p => [p.id, p]));
     plug.backups = s.backups; plug.dir = s.backup_dir; plug.restart = s.restart_needed;
     for (const id of [...plug.ticked]) if (!plug.byId[id]) plug.ticked.delete(id);
-    renderPlugins(); renderBackups();
+    renderPlugins();
   } catch (e) { showError(e); }
 }
 // plug.ticked holds only what was ticked here. Removing a plugin also removes the plugins that need
@@ -1036,38 +1035,103 @@ function tickPlugin(id, on) {
   if (on) plug.ticked.add(id); else plug.ticked.delete(id);
   renderPlugins();
 }
+// What the list shows: 'all' (installed and removed), 'installed', 'removed', 'new' (the image's package lists)
+function filterPlugins(show) {
+  plug.show = show;
+  renderPlugins();
+  if (show === 'new' && !plug.feed) loadFeed();
+}
+const PLUG_ICONS = {
+  restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>' };
+function plugIcon(icon, label, onclick) {
+  const b = el('button', { class: `icon ${icon === 'drop' ? 'danger' : 'secondary'}`, title: label, 'aria-label': label, onclick });
+  b.innerHTML = PLUG_ICONS[icon];
+  return b;
+}
+const backupTitle = b => (b.titles && b.titles.length ? b.titles : [b.label || b.file]).join(', ');
+// A plugin's backups go in its own row if it is installed (again); the others make the removed plugins' rows
+function sortBackups() {
+  const of = new Map(), gone = new Map();
+  for (const b of plug.backups) {  // newest first
+    const id = (b.plugins || []).find(x => plug.byId[x]);
+    const [where, key] = id ? [of, id] : [gone, (b.plugins || []).join() || b.label || b.file];
+    where.set(key, [...(where.get(key) || []), b]);
+  }
+  return { of, gone: [...gone.values()] };
+}
+const backupButtons = b => el('div', { class: 'nowrap' }, plugIcon('restore', `Restore ${backupTitle(b)} (backup of ${b.created || b.file})`, () => restorePlugin(b)),
+  plugIcon('drop', `Delete the backup of ${backupTitle(b)} for good (${b.created || b.file})`, () => deleteBackup(b)));
 function renderPlugins() {
-  const q = document.getElementById('plug-search').value.trim().toLowerCase();
-  const system = document.getElementById('plug-system').checked;
-  const along = pluginsAlong();
-  const shown = plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id) || along.has(p.id)) &&
-    (!q || [p.title, p.name, p.description, ...p.packages].some(t => (t || '').toLowerCase().includes(q))));
-  // another plugin, named so it can be found in the list (some titles are just "Plugin")
-  const name = id => { const p = plug.byId[id]; return !p ? id : p.title === p.name ? p.title : `${p.title} (${p.name})`; };
-  document.getElementById('plug-list').replaceChildren(...shown.map(p => {
-    const brought = along.get(p.id);
-    const box = p.needed ? '' : el('input', Object.assign({ type: 'checkbox', 'aria-label': 'Remove ' + p.title,
-      onchange: e => tickPlugin(p.id, e.target.checked) },
-      plug.ticked.has(p.id) || brought ? { checked: '' } : {},
-      brought ? { disabled: '', title: 'Removed with ' + brought.map(name).join(', ') + ': untick that to keep it' } : {}));
-    const notes = [];
-    if (brought) notes.push(el('div', { class: 'warn' }, 'Removed with ' + brought.map(name).join(', ') + ': it needs it or shares its package'));
-    if (p.needed) notes.push(el('div', { class: 'ok' }, 'Needed: ' + p.needed));
-    if (p.caution) notes.push(el('div', { class: 'warn' }, 'Careful: ' + p.caution));
-    if (p.needed_by.length) notes.push(el('div', {}, 'Needed by ' + p.needed_by.map(name).join(', ') + ' (removed with it)'));
-    if (p.same_package.length) notes.push(el('div', {}, 'Same package as ' + p.same_package.map(name).join(', ') + ' (removed with it)'));
-    if (p.groups.length && !p.needed) notes.push(el('div', { class: 'msg', title: p.groups.join(', ') }, 'Part of the image: an image update may install it again'));
-    if (p.also_removes.length) notes.push(el('div', { class: 'msg' }, 'Also removes the package' + (p.also_removes.length > 1 ? 's ' : ' ') + p.also_removes.join(', ')));
-    return el('tr', {}, el('td', {}, box),
-      el('td', {}, el('b', {}, p.title), p.title !== p.name ? el('span', { class: 'tag' }, p.name) : null,
-        p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg' }, p.description || '')),
-      el('td', {}, p.packages.length ? [p.packages.join(', '), el('div', { class: 'msg' }, p.version)] : el('span', { class: 'msg' }, 'no package')),
-      el('td', { class: 'num nowrap' }, fmtSize(p.size)), el('td', {}, notes));
-  }));
-  const total = plug.list.reduce((s, p) => s + p.size, 0);
-  document.getElementById('plug-count').textContent = plug.list.length
-    ? `${plug.list.length} plugins, ${fmtSize(total)}` + (shown.length < plug.list.length ? ` (${shown.length} shown)` : '') : '';
+  const $ = id => document.getElementById(id), show = plug.show, count = $('plug-count');
+  const q = $('plug-search').value.trim().toLowerCase(), system = $('plug-system').checked;
+  const has = (...texts) => !q || texts.some(t => (t || '').toLowerCase().includes(q));
+  for (const b of $('plug-filter').children) b.setAttribute('aria-pressed', b.dataset.show === show);
+  $('plug-new-help').hidden = show !== 'new';
+  $('plug-remove').hidden = !['all', 'installed'].includes(show);
+  const along = pluginsAlong(), { of, gone } = sortBackups();
+  $('plug-filter').children[2].textContent = `Removed (${gone.length})`;
+  count.className = 'msg';
+  let rows = [];
+  if (show === 'new') {
+    const list = plug.feed || [], shown = list.filter(p => (system || p.kind !== 'SystemPlugins') && has(p.package, p.description));
+    rows = shown.map(newRow);
+    count.textContent = plug.feed ? `${list.length} not installed` + (shown.length < list.length ? ` (${shown.length} shown)` : '') : plug.feedError || 'Reading the package lists…';
+    if (plug.feedError && !plug.feed) count.className = 'bad';
+  } else {
+    const installed = show === 'removed' ? [] : plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id) || along.has(p.id)) &&
+      has(p.title, p.name, p.description, ...p.packages));
+    const removed = show === 'installed' ? [] : gone.filter(bs => has(backupTitle(bs[0]), bs[0].label, bs[0].package));
+    rows = [...installed.map(p => [p.title, installedRow(p, along, of.get(p.id) || [])]), ...removed.map(bs => [backupTitle(bs[0]), removedRow(bs)])]
+      .sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })).map(r => r[1]);
+    const total = plug.list.reduce((n, p) => n + p.size, 0);
+    count.textContent = show === 'removed' ? (gone.length ? `${removed.length} that can be restored, kept in ${plug.dir}` : '')
+      : plug.list.length ? `${plug.list.length} installed, ${fmtSize(total)}` + (installed.length < plug.list.length ? ` (${installed.length} shown)` : '') : '';
+  }
+  if (!rows.length && !(show === 'new' && !plug.feed)) rows = [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, q ? 'None found.' : show === 'removed' ? 'No removed plugin to restore.' : 'None.'))];
+  $('plug-list').replaceChildren(...rows);
   pluginsChanged();
+}
+const shortVersion = v => el('div', { class: 'msg', title: v }, (v || '').replace(/[+-]git.*$/, '').replace(/-r\d+$/, ''));
+function installedRow(p, along, backups) {
+  // another plugin, named so it can be found in the list (some titles are just "Plugin")
+  const name = id => { const x = plug.byId[id]; return !x ? id : x.title === x.name ? x.title : `${x.title} (${x.name})`; };
+  const brought = along.get(p.id);
+  const box = p.needed ? '' : el('input', Object.assign({ type: 'checkbox', 'aria-label': 'Remove ' + p.title,
+    onchange: e => tickPlugin(p.id, e.target.checked) },
+    plug.ticked.has(p.id) || brought ? { checked: '' } : {},
+    brought ? { disabled: '', title: 'Removed with ' + brought.map(name).join(', ') + ': untick that to keep it' } : {}));
+  const notes = [];
+  if (brought) notes.push(el('div', { class: 'warn' }, 'Removed with ' + brought.map(name).join(', ') + ': it needs it or shares its package'));
+  if (p.needed) notes.push(el('div', { class: 'ok' }, 'Needed: ' + p.needed));
+  if (p.caution) notes.push(el('div', { class: 'warn' }, 'Careful: ' + p.caution));
+  if (p.needed_by.length) notes.push(el('div', {}, 'Needed by ' + p.needed_by.map(name).join(', ') + ' (removed with it)'));
+  if (p.same_package.length) notes.push(el('div', {}, 'Same package as ' + p.same_package.map(name).join(', ') + ' (removed with it)'));
+  if (p.groups.length && !p.needed) notes.push(el('div', { class: 'msg', title: p.groups.join(', ') }, 'Part of the image: an image update may install it again'));
+  if (p.also_removes.length) notes.push(el('div', { class: 'msg' }, 'Also removes the package' + (p.also_removes.length > 1 ? 's ' : ' ') + p.also_removes.join(', ')));
+  for (const b of backups) notes.push(el('div', { class: 'msg' }, `Older backup: ${b.created || b.file} (${fmtSize(b.size)})`));
+  return el('tr', {}, el('td', {}, box),
+    el('td', {}, el('b', {}, p.title), p.title !== p.name ? el('span', { class: 'tag' }, p.name) : null,
+      p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg' }, p.description || ''), notes),
+    el('td', { class: 'wide' }, p.packages.length ? [p.packages.join(', '), shortVersion(p.version)] : el('span', { class: 'msg' }, 'no package')),
+    el('td', { class: 'num nowrap' }, fmtSize(p.size)), el('td', { class: 'num' }, backups.map(backupButtons)));
+}
+function removedRow(backups) {  // of one plugin, newest first
+  const b = backups[0];
+  return el('tr', { class: 'gone' }, el('td', {}),
+    el('td', {}, el('b', {}, backupTitle(b)), el('span', { class: 'tag' }, 'removed'),
+      backups.map(x => el('div', { class: 'msg', title: x.file }, `Removed ${x.created || ''}` + (backups.length > 1 ? ` (${fmtSize(x.size)})` : '')))),
+    el('td', { class: 'wide' }, b.package ? [b.package, shortVersion(b.version)] : el('span', { class: 'msg' }, 'no package')),
+    el('td', { class: 'num nowrap' }, fmtSize(b.size)), el('td', { class: 'num' }, backups.map(backupButtons)));
+}
+function newRow(p) {
+  const about = p.description.length > 160 ? p.description.slice(0, 150).replace(/\s+\S*$/, '') + '…' : p.description;
+  return el('tr', {}, el('td', {}),
+    el('td', {}, el('b', {}, p.name), p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg', title: p.description }, about),
+      p.present ? el('div', { class: 'warn' }, 'A plugin of this name is already there, from elsewhere: installing may replace its files') : null),
+    el('td', { class: 'wide' }, shortVersion(p.version)),
+    el('td', { class: 'num nowrap' }, fmtSize(p.size)),
+    el('td', { class: 'num' }, el('button', { class: 'secondary', onclick: () => installPlugin(p) }, 'Install')));
 }
 function pluginsChanged() {
   if (!plug) return;
@@ -1080,21 +1144,7 @@ function pluginsChanged() {
   restart.hidden = !plug.restart; restart.disabled = busy;
   const st = document.getElementById('plug-state');
   if (plug.restart && !st.dataset.sticky) { st.textContent = 'Restart the TV interface to update its menus.'; st.className = 'warn'; }
-  for (const b of document.querySelectorAll('#plug-backups button, #feed-list button, #feed-show')) b.disabled = busy;
-}
-function renderBackups() {
-  const box = document.getElementById('plug-backups');
-  if (!plug.backups.length) { box.replaceChildren('None yet.'); box.className = 'msg'; return; }
-  box.className = '';
-  box.replaceChildren(el('p', { class: 'hint' }, 'Kept on the receiver in ' + plug.dir + '.'),
-    el('table', {}, el('thead', {}, el('tr', {}, ['Plugins', 'Package', 'Removed', 'Size', ''].map((h, i) => el('th', i === 3 ? { class: 'num' } : {}, h)))),
-      el('tbody', {}, plug.backups.map(b => el('tr', {},
-        el('td', {}, el('b', {}, (b.titles || [b.label || b.file]).join(', ')), el('div', { class: 'msg' }, b.file)),
-        el('td', {}, b.package || el('span', { class: 'msg' }, 'no package')),
-        el('td', { class: 'nowrap' }, b.created || ''), el('td', { class: 'num nowrap' }, fmtSize(b.size)),
-        el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => restorePlugin(b) }, 'Restore'), ' ',
-          el('button', { class: 'danger', onclick: () => deleteBackup(b) }, 'Delete')))))));
-  pluginsChanged();
+  for (const b of document.querySelectorAll('#plug-list button')) b.disabled = busy;
 }
 async function removePlugins() {
   const ticked = pluginsToRemove();
@@ -1114,43 +1164,26 @@ async function removePlugins() {
   } catch (e) { showError(e); }
 }
 async function restorePlugin(b) {
-  if (!confirm(`Put ${(b.titles || [b.label]).join(', ')} back from ${b.file}? It works again once the TV interface restarts.` +
+  if (!confirm(`Restore ${backupTitle(b)}, as it was on ${b.created || b.file}? It works again once the TV interface restarts.` +
       (b.package ? ` opkg won't list the package ${b.package} any more: it comes back as files.` : ''))) return;
   try { renderJob((await api('plugins/restore', { backup: b.file })).job); poll(); } catch (e) { showError(e); }
 }
 async function deleteBackup(b) {
-  if (!confirm(`Delete the backup ${b.file}? ${(b.titles || [b.label]).join(', ')} can't be restored from it any more.`)) return;
-  try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderBackups(); } catch (e) { showError(e); }
+  if (!confirm(`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`)) return;
+  try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderPlugins(); } catch (e) { showError(e); }
 }
 // The plugins of the image's package lists: read when asked for, since that takes a few seconds
 async function loadFeed() {
-  const $ = id => document.getElementById(id), note = $('feed-state');
   if (plug.reading) return;
-  plug.reading = true;
-  $('feed-show').hidden = true;
-  if (!plug.feed) { note.className = 'msg'; note.textContent = 'Reading the package lists…'; }
+  plug.reading = true; plug.feedError = '';
   try {
     let d;
     do { d = await api('plugins/available'); if (d.busy) await new Promise(r => setTimeout(r, 1000)); } while (d.busy);
     if (d.error) throw new Error(d.error);
     plug.feed = d.plugins;
-    $('feed-tools').hidden = $('feed-table').hidden = false;
-    renderFeed();
-  } catch (e) { note.className = 'bad'; note.textContent = e.message; $('feed-show').hidden = !!plug.feed; }
+  } catch (e) { plug.feedError = e.message; }
   finally { plug.reading = false; }
-}
-function renderFeed() {
-  const short = t => t.length > 160 ? t.slice(0, 150).replace(/\s+\S*$/, '') + '…' : t;
-  const q = document.getElementById('feed-search').value.trim().toLowerCase(), system = document.getElementById('feed-system').checked;
-  const shown = plug.feed.filter(p => (system || p.kind !== 'SystemPlugins') && (!q || (p.package + ' ' + p.description).toLowerCase().includes(q)));
-  document.getElementById('feed-list').replaceChildren(...shown.map(p => el('tr', {},
-    el('td', {}, el('b', {}, p.name), p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg', style: 'overflow-wrap:anywhere', title: p.description },
-        [short(p.description), `${p.version.replace(/[+-]git.*$/, '').replace(/-r\d+$/, '')}, ${fmtSize(p.size)}`].filter(Boolean).join(' · ')),
-      p.present ? el('div', { class: 'warn' }, 'A plugin of this name is already there, from elsewhere: installing may replace its files') : null),
-    el('td', { class: 'num' }, el('button', { class: 'secondary', onclick: () => installPlugin(p) }, 'Install')))));
-  const note = document.getElementById('feed-state');
-  note.className = 'msg'; note.textContent = `${plug.feed.length} not installed` + (shown.length < plug.feed.length ? ` (${shown.length} shown)` : '');
-  pluginsChanged();
+  renderPlugins();
 }
 async function installPlugin(p) {
   if (!confirm(`Install ${p.name} (a download of ${fmtSize(p.size)}, plus what it needs)?` +

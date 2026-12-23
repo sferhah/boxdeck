@@ -140,9 +140,11 @@ with a dot on its screen's menu entry.
    package groups (`packagegroup-oea-…`) are kept: removal skips their dependency check
    (`--force-depends`), so an image update may install the plugin again. Warnings for the
    softcam's panel, the skin in use's settings and system players. **Restore** unpacks a backup
-   (a package comes back as files: opkg no longer lists it); **Delete** drops a backup. The TV's
+   (a package comes back as files: opkg no longer lists it). Removed plugins stay in the same list,
+   with an icon to restore each and one to delete its backup for good; the buttons above the list show
+   all, only the installed, only the removed, or new ones to install. The TV's
    menus follow after **Restart the TV interface** (shown once something changed).
-   **Install a plugin** lists the plugins (`enigma2-plugin-extensions-*` and `-systemplugins-*`) of the
+   **Install new** lists the plugins (`enigma2-plugin-extensions-*` and `-systemplugins-*`) of the
    image's own package lists, read into `/tmp/boxdeck-opkg` (the image's copy stays as it is). opkg is
    first asked what it would do (`--noaction`): the plugin is refused, and nothing changed, if that would
    upgrade, replace or remove an installed package, or bring a kernel or another boot manager. Whether a plugin works well is up to
