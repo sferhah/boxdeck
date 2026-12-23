@@ -15,12 +15,12 @@
   body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
   /* a menu on the left, one screen at a time on the right; on a phone the menu slides in from the burger */
   .layout { display:flex; min-height:100vh; }
-  /* the menu and the screen each scroll on their own; the page itself doesn't, so its bounce can't drag the menu along.
+  /* the menu and the screen each scroll on their own; the page itself doesn't, so a bounce can't drag the menu along.
      On a phone the page scrolls as usual (pulling down reloads). */
   @media (min-width: 801px) {
     html, body { height:100%; overflow:hidden; overscroll-behavior:none; }
     .layout { height:100vh; height:100dvh; min-height:0; }
-    .content { overflow-y:auto; overscroll-behavior:none; }
+    .content { overflow-y:auto; overscroll-behavior:contain; }  /* keeps its own bounce */
     .content:focus { outline:none; }
   }
   #menu { overscroll-behavior:none; width:230px; flex:none; height:100%; overflow-y:auto; background:var(--card); border-right:1px solid var(--line); padding:18px 10px; display:flex; flex-direction:column; gap:2px; }
