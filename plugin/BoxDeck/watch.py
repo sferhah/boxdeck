@@ -28,7 +28,9 @@ QUALITIES: dict[str, Preset] = {
     "sd": {"label": "SD 576p", "bitrate": 1200000, "width": 1024, "height": 576},
     "low": {"label": "Low 360p", "bitrate": 600000, "width": 640, "height": 360},
 }
-ZAP_WAIT = 0.5  # seconds to let the tuner lock after switching channel before streaming
+ZAP_WAIT = 0.5  # seconds after switching channel before looking whether the tuner has locked
+LOCK_STEP, LOCK_STEPS = 0.25, 8  # then how often, and how many times; without a lock, the channel is played again
+LEAVE_STEP, LEAVE_STEPS = 0.25, 8  # how often, and how many times, to look whether the previous stream has ended
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
 
@@ -154,6 +156,21 @@ class _Factory(protocol.ClientFactory):
         self.relay.fail(502, "Could not reach the receiver's stream server")
 
 
+_open: set["Relay"] = set()  # the streams being relayed
+
+
+def _tuned(nav: Any, ref: str) -> bool:
+    """Whether the box really receives the channel. It can be the one "playing" without a tuner: asked
+    for while another stream still held the only one, it stays without a signal until played again."""
+    from enigma import iFrontendInformation
+    cur = nav.getCurrentlyPlayingServiceOrGroup()
+    if cur is None or cur.toString() != ref:
+        return False
+    service = nav.getCurrentService()
+    info = service and service.frontendInfo()
+    return bool(info and info.getFrontendInfo(iFrontendInformation.lockState))
+
+
 class Relay(object):
     def __init__(self, request: Request, ref: str, quality: str) -> None:
         self.request = request
@@ -167,6 +184,8 @@ class Relay(object):
         self.upstream: Any = None  # the connection to the stream server
         self.closed = False
         self.counted = False
+        self.waits = 0  # for the previous stream to end
+        self.looks = 0  # for the tuner's lock
         # Hold the response until real picture data arrives: a channel the receiver can't
         # unlock gives the encoder nothing, and the browser would otherwise wait forever.
         self.flowing = False
@@ -201,15 +220,44 @@ class Relay(object):
             ctl.signal.abort()
             Later(1.5, self.start)
             return
+        nav = ctl.session.nav
+        tuned = _tuned(nav, self.ref)
+        # A browser changing channel can ask for the new one a moment before it leaves the old one,
+        # which still holds the tuner: let it end first (another viewer's stream doesn't: go on).
+        if not tuned and self.waits < LEAVE_STEPS and any(r.ref != self.ref for r in _open):
+            self.waits += 1
+            Later(LEAVE_STEP, self.start)
+            return
         ctl.active_streams += 1
         self.counted = True
-        cur = ctl.session.nav.getCurrentlyPlayingServiceOrGroup()
-        if cur is None or cur.toString() != self.ref:
+        _open.add(self)
+        if not tuned:
             log("watch: switching to %s" % self.ref)
-            ctl.session.nav.playService(eServiceReference(self.ref))
-            Later(ZAP_WAIT, self._connect)
+            self._play(nav)
+            Later(ZAP_WAIT, self._await_lock)
         else:
             self._connect()
+
+    def _play(self, nav: Any) -> None:
+        cur = nav.getCurrentlyPlayingServiceOrGroup()
+        if cur is not None and cur.toString() == self.ref:
+            nav.stopService()  # else playing the same channel again does nothing
+        nav.playService(eServiceReference(self.ref))
+
+    def _await_lock(self) -> None:
+        """The stream only once the tuner has locked. The stream before may have held it a little too
+        long for the first try: played once more then, and streamed in the end whatever it says."""
+        if self.closed:
+            return
+        nav = controller().session.nav
+        self.looks += 1
+        if _tuned(nav, self.ref) or self.looks > 2 * LOCK_STEPS:
+            self._connect()
+            return
+        if self.looks == LOCK_STEPS:
+            log("watch: no lock on %s, trying again" % self.ref)
+            self._play(nav)
+        Later(LOCK_STEP, self._await_lock)
 
     def _connect(self) -> None:
         if self.closed:
@@ -260,6 +308,7 @@ class Relay(object):
         self._uncount()
 
     def _uncount(self) -> None:
+        _open.discard(self)
         if self.counted:
             self.counted = False
             ctl = controller()

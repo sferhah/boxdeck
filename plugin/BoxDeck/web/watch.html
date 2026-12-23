@@ -354,7 +354,7 @@ function play(it) {
     setTimeout(stopPlayer, 0);  // no retries; the message stays until another channel is chosen
     setOverlay(code === 409 ? 'The receiver is busy (detection or scan running).'
              : code === 502 ? 'The receiver could not stream this channel (no signal or tuner busy).'
-             : code === 504 ? 'No picture from this channel: it is probably encrypted and the receiver can\'t unlock it.'
+             : code === 504 ? 'No picture from this channel: it may be encrypted, or have no signal. Trying again can help.'
              : `Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
   });
   player.attachMediaElement(video);
