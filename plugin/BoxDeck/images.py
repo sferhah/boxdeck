@@ -316,6 +316,31 @@ def start(folder: str, back: bool) -> Json:
         name = slots.prepare_start(folder, back)
     except Failed as e:
         raise ValueError(str(e)) from None
+    _reboot(name)
+    return {"restarting": True, "name": name}
+
+
+def power(what: object) -> Json:
+    """"restart" the receiver (into the image set to start next), or put it in "standby", or "wake" it."""
+    ctl = controller()
+    from Screens import Standby
+    if what == "restart":
+        ctl._check_free()
+        _reboot("the next image")
+        return {"restarting": True}
+    if what == "standby":
+        if Standby.inStandby is None:
+            ctl.session.open(Standby.Standby)
+    elif what == "wake":
+        if Standby.inStandby is not None:
+            Standby.inStandby.Power()  # what the remote's power key does there
+    else:
+        raise ValueError('Give {"do": "restart", "standby" or "wake"}')
+    return {"standby": Standby.inStandby is not None}
+
+
+def _reboot(name: str) -> None:
+    ctl = controller()
     from Screens.Standby import TryQuitMainloop
 
     def go() -> None:
@@ -325,7 +350,6 @@ def start(folder: str, back: bool) -> Json:
     timer = _timer = eTimer()  # half a second later: this answer leaves first. Kept, or it never fires
     timer.callback.append(go)
     timer.start(500, True)
-    return {"restarting": True, "name": name}
 
 
 REBOOT = 2  # TryQuitMainloop's: the whole receiver (3 is the TV interface)

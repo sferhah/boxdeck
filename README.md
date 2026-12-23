@@ -171,6 +171,7 @@ root's password with HTTP Basic (user `root`).
 | `POST plugins/remove` | `{"ids":["Extensions/PermanentClock"]}` backs up, then removes; starts a job |
 | `POST plugins/restore` | `{"backup":"NAME-YYYYMMDD-HHMMSS.tar.gz"}` unpacks a backup; starts a job |
 | `POST plugins/backup/delete` | `{"backup":...}` deletes a backup |
+| `POST power` | `{"do":"restart"}` restarts the whole receiver; `"standby"`, `"wake"` |
 | `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
@@ -272,6 +273,9 @@ asks for the root password; deleting a system also asks for its name.
   is put in it: its next restart comes back to the image you left, and it comes back by itself after 5
   minutes without reaching the router. Untick it to stay there; `touch /etc/boxdeck-stay` in that image
   stops the automatic restart.
+- The running image has **Restart** (the whole receiver, into the image set to start next) and **Standby**
+  or **Wake up**. BoxDeck keeps working in standby. Deep standby isn't offered: nothing on the network could
+  start the receiver again.
 - **Remove**: deletes its folder. Its kernel stays in its partition, unused.
 - **Install** or **Replace**: an image from the makers' lists (openATV and OpenPLi, by the names the
   installed images give the receiver: the newest build of each version), a web page that links to images

@@ -141,6 +141,9 @@ class Api(resource.Resource):
                     acme.request(str(body["name"]), str(body.get("check") or "port"), str(body.get("token") or ""),
                                  bool(body.get("test")))
                 return self.security(request)
+        if route == ("POST", "power"):  # {"do": "restart" (the whole receiver), "standby" or "wake"}
+            from . import images
+            return images.power(body.get("do"))
         if route[1].startswith("images"):
             from . import auth, images
             if route == ("GET", "images"):  # the receiver's systems, and what can be done with each
@@ -205,7 +208,8 @@ class Api(resource.Resource):
             if route == ("POST", "restart"):  # the GUI, so the TV's menus follow
                 return plugins.restart()
         if route == ("GET", "status"):
-            return dict(ctl.status(), own_port=dict(OWN_PORT), box=box_name(), version=VERSION)
+            from .signallog import in_standby
+            return dict(ctl.status(), standby=in_standby(), own_port=dict(OWN_PORT), box=box_name(), version=VERSION)
         if route == ("GET", "tuners"):
             return {"tuners": ctl.tuners()}
         if route == ("GET", "satellites"):

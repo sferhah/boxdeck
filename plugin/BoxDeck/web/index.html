@@ -1135,10 +1135,12 @@ async function followRestart() {
   let step = 0, wentDown = false;  // 0 asked, 1 stopping, 2 starting again, 3 back
   const show = (msg, cls) => {
     const secs = Math.round((Date.now() - pending.at) / 1000);
-    const steps = ['Ask the TV interface to restart', 'The TV interface stops (the TV picture goes off)', 'It starts again', 'Back: the TV picture returns'];
+    document.getElementById('rs-title').textContent = pending.whole ? 'Restarting the receiver' : 'Restarting the TV interface';
+    const steps = pending.whole ? ['Ask the receiver to restart', 'It stops (the TV picture goes off)', `It starts ${pending.into || 'again'}`, 'Back: the TV picture returns']
+      : ['Ask the TV interface to restart', 'The TV interface stops (the TV picture goes off)', 'It starts again', 'Back: the TV picture returns'];
     document.getElementById('rs-steps').replaceChildren(...steps.map((t, i) =>
       el('li', { class: i < step || step === 3 ? 'done' : i === step && !cls ? 'now' : '' }, t)));
-    document.getElementById('rs-bar').style.width = (step === 3 ? 100 : Math.min(95, 100 * secs / RESTART_TYPICAL)) + '%';
+    document.getElementById('rs-bar').style.width = (step === 3 ? 100 : Math.min(95, 100 * secs / (pending.whole ? 100 : RESTART_TYPICAL))) + '%';
     document.getElementById('rs-time').textContent = secs + ' s';
     const m = document.getElementById('rs-msg');
     m.textContent = msg; m.className = 'msg' + (cls ? ' ' + cls : '');
@@ -1153,20 +1155,22 @@ async function followRestart() {
         const resp = await fetch(API + 'status', { signal: ctl.signal, cache: 'no-store' });
         clearTimeout(t);
         if (resp.ok) s = await resp.json();
+        else if (resp.status === 401 && wentDown) { sessionStorage.removeItem(RESTART_KEY); toLogin(); return; }  // back, in an image that doesn't know this browser
       } catch (e) {}  // not answering: stopped, or starting again
       if (s && s.gui_started !== pending.before) {
         step = 3;
-        show(`The TV interface restarted in ${Math.round(secs)} s.`, 'ok');
+        show(`The ${pending.whole ? 'receiver' : 'TV interface'} restarted in ${Math.round(secs)} s.`, 'ok');
         sessionStorage.removeItem(RESTART_KEY);
-        plug.restart = false; showError(null); loadPlugins(); refresh();
+        plug.restart = false; showError(null); loadPlugins(); loadSystems(); refresh();
         break;
       }
       if (!s) { wentDown = true; step = 2; show('Not answering yet: starting again…'); }
       else if (wentDown) { step = 2; show('Starting again…'); }
       else if (secs > 20) { step = 1; show('Still running after ' + Math.round(secs) + ' s: the TV may be asking for confirmation (a recording or timer, for example). Check the TV.', 'warn'); }
       else { step = 1; show('Waiting for it to stop…'); }
-      if (secs > RESTART_GIVE_UP) {
-        show(`Not back after ${RESTART_GIVE_UP / 60} minutes: check the TV.`, 'bad');
+      const giveUp = pending.whole ? 420 : RESTART_GIVE_UP;  // an image without network comes back after 5 minutes
+      if (secs > giveUp) {
+        show(`Not back after ${giveUp / 60} minutes: check the TV.`, 'bad');
         sessionStorage.removeItem(RESTART_KEY);
         break;
       }
@@ -1184,7 +1188,7 @@ function closeRestart() { document.getElementById('restart-dialog').close(); }
 let img = { data: null, form: null, shownJob: null, timer: null, catalog: [], sending: false };
 async function loadSystems() {
   clearTimeout(img.timer);
-  try { img.data = await api('images'); } catch (e) { return; }
+  try { img.data = await api('images'); img.standby = (await api('status')).standby; } catch (e) { return; }
   const d = img.data;
   document.getElementById('menu-images').hidden = !d.supported;
   renderSystems();
@@ -1198,7 +1202,7 @@ function renderSystems() {
   const busy = img.sending || !!(state.job && state.job.state === 'running');
   document.getElementById('img-rows').replaceChildren(...d.slots.map(s => {
     const there = s.state === 'system', notes = [];
-    if (s.running) notes.push('Running now');
+    if (s.running) notes.push(img.standby ? 'Running now, in standby' : 'Running now');
     if (s.next && !s.running) notes.push('Next to start');
     if (s.returns_to) notes.push(s.running ? `The next restart goes back to ${s.returns_to}` : `For a try: once started, its next restart goes back to ${s.returns_to}`);
     if (there && !s.running && !s.boxdeck) notes.push('BoxDeck is not in it');
@@ -1207,6 +1211,11 @@ function renderSystems() {
     if (s.locked && !s.running && !s.next && s.state !== 'unknown') notes.push('Can\'t be changed here: ' + s.locked);
     const button = (what, text, cls) => el('button', Object.assign({ class: cls, onclick: () => openImageForm({ what, slot: s }) }, busy ? { disabled: '' } : {}), text);
     const buttons = [];
+    if (s.running) {
+      const power = (what, text, title) => el('button', Object.assign({ class: 'secondary', title, onclick: () => setPower(what) }, busy ? { disabled: '' } : {}), text);
+      buttons.push(power('restart', 'Restart', 'Restart the whole receiver'),
+        img.standby ? power('wake', 'Wake up', 'Turn the TV picture on') : power('standby', 'Standby', 'Turn the TV picture off; BoxDeck keeps working'));
+    }
     if (there && !s.running) buttons.push(button('start', 'Restart into it', 'secondary'));
     if (!s.locked) buttons.push(button('install', there ? 'Replace' : 'Install', 'secondary'));
     if (!s.locked && s.state !== 'empty') buttons.push(button('remove', 'Remove', 'danger'));
@@ -1218,6 +1227,24 @@ function renderSystems() {
   }));
   document.getElementById('img-room').textContent = `${fmtSize(d.free)} free of ${fmtSize(d.total)}. The running image and the next to start can't be removed or replaced.`;
   document.getElementById('img-save').disabled = busy;
+}
+async function setPower(what) {
+  const next = img.data.slots.find(s => s.next);
+  if (what === 'restart' && !confirm(`Restart the receiver${next && next.name ? `? It starts ${next.name}` : ''}. The TV goes off for one or two minutes.`)) return;
+  try {
+    if (what === 'restart') { await restartAndFollow(() => api('power', { do: what }), next && next.name); return; }
+    img.standby = (await api('power', { do: what })).standby;
+    showError(null); renderSystems();
+    setTimeout(loadSystems, 1500);  // as it is once the TV screen has changed
+  } catch (e) { showError(e); }
+}
+// ask: what makes the whole receiver restart; the popup then follows it until BoxDeck answers again
+async function restartAndFollow(ask, into) {
+  const before = (await api('status')).gui_started;
+  const at = Date.now(), answer = await ask();
+  sessionStorage.setItem(RESTART_KEY, JSON.stringify({ before, at, whole: true, into: into || '' }));
+  followRestart();
+  return answer;
 }
 function openImageForm(form) {
   img.form = form;
@@ -1322,10 +1349,11 @@ async function saveImage(event) {
     msg.className = 'msg';
     if (what === 'start') {
       body.back = document.getElementById('img-back').checked;
-      const r = await api('images/start', body);
+      const start = () => api('images/start', body);
+      const r = s.boxdeck ? await restartAndFollow(start, s.name) : await start();
       openImageForm(null);
       msg.className = 'msg ok';
-      msg.textContent = `The receiver restarts into ${r.name}. Reload this page in two minutes${s.boxdeck ? '' : ', once the receiver is back in this image'}.`;
+      msg.textContent = `The receiver restarts into ${r.name}.${s.boxdeck ? '' : ' Reload this page once the receiver is back in this image.'}`;
       return;
     }
     if (what === 'install') {

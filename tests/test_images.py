@@ -314,6 +314,28 @@ class Starting(Systems):
         self.assertIn("can't be made to come back", self.start(3)[1]["error"])
         self.assertEqual(self.next(), "linuxrootfs2")
 
+    def test_power(self):
+        import sys
+        screen = sys.modules["Screens.Standby"]
+        fake = types.SimpleNamespace(Standby="standby", TryQuitMainloop="quit", inStandby=None)
+        with mock.patch.object(sys.modules["Screens"], "Standby", fake, create=True), mock.patch.dict("sys.modules", {"Screens.Standby": fake}):
+            FakeSession.opened.clear()
+            self.assertEqual(self.api("POST", "power", {"do": "wake"}), (200, {"standby": False}))
+            self.api("POST", "power", {"do": "standby"})
+            self.assertEqual(FakeSession.opened, [("standby", ())])
+            fake.inStandby = types.SimpleNamespace(Power=lambda: setattr(fake, "inStandby", None))
+            self.api("POST", "power", {"do": "standby"})  # already
+            self.assertEqual(len(FakeSession.opened), 1)
+            self.assertEqual(self.api("POST", "power", {"do": "wake"})[1], {"standby": False})
+            self.assertEqual(self.api("POST", "power", {"do": "off"})[0], 400)
+            self.assertEqual(self.api("POST", "power", {"do": "restart"})[0], 200)
+            images._timer.callback[0]()
+            self.assertEqual(FakeSession.opened[-1], ("quit", (2,)))
+            core.controller().job = core.Job("scan", {})
+            self.assertEqual(self.api("POST", "power", {"do": "restart"})[0], 409)
+        self.assertEqual(self.next(), "linuxrootfs2")
+        self.assertIsNotNone(screen)
+
     def test_not_while_something_runs(self):
         core.controller().job = core.Job("scan", {})
         self.assertEqual(self.start()[0], 409)
