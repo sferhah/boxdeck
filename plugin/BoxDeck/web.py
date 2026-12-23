@@ -141,6 +141,23 @@ class Api(resource.Resource):
                     acme.request(str(body["name"]), str(body.get("check") or "port"), str(body.get("token") or ""),
                                  bool(body.get("test")))
                 return self.security(request)
+        if route[1].startswith("images"):
+            from . import auth, images
+            if route == ("GET", "images"):  # the receiver's systems, and what can be done with each
+                return images.summary()
+            if route == ("GET", "images/catalog"):  # images to download for this receiver
+                return images.catalog()
+            if method == "POST":  # each with "password"
+                images.check(path, body)  # a mistake shows before the password's
+                auth.confirm(request, str(body.get("password") or ""))
+                if path == "images/start":  # {"id", "back": bool}: restart into it
+                    return images.start(str(body.get("id")), body.get("back") is not False)
+                if path == "images/upload":  # {"size"}: then POST /upload?token=...&at=... with the pieces
+                    return images.open_upload(int(body["size"]))
+                if path == "images/remove":  # {"id", "confirm": its name}
+                    return {"job": images.remove(body).to_dict()}
+                if path == "images/install":  # {"id", "confirm", "url" or "upload": token, "keys", "boxdeck"}
+                    return {"job": images.install(body).to_dict()}
         if route[1].startswith("signal"):
             if ctl.signal is None:
                 raise Busy("The signal log has not started")
@@ -235,6 +252,24 @@ class Stream(resource.Resource):
         ref = (request.args.get(b"ref") or [b""])[0].decode("utf-8", "replace")
         quality = (request.args.get(b"q") or [b"hd"])[0].decode("ascii", "replace")
         return start_stream(request, ref, quality)
+
+
+class Upload(resource.Resource):
+    """/upload?token=...&at=N: a piece of an image file, for the Images screen; the token comes from
+    POST /api/images/upload, which asks for the root password. Refused from other sites' pages: they
+    can't send this content type without asking first (CORS)."""
+    isLeaf = True
+
+    def render_POST(self, request: Request) -> bytes:
+        from . import auth, images
+        ctype = request.getHeader(b"content-type") or b""
+        if (ctype if isinstance(ctype, bytes) else ctype.encode()) != b"application/octet-stream" or not auth.same_origin(request):
+            return _json(request, 403, {"error": "Refused"})
+        args = {k: v[0].decode("latin-1") for k, v in request.args.items() if v}
+        try:
+            return _json(request, 200, {"received": images.add_piece(args.get(b"token", ""), int(args.get(b"at", "-1")), request.content.read())})
+        except (ValueError, OSError) as e:
+            return _json(request, 400, {"error": str(e)})
 
 
 def start_stream(request: Request, ref: str, quality: str) -> object:
@@ -448,6 +483,7 @@ class Root(resource.Resource):
         resource.Resource.__init__(self)
         self.putChild(b"api", Api())
         self.putChild(b"stream", Stream())
+        self.putChild(b"upload", Upload())
         self.putChild(b"watch", StaticFile(WATCH_PAGE))
         self.putChild(b"remote", StaticFile(os.path.join(WEB_DIR, "remote.html")))
         self.putChild(b"screen", TvPicture())

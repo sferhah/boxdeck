@@ -707,6 +707,9 @@ class Controller(object):
         if job.kind == "softcam":  # not stopped halfway (that could leave no softcam): goes back instead
             from . import softcam
             return softcam.abort()
+        if job.kind == "images":  # until the first change; not halfway through one
+            from . import images
+            return images.abort()
         if job.kind == "plugins":  # removing packages is not stopped halfway
             return False
         job.end("cancelled", "Cancelled")

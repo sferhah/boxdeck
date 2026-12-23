@@ -30,6 +30,10 @@
   #key-form #key-all-row label { display:block; }
   #key-form textarea { min-height:84px; }
   @media (max-width: 500px) { #pw-form label, #key-form label { grid-template-columns:minmax(0, 1fr); } }
+  #img-form label { display:grid; grid-template-columns:150px minmax(0, 520px); width:100%; }
+  #img-form label.tick { display:flex; }
+  #img-form select, #img-form input[type=text], #img-form input[type=password] { width:100%; }
+  @media (max-width: 500px) { #img-form label { grid-template-columns:minmax(0, 1fr); } }
   #menu a.about { margin-top:auto; color:var(--muted); font-size:13px; }
   @keyframes pulse { 50% { opacity:.3; } }
   .content { flex:1; min-width:0; }
@@ -119,6 +123,7 @@
   <a href="#iptv" data-screen="iptv">IPTV profiles</a>
   <a href="#softcam" data-screen="softcam">Softcam</a>
   <a href="#plugins" data-screen="plugins">Plugins</a>
+  <a href="#images" data-screen="images" id="menu-images" hidden>Images</a>
   <a href="#security" data-screen="security">Security</a>
   <hr>
   <a href="watch" class="watch" target="boxdeck-watch">▶ Watch channels</a>
@@ -253,6 +258,32 @@
     <div id="plug-backups" class="msg">None yet.</div>
   </section>
 
+  <section data-screen="images">
+    <h2>Images</h2>
+    <p class="hint">An image is a whole system for the receiver, with its own settings, channels and plugins. This receiver can hold several; one runs at a time.</p>
+    <table><thead><tr><th>Place</th><th>Image</th><th class="num">Size</th><th></th></tr></thead>
+      <tbody id="img-rows"><tr><td colspan="4" class="msg">Loading…</td></tr></tbody></table>
+    <p class="hint" id="img-room" style="margin-top:10px"></p>
+    <form id="img-form" onsubmit="saveImage(event)" hidden>
+      <h3 class="part" id="img-title"></h3>
+      <p class="hint" id="img-help"></p>
+      <input type="text" name="username" value="root" autocomplete="username" hidden>
+      <div id="img-install-part">
+        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
+        <div class="row" id="img-list-row"><label>Image <select id="img-list"></select></label></div>
+        <div class="row" id="img-file-row"><label>File (.zip) <input type="file" id="img-file" accept=".zip"></label></div>
+        <div class="row" id="img-url-row"><label>Address <input type="text" id="img-url" placeholder="https://…/image.zip" autocapitalize="none" spellcheck="false"></label></div>
+        <div class="row"><label class="tick"><input type="checkbox" id="img-boxdeck" checked> Put BoxDeck in it, to come back from there</label></div>
+        <div class="row"><label class="tick"><input type="checkbox" id="img-keys" checked> Put this system's SSH keys in it</label></div>
+      </div>
+      <div class="row" id="img-back-row"><label class="tick"><input type="checkbox" id="img-back" checked> <span id="img-back-text"></span></label></div>
+      <div class="row" id="img-confirm-row"><label><span>Type <b id="img-confirm-name"></b></span> <input type="text" id="img-confirm" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
+      <div class="row"><label>Root password <input type="password" id="img-pass" autocomplete="current-password"></label></div>
+      <div class="row"><button id="img-save"></button><button type="button" class="secondary" id="img-cancel" onclick="openImageForm(null)">Cancel</button></div>
+    </form>
+    <div class="msg" id="img-msg" role="status"></div>
+  </section>
+
   <section data-screen="security">
     <h2>Security</h2>
     <p class="hint">From outside the home network, BoxDeck always asks for the box's root password (the one used for SSH), and works over HTTPS only. Inside (the home network, and a VPN into it), it asks only if you choose so below. IPTV apps keep their profile logins either way, and the channel logos stay open.</p>
@@ -373,8 +404,8 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
 const SCREENS = { tuners: 'Tuners and channels', signal: 'Dish signal', favourites: 'Favourites lists',
-                  iptv: 'IPTV profiles', softcam: 'Softcam', plugins: 'Plugins', security: 'Security' };
-const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins' };
+                  iptv: 'IPTV profiles', softcam: 'Softcam', plugins: 'Plugins', images: 'Images', security: 'Security' };
+const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins', images: 'images' };
 let currentScreen = 'tuners';
 function showScreen() {
   const name = location.hash.slice(1);
@@ -387,6 +418,7 @@ function showScreen() {
   showJobCard();
   signalScreen(currentScreen === 'signal');
   if (currentScreen === 'security') loadImages();
+  if (currentScreen === 'images') loadSystems();
   openMenu(false);
   window.scrollTo(0, 0);
 }
@@ -439,13 +471,14 @@ function renderJob(job) {
   if (!job) return;
   const running = job.state === 'running';
   const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam',
-                   plugins: (job.params || {}).action === 'restore' ? 'Restoring a plugin' : 'Removing plugins' };
+                   plugins: (job.params || {}).action === 'restore' ? 'Restoring a plugin' : 'Removing plugins',
+                   images: (job.params || {}).action === 'install' ? 'Installing an image' : 'Removing an image' };
   document.getElementById('job-title').textContent = (titles[job.kind] || job.kind) + ' — ' + job.state;
   document.getElementById('job-bar').style.width = job.progress + '%';
   document.getElementById('job-pct').textContent = Math.round(job.progress) + '%';
   document.getElementById('job-msg').textContent = job.message || '';
   // a softcam switch is not stopped halfway: Cancel aborts it (goes back) while that is still possible
-  document.getElementById('cancel').hidden = !running || job.kind === 'plugins' || (job.kind === 'softcam' && !(job.result || {}).abortable);
+  document.getElementById('cancel').hidden = !running || job.kind === 'plugins' || (['softcam', 'images'].includes(job.kind) && !(job.result || {}).abortable);
   if (job.log) document.getElementById('job-log').textContent = job.log.join('\n');
   for (const b of ['detect-btn', 'scan-btn']) document.getElementById(b).disabled = running;
   if (job.kind === 'detect') renderDetect(job);
@@ -453,8 +486,10 @@ function renderJob(job) {
   if (job.kind === 'softcam') renderCamDialog(job);
   if (job.kind === 'softcam' && !running && cam.shownJob !== job.id) { cam.shownJob = job.id; loadSoftcam(); }
   if (job.kind === 'plugins' && !running && plug.shownJob !== job.id) { plug.shownJob = job.id; loadPlugins(); }
+  if (job.kind === 'images' && !running && img.shownJob !== job.id) { img.shownJob = job.id; loadSystems(); }
   camChanged();
   pluginsChanged();
+  renderSystems();
 }
 
 function renderDetect(job) {
@@ -1138,6 +1173,137 @@ async function followRestart() {
 }
 function closeRestart() { document.getElementById('restart-dialog').close(); }
 
+// Images: the receiver's systems (multiboot). Restart into one, remove one, install one; each asks for
+// the root password, and deleting a system for its name.
+let img = { data: null, form: null, shownJob: null, timer: null, catalog: [], sending: false };
+async function loadSystems() {
+  clearTimeout(img.timer);
+  try { img.data = await api('images'); } catch (e) { return; }
+  const d = img.data;
+  document.getElementById('menu-images').hidden = !d.supported;
+  renderSystems();
+  if (d.sizes_busy && currentScreen === 'images') img.timer = setTimeout(loadSystems, 2000);
+}
+const placeOf = s => s.id.replace(/^\D+/, '');
+function renderSystems() {
+  const d = img && img.data;
+  if (!d) return;
+  if (!d.supported) { document.getElementById('img-rows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'msg' }, d.why + '.'))); return; }
+  const busy = img.sending || !!(state.job && state.job.state === 'running');
+  document.getElementById('img-rows').replaceChildren(...d.slots.map(s => {
+    const there = s.state === 'system', notes = [];
+    if (s.running) notes.push('Running now');
+    if (s.next && !s.running) notes.push('Next to start');
+    if (!s.running && s.returns_to) notes.push(`Set to return to ${s.returns_to}`);
+    if (there && !s.running && !s.boxdeck) notes.push('BoxDeck is not in it');
+    if (s.state === 'unfinished') notes.push('An installation or removal did not end: it won\'t start');
+    if (s.state === 'unknown') notes.push('Its folder holds something BoxDeck doesn\'t know');
+    if (s.locked && !s.running && !s.next && s.state !== 'unknown') notes.push('Can\'t be changed here: ' + s.locked);
+    const button = (what, text, cls) => el('button', Object.assign({ class: cls, onclick: () => openImageForm({ what, slot: s }) }, busy ? { disabled: '' } : {}), text);
+    const buttons = [];
+    if (there && !s.running) buttons.push(button('start', 'Restart into it', 'secondary'));
+    if (!s.locked) buttons.push(button('install', there ? 'Replace' : 'Install', 'secondary'));
+    if (!s.locked && s.state !== 'empty') buttons.push(button('remove', 'Remove', 'danger'));
+    return el('tr', {}, el('td', { class: 'num', style: 'text-align:left' }, placeOf(s)),
+      el('td', {}, there ? el('b', {}, s.name) : el('span', { class: 'msg' }, { empty: 'Empty', unfinished: 'Unfinished', unknown: 'Unknown' }[s.state]),
+        notes.length ? el('div', { class: s.running ? 'ok' : s.state === 'unfinished' ? 'warn' : 'msg' }, notes.join('. ')) : null),
+      el('td', { class: 'num nowrap' }, s.size ? fmtSize(s.size) : there && d.sizes_busy ? '…' : ''),
+      el('td', {}, el('div', { class: 'row', style: 'margin:0; justify-content:flex-end; gap:6px' }, buttons)));
+  }));
+  document.getElementById('img-room').textContent = `${fmtSize(d.free)} free of ${fmtSize(d.total)}. The running image and the next to start can't be removed or replaced.`;
+  document.getElementById('img-save').disabled = busy;
+}
+function openImageForm(form) {
+  img.form = form;
+  const $ = id => document.getElementById(id), what = form && form.what, s = form && form.slot, there = s && s.state === 'system';
+  const here = (img.data.slots.find(x => x.running) || {}).name || 'the running image';
+  $('img-form').hidden = !form;
+  $('img-msg').textContent = '';
+  if (!form) return;
+  for (const id of ['img-pass', 'img-confirm', 'img-url', 'img-file']) $(id).value = '';
+  $('img-title').textContent = what === 'start' ? `Restart into ${s.name}` : what === 'remove' ? `Remove ${there ? s.name : 'the unfinished image'}`
+    : there ? `Replace ${s.name}` : `Install an image in place ${placeOf(s)}`;
+  $('img-help').textContent = what === 'start' ? `The receiver restarts: the TV goes off for one or two minutes.${s.boxdeck ? '' : ' BoxDeck is not in that image: this page stops working until the receiver is back.'}`
+    : (there ? `${s.name} is deleted with everything in it: settings, channels, plugins. This can't be undone.` : '') +
+      (what === 'install' ? `${there ? ' ' : ''}The new image is checked first, then unpacked: about 5 minutes, and TV keeps working. It starts with its own first settings, without a channel list${there ? '' : ', and nothing changes for the other images'}.` : '');
+  $('img-install-part').hidden = what !== 'install';
+  $('img-back-row').hidden = what !== 'start';
+  $('img-back').checked = true;
+  $('img-back-text').textContent = `Return to ${here} at the next restart, or by itself if the network doesn't work for 5 minutes`;
+  $('img-confirm-row').hidden = what === 'start' || !there;
+  $('img-confirm-name').textContent = there ? s.name : '';
+  const save = $('img-save');
+  save.textContent = what === 'start' ? 'Restart now' : what === 'remove' ? 'Remove it' : there ? 'Delete it and install' : 'Install';
+  save.className = what !== 'start' && there ? 'danger' : '';
+  if (what === 'install') { imageFromChanged(); loadCatalog(); }
+  renderSystems();
+  $('img-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function imageFromChanged() {
+  const from = document.getElementById('img-from').value;
+  for (const x of ['list', 'file', 'url']) document.getElementById(`img-${x}-row`).hidden = x !== from;
+}
+async function loadCatalog() {
+  const list = document.getElementById('img-list');
+  if (!img.catalog.length) list.replaceChildren(el('option', { value: '' }, 'Asking the image makers…'));
+  let c;
+  try { do { c = await api('images/catalog'); if (c.busy) await new Promise(r => setTimeout(r, 1000)); } while (c.busy); }
+  catch (e) { c = { images: [], error: e.message }; }
+  const before = list.value;
+  img.catalog = c.images;
+  list.replaceChildren(...(c.images.length ? c.images.map(i => el('option', { value: i.url }, `${i.title}, ${new Date(i.date * 1000).toLocaleDateString()} (${fmtSize(i.size)})`))
+    : [el('option', { value: '' }, c.error || 'None found for this receiver')]));
+  if (c.images.some(i => i.url === before)) list.value = before;
+}
+async function sendImage(file, password, msg) {  // in pieces: the receiver keeps the file in memory
+  const { token, piece } = await api('images/upload', { size: file.size, password });
+  for (let at = 0; at < file.size; at += piece) {
+    msg.textContent = `Sending the file: ${Math.floor(100 * at / file.size)}%`;
+    const body = await file.slice(at, at + piece).arrayBuffer();
+    for (let tries = 1; ; tries++) {
+      let r;
+      try { r = await fetch(`${API.replace(/api\/$/, '')}upload?token=${token}&at=${at}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body }); }
+      catch (e) { if (tries >= 4) throw e; await new Promise(x => setTimeout(x, 2000)); continue; }
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+      break;
+    }
+  }
+  return token;
+}
+async function saveImage(event) {
+  event.preventDefault();
+  const v = id => document.getElementById(id).value.trim(), msg = document.getElementById('img-msg'), { what, slot: s } = img.form;
+  const password = document.getElementById('img-pass').value, from = v('img-from'), file = document.getElementById('img-file').files[0];
+  const wrong = what === 'install' && from === 'file' && !file ? 'Choose the image file.'
+    : what === 'install' && from !== 'file' && !v('img-' + from) ? (from === 'list' ? 'No image is chosen.' : 'Enter the image\'s address.')
+    : what !== 'start' && s.state === 'system' && v('img-confirm').toLowerCase() !== s.name.toLowerCase() ? `Type ${s.name} to confirm that it will be deleted.`
+    : !password ? 'Enter the root password.' : '';
+  msg.className = 'msg bad'; msg.textContent = wrong;
+  if (wrong) return;
+  const body = { id: s.id, confirm: v('img-confirm'), password };
+  img.sending = true; renderSystems();
+  try {
+    msg.className = 'msg';
+    if (what === 'start') {
+      body.back = document.getElementById('img-back').checked;
+      const r = await api('images/start', body);
+      openImageForm(null);
+      msg.className = 'msg ok';
+      msg.textContent = `The receiver restarts into ${r.name}. Reload this page in two minutes${s.boxdeck ? '' : ', once the receiver is back in this image'}.`;
+      return;
+    }
+    if (what === 'install') {
+      body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked;
+      if (from === 'file') body.upload = await sendImage(file, password, msg); else body.url = v('img-' + from);
+    }
+    const job = (await api('images/' + what, body)).job;
+    openImageForm(null);
+    renderJob(job); poll();
+    document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  finally { img.sending = false; renderSystems(); }
+}
+
 // Security: who needs root's password (auth.py has the rule), the HTTPS way in from outside, logins
 let sec = null;
 async function loadSecurity() {
@@ -1359,6 +1525,7 @@ showScreen();
   loadSoftcam();
   loadPlugins();
   loadSecurity();
+  loadSystems();
   followRestart();  // a restart asked before this page was reloaded
 })();
 </script>

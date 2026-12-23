@@ -46,6 +46,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   first start after installing BoxDeck; not reproduced.
   Test the detection from zero (`POST apply` with `"configMode": "nothing"` first): satellites already
   set are probed first, which hides mistakes.
+- Images screen (2026-12-23, `images.py`, `slots.py`, README "Images"): only the multiboot kind of this
+  box, since only that can be tested. `slots.py` runs on its own and imports nothing of Enigma2. Never
+  weaken its checks before a deletion or a kernel write; test with `tests/test_images.py` first. A new
+  image needs ~200 MB (OpenPLi) to ~400 MB (openATV).
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

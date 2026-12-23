@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from boxstubs import ROOT_PASSWORD, FakeBox, Request
-from BoxDeck import auth, sshkeys, web
+from BoxDeck import auth, slots, sshkeys, web
 
 
 def line(kind, *fields, name=""):
@@ -139,11 +139,11 @@ class OtherSystems(Keys):
             f.write("root=/dev/mmcblk0p23 rootsubdir=linuxrootfs2 rootfstype=ext4 console=ttyAMA0,115200 quiet")
         self.where, self.mounts = None, []
         real = os.listdir
-        for name, new in (("CMDLINE", cmdline), ("_mount", self.mount), ("_unmount", self.unmount)):
-            p = mock.patch.object(sshkeys, name, new)
+        for name, new in (("CMDLINE", cmdline), ("mount", self.mount), ("unmount", self.unmount)):
+            p = mock.patch.object(slots, name, new)
             p.start()
             self.addCleanup(p.stop)
-        p = mock.patch.object(sshkeys.tempfile, "mkdtemp", lambda prefix: self.part)
+        p = mock.patch.object(slots.tempfile, "mkdtemp", lambda prefix: self.part)
         p.start()
         self.addCleanup(p.stop)
         self.assertTrue(real(self.part))
@@ -176,7 +176,7 @@ class OtherSystems(Keys):
 
     def test_one_system_only(self):
         for text in ("root=/dev/mmcblk0p5 rootfstype=ext4", "root=UUID=12 rootsubdir=linuxrootfs1", "root=/dev/sda1 rootsubdir=../x1", ""):
-            with open(sshkeys.CMDLINE, "w") as f:
+            with open(slots.CMDLINE, "w") as f:
                 f.write(text)
             self.assertEqual(sshkeys.images(), [])
         self.assertEqual(self.mounts, [])
@@ -228,7 +228,7 @@ class OtherSystems(Keys):
         self.assertIn("link", got[1]["error"])
 
     def test_let_go_after_an_error(self):
-        with self.assertRaises(RuntimeError), sshkeys._others():
+        with self.assertRaises(RuntimeError), slots.others():
             raise RuntimeError()
         self.assertEqual(self.mounts[-1], "unmounted")
 

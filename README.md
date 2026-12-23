@@ -94,7 +94,8 @@ TV screen also shows the page's address as a QR code, to open it on a phone or t
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
-IPTV profiles, Softcam, Plugins, and a link to Watch channels. The address names the screen
+IPTV profiles, Softcam, Plugins, Images (on receivers that hold several), Security, and links to Watch
+channels and the Remote. The address names the screen
 (`/#plugins`), so a reload or a bookmark keeps it. A running job shows on every screen,
 with a dot on its screen's menu entry.
 
@@ -139,6 +140,8 @@ with a dot on its screen's menu entry.
    softcam's panel, the skin in use's settings and system players. **Restore** unpacks a backup
    (a package comes back as files: opkg no longer lists it); **Delete** drops a backup. The TV's
    menus follow after **Restart the TV interface** (shown once something changed).
+7. **Images** (its own screen, shown only where it works): the systems a multiboot receiver holds, with
+   their size and the room left. See [Images](#images).
 
 Live TV stops during detection and scans and comes back afterwards. Jobs refuse to start while a
 recording is running. Detection needs the tuner free: stop streams first.
@@ -187,6 +190,12 @@ root's password with HTTP Basic (user `root`).
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
 | `POST security/password` | `{"current": "…", "new": "…"}` changes the box's root password (at least 10 characters). `current` is always needed, except on a box without a password, which takes its first one from inside the home network only |
 | `POST security/keys` | `{"add": "ssh-ed25519 AAAA… name", "password": "…"}` or `{"remove": "SHA256:…", "password": "…"}`: the SSH keys (`GET security`'s `ssh_keys`). The root password is always needed. With `"images": true`, on the receiver's other systems too; `{"install": "SHA256:…", "password": "…"}` copies a key already here to them. `images` in the answer tells what was done on each |
+| `GET images` | The systems the receiver holds: `supported`, `slots` (`id`, `name`, `state`, `size`, `running`, `next`, `locked`: why it can't be changed), `free`. The next ones all need `"password"` (root's) |
+| `GET images/catalog` | Images to download for this receiver; ask again while `busy` |
+| `POST images/start` | `{"id":"linuxrootfs1","back":true}` restarts the receiver into it; `back`: return at its next restart, or without network |
+| `POST images/remove` | `{"id":...,"confirm":"its name"}` deletes it; starts a job |
+| `POST images/install` | `{"id":...,"confirm":"name of the one replaced","url":"https://...","keys":true,"boxdeck":true}`, or `"upload":token` for `url`; starts a job |
+| `POST images/upload` | `{"size":bytes}` gives a `token`; then `POST /upload?token=...&at=OFFSET` with each piece (`application/octet-stream`) |
 | `GET security/images` | The receiver's other systems (multiboot): `id`, `name`, and the fingerprints of their `keys` |
 | `POST security/certificate` | `{"name": "myhome.example.org", "check": "port"}` (or `"check": "duckdns", "token": "…"`) asks Let's Encrypt for a trusted certificate, in the background: `GET security`'s `certificate` tells how it goes (`busy`, `error`, `name`, `expires`). `{"name": ""}` stops using it. With `"test": true`, a rehearsal on Let's Encrypt's test service: nothing is kept (`tested`) |
 
@@ -248,6 +257,31 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
   its IP or a local name (no dot, `.local`, `.lan`…): a public name needs the password, which
   stops DNS rebinding.
 - On port 80 (OpenWebif's `/boxdeck/` fallback) the same rule applies.
+
+### Images
+
+An image is a whole system (openATV, OpenPLi...) with its own settings, channels and plugins. BoxDeck
+handles one kind of multiboot: every system in a folder of one partition (`rootsubdir=linuxrootfsN` in
+`/proc/cmdline`), each kernel (a U-Boot `uImage`) in a partition of its own, and `STARTUP`,
+`STARTUP_LINUX_1`... files on the boot partition. On other receivers the screen isn't shown. Every change
+asks for the root password; deleting a system also asks for its name.
+
+- **Restart into it**: checks that its kernel is intact, then copies its `STARTUP_LINUX_N` over `STARTUP`
+  and restarts the receiver. By default a small script (`return.sh`, `/etc/init.d/boxdeck-return` there)
+  is put in it: its next restart comes back to the image you left, and it comes back by itself after 5
+  minutes without reaching the router. Untick it to stay there; `touch /etc/boxdeck-stay` in that image
+  stops the automatic restart.
+- **Remove**: deletes its folder. Its kernel stays in its partition, unused.
+- **Install** or **Replace**: an image from the makers' lists (openATV and OpenPLi, by the names the
+  installed images give the receiver), a `.zip` of your computer, or an address. The whole file is read
+  first: checksums, the receiver it is made for, its kernel, that no file would land outside its folder,
+  and the room it needs. If there is room for both, the new system is unpacked beside the old one, which
+  is deleted only then. The kernel is written last and read back. The page can put BoxDeck and this
+  system's SSH keys in the new one. It can be cancelled until something is deleted.
+- The running image and the next one to start can't be removed or replaced. Nor can one whose kernel
+  partition isn't exactly the one its `STARTUP_LINUX_N` reads. A removal or installation cut short (a
+  power cut) leaves the place marked "Unfinished": it can't be started, only installed again or removed.
+- A new image starts with its own first settings, often without a root password: choose one there.
 
 ### Remote
 
@@ -366,7 +400,7 @@ switch).
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.

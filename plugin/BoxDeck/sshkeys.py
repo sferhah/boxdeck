@@ -6,25 +6,18 @@ always needs the root password (auth.confirm), even inside the home network.
 Lines BoxDeck doesn't understand (comments, other kinds of keys) are kept as they are.
 
 Receivers that hold several systems (images) in folders of one partition (linuxrootfs1, 2...: multiboot)
-can have a key on all of them: each has its own authorized_keys. The partition is mounted a second time
-for the moment it takes, since a running system only sees its own folder."""
+can have a key on all of them: each has its own authorized_keys (slots.py opens them)."""
 from __future__ import annotations
 import base64
 import binascii
 import hashlib
 import os
-import re
 import stat
 import struct
-import subprocess
-import tempfile
-from collections.abc import Iterator
-from contextlib import contextmanager
 
-from .core import Json, log
+from .slots import Json, log, others, system_name
 
 SSH_DIR = os.path.expanduser("~root/.ssh")
-CMDLINE = "/proc/cmdline"  # tells which partition and folder the running system started from
 CURVES = {"ecdsa-sha2-nistp256": (b"nistp256", 65), "ecdsa-sha2-nistp384": (b"nistp384", 97),
           "ecdsa-sha2-nistp521": (b"nistp521", 133)}  # the curve's name, and its points' length
 TYPES = ["ssh-ed25519", "ssh-rsa"] + list(CURVES)
@@ -180,75 +173,6 @@ def remove(fingerprint: str) -> None:
 
 # ---------------------------------------------------------------- the receiver's other systems
 
-def _place() -> tuple[str, str, str] | None:
-    """(partition, file system, folder) the running system started from; None if it has a partition of
-    its own (one system, or a kind of multiboot BoxDeck doesn't know)."""
-    try:
-        with open(CMDLINE) as f:
-            args = dict(w.split("=", 1) for w in f.read().split() if "=" in w)
-    except OSError:
-        return None
-    device, folder = args.get("root", ""), args.get("rootsubdir", "")
-    if not device.startswith("/dev/") or not re.match(r"^[A-Za-z0-9_-]*[A-Za-z_-]\d+$", folder):
-        return None
-    return device, args.get("rootfstype", "ext4"), folder
-
-
-def _mount(device: str, kind: str, where: str) -> None:
-    run = subprocess.run(["mount", "-t", kind, device, where], capture_output=True, timeout=20)
-    if run.returncode:
-        raise OSError("The receiver's other systems can't be opened: %s" % run.stderr.decode("utf-8", "replace").strip()[:200])
-
-
-def _unmount(where: str) -> None:
-    for how in ([], ["-l"]):  # -l: let go of it as soon as nothing uses it
-        if subprocess.run(["umount"] + how + [where], capture_output=True, timeout=20).returncode == 0:
-            return
-    log("ssh keys: %s stays mounted" % where)
-
-
-@contextmanager
-def _others() -> Iterator[list[tuple[str, str]]]:
-    """The other systems: [(folder's name, its path while this lasts)]."""
-    place = _place()
-    if place is None:
-        yield []
-        return
-    device, kind, mine = place
-    where = tempfile.mkdtemp(prefix="boxdeck-images-")
-    try:
-        _mount(device, kind, where)
-        try:
-            alike = re.compile(re.escape(mine.rstrip("0123456789")) + r"\d+$")
-            names = sorted((n for n in os.listdir(where) if n != mine and alike.match(n)), key=lambda n: (len(n), n))
-            yield [(n, os.path.join(where, n)) for n in names if os.path.isfile(os.path.join(where, n, "usr/bin/enigma2"))]
-        finally:
-            _unmount(where)
-    finally:
-        try:
-            os.rmdir(where)  # only ever an empty folder
-        except OSError:
-            pass
-
-
-def _facts(path: str) -> dict[str, str]:
-    """A file of name=value lines."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            pairs = [l.strip().split("=", 1) for l in f if "=" in l]
-    except OSError:
-        return {}
-    return {k: v.strip("'\"") for k, v in pairs}
-
-
-def _system_name(root: str, folder: str) -> str:
-    """"OpenPLi 9.2", or its folder's name."""
-    info, old = _facts(os.path.join(root, "usr/lib/enigma.info")), _facts(os.path.join(root, "etc/image-version"))
-    name = info.get("displaydistro") or info.get("distro") or old.get("distro") or ""
-    version = info.get("imageversion") or old.get("imageversion") or old.get("version") or ""
-    return ("%s %s" % (name, version)).strip()[:60] if name else folder
-
-
 def _ssh_dir(root: str) -> str:
     """The .ssh folder of the system in root. ValueError if a link leads out of that system: followed
     from here, it would change this one."""
@@ -274,9 +198,9 @@ def _ssh_dir(root: str) -> str:
 def images() -> list[Json]:
     """The other systems and the keys each has: {"id", "name", "keys": [fingerprints], "error"}."""
     out: list[Json] = []
-    with _others() as systems:
+    with others() as systems:
         for folder, root in systems:
-            found: Json = {"id": folder, "name": _system_name(root, folder), "keys": [], "error": None}
+            found: Json = {"id": folder, "name": system_name(root, folder), "keys": [], "error": None}
             try:
                 found["keys"] = [m for m in map(_mark, _read(_ssh_dir(root))) if m]
             except (OSError, ValueError) as e:
@@ -289,9 +213,9 @@ def _on_others(what: str, fingerprint: str, line: str = "") -> list[Json]:
     """Put a key's line on every other system ("added"), or take the key off ("removed"). One that fails
     doesn't stop the rest: [{"name", "done": bool (False: nothing to do), "error"}]."""
     out: list[Json] = []
-    with _others() as systems:
+    with others() as systems:
         for folder, root in systems:
-            result: Json = {"name": _system_name(root, folder), "done": False, "error": None}
+            result: Json = {"name": system_name(root, folder), "done": False, "error": None}
             try:
                 ssh_dir = _ssh_dir(root)
                 lines = _read(ssh_dir)
@@ -323,3 +247,15 @@ def remove_elsewhere(fingerprint: str) -> list[Json]:
 def fingerprint_of(text: str) -> str:
     """Of a public key as pasted."""
     return _fingerprint(parse(text)[1])
+
+
+def copy_to(root: str) -> bool:
+    """Every key of this system, as its lines are, to a newly installed one; False if there is none."""
+    lines = [l for l in _read() if _mark(l)]
+    if not lines:
+        return False
+    ssh_dir = _ssh_dir(root)
+    there = _read(ssh_dir)
+    known = set(map(_mark, there))
+    _write(there + [l for l in lines if _mark(l) not in known], ssh_dir)
+    return True
