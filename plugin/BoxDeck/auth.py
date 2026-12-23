@@ -184,7 +184,10 @@ def settings() -> Json:
             data = json.load(f)
     except (OSError, ValueError):
         data = {}
-    return {"lan_login": bool(data.get("lan_login", False))}
+    return {"lan_login": bool(data.get("lan_login", False)),
+            # the trusted certificate (acme.py): its name, and how Let's Encrypt checks it
+            "https_name": str(data.get("https_name") or ""),
+            "https_check": "duckdns" if data.get("https_check") == "duckdns" else "port"}
 
 
 def save_settings(**changes: object) -> Json:

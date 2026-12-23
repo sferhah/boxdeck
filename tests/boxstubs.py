@@ -187,7 +187,21 @@ class FakeCertificate(object):
         return cls(pem)
 
     def options(self):
-        return ("tls options", self.pem)
+        return FakeOptions(self.pem)
+
+
+class FakeOptions(object):
+    """The TLS options made from a certificate; its context records the callback acme.py sets."""
+
+    def __init__(self, pem):
+        self.pem = pem
+        self.picker = None
+
+    def getContext(self):
+        return self
+
+    def set_tlsext_servername_callback(self, callback):
+        self.picker = callback
 
 
 _module("twisted")
@@ -198,7 +212,7 @@ _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, Clie
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
 
-from BoxDeck import auth, core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
+from BoxDeck import acme, auth, core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
 
 ROOT_PASSWORD = "box-root-pw"  # root's password in FakeBox's /etc/shadow
 _HASHES = {}
@@ -267,6 +281,11 @@ class FakeBox(object):
         self._saved_plugins = (plugins.ROOT, plugins._active, plugins._restart_needed)
         plugins.ROOT, plugins._active, plugins._restart_needed = self.root, None, False
         self._saved_auth = (auth.SETTINGS, auth.SESSIONS, auth.SHADOW, auth.TLS_KEY, auth.TLS_CERT)
+        self._saved_acme = (acme.ACCOUNT_KEY, acme.CERT, dict(acme.STATE), acme.DUCKDNS_TOKEN)
+        acme.DUCKDNS_TOKEN = os.path.join(self.dir, "boxdeck-duckdns.token")
+        acme.ACCOUNT_KEY = os.path.join(self.dir, "boxdeck-acme.key")
+        acme.CERT = os.path.join(self.dir, "boxdeck-acme.pem")
+        acme._contexts.clear()
         auth.SETTINGS = os.path.join(self.dir, "boxdeck-settings.json")
         auth.SESSIONS = os.path.join(self.dir, "boxdeck-sessions.json")
         auth.SHADOW = os.path.join(self.dir, "shadow")
@@ -293,6 +312,10 @@ class FakeBox(object):
         plugins.ROOT, plugins._active, plugins._restart_needed = self._saved_plugins
         signallog.LOG_FILE, signallog.JOB_FILE = self._saved_signal
         auth.SETTINGS, auth.SESSIONS, auth.SHADOW, auth.TLS_KEY, auth.TLS_CERT = self._saved_auth
+        acme.ACCOUNT_KEY, acme.CERT = self._saved_acme[:2]
+        acme.DUCKDNS_TOKEN = self._saved_acme[3]
+        acme.STATE.update(self._saved_acme[2])
+        acme._contexts.clear()
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):

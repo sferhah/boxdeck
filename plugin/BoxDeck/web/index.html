@@ -257,7 +257,21 @@
     <div class="msg" id="sec-msg" role="status"></div>
     <h3 class="part">From outside</h3>
     <p class="hint" id="sec-https"></p>
-    <p class="hint warn">On the router, forward only BoxDeck's HTTPS port (8443). The box's other services aren't made for the internet: OpenWebif (port 80) and BoxDeck's plain port (8099) ask no password inside the home network; FTP (21) and telnet (23) send the root password unencrypted; SSH (22) is encrypted, but would let anyone try to guess the root password.</p>
+    <p class="hint warn">On the router, forward only to BoxDeck's HTTPS port (8443). The box's other services aren't made for the internet: OpenWebif (port 80) and BoxDeck's plain port (8099) ask no password inside the home network; FTP (21) and telnet (23) send the root password unencrypted; SSH (22) is encrypted, but would let anyone try to guess the root password.</p>
+    <h3 class="part">Trusted certificate</h3>
+    <p class="hint" id="cert-state"></p>
+    <div id="cert-form">
+      <p class="hint">With a certificate from Let's Encrypt (free) for your home's internet name, browsers no longer warn. Let's Encrypt first checks that the name is yours, now and at each renewal. The name will be in public certificate lists, so expect strangers' login attempts. Asking for one accepts <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener">Let's Encrypt's terms</a>.</p>
+      <div class="row"><label><input type="radio" name="cert-check" value="port" checked onchange="certCheckChanged()"> Check through port 443</label>
+        <label><input type="radio" name="cert-check" value="duckdns" onchange="certCheckChanged()"> Check through DuckDNS (443 stays free)</label></div>
+      <p class="hint" id="cert-port-help">On the router, forward external TCP port 443 to <span id="cert-target"></span>, and keep it. Let's Encrypt allows no other port for this check: if 443 is used for something else, choose DuckDNS.</p>
+      <p class="hint" id="cert-duck-help" hidden>For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.</p>
+      <div class="row" id="cert-token-row" hidden><label>DuckDNS token <input type="password" id="cert-token" autocomplete="off"></label></div>
+      <div class="row"><label>Internet name <input type="text" id="cert-name" placeholder="myhome.example.org" autocapitalize="none" spellcheck="false"></label>
+        <button id="cert-get" onclick="setCertificate(true)">Get the certificate</button></div>
+    </div>
+    <div class="row" id="cert-stop-row" hidden><button class="secondary" onclick="setCertificate(false)">Stop using it</button></div>
+    <div class="msg" id="cert-msg" role="status"></div>
     <h3 class="part">Logins</h3>
     <div class="row"><button class="secondary" id="sec-logout" onclick="logout(false)">Log out</button>
       <button class="danger" id="sec-logout-all" onclick="logout(true)">Log out everywhere</button><span class="msg" id="sec-count"></span></div>
@@ -1108,7 +1122,9 @@ function renderSecurity() {
   document.getElementById('sec-pass-row').hidden = document.getElementById('sec-save-row').hidden = true;
   const t = s.tls, https = document.getElementById('sec-https');
   if (t.listening) {
-    const fp = ['The certificate is BoxDeck\'s own, so a browser warns on its first visit: check that its SHA-256 fingerprint is ',
+    const trusted = s.certificate.name && s.certificate.expires;
+    const fp = [trusted ? `Opened by any name or address other than ${s.certificate.name}, it uses BoxDeck's own certificate, so a browser warns: check that its SHA-256 fingerprint is `
+                        : 'The certificate is BoxDeck\'s own, so a browser warns on its first visit: check that its SHA-256 fingerprint is ',
                 el('code', { style: 'word-break:break-all' }, t.fingerprint), '.'];
     https.replaceChildren(...(!s.inside
       ? [`This browser is outside the home network and reaches BoxDeck at `, el('b', {}, `https://${location.host}/`), '. ', ...fp]
@@ -1116,9 +1132,48 @@ function renderSecurity() {
   } else {
     https.replaceChildren(el('span', { class: 'bad' }, t.error || 'The HTTPS port is not open.'));
   }
+  renderCertificate();
   document.getElementById('sec-logout').hidden = !s.logged_in;
   document.getElementById('sec-logout-all').hidden = !s.sessions;
   document.getElementById('sec-count').textContent = s.logged_in ? '' : (s.sessions ? '' : 'No browser is logged in.');
+}
+let certTimer = null;
+function renderCertificate() {
+  const c = sec.certificate, msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name');
+  const until = c.expires ? new Date(c.expires * 1000).toLocaleDateString() : '';
+  document.getElementById('cert-state').textContent = c.name && c.expires
+    ? `In use for ${c.name}, valid until ${until} and renewed automatically (${sec.https_check === 'duckdns' ? 'checked through DuckDNS' : 'external port 443 must stay forwarded'}).` : '';
+  document.getElementById('cert-target').textContent = `${sec.box_address || 'the receiver'}, port ${sec.tls.port}`;
+  document.getElementById('cert-form').hidden = !!(c.name && c.expires);
+  document.getElementById('cert-stop-row').hidden = !c.name || c.busy;
+  document.getElementById('cert-get').disabled = c.busy;
+  if (!name.value) name.value = c.attempt || (!sec.inside && /[a-z]/i.test(location.hostname) ? location.hostname : '');
+  msg.className = c.error ? 'msg bad' : 'msg';
+  msg.textContent = c.busy ? 'Asking Let\'s Encrypt: this takes up to a few minutes…'
+    : c.error ? (c.name && c.expires ? 'The last renewal failed, and will be tried again: ' : '') + c.error : '';
+  clearTimeout(certTimer);
+  if (c.busy) certTimer = setTimeout(followCertificate, 2000);
+}
+const certCheck = () => document.querySelector('input[name="cert-check"]:checked').value;
+function certCheckChanged() {
+  const duck = certCheck() === 'duckdns';
+  document.getElementById('cert-port-help').hidden = duck;
+  document.getElementById('cert-duck-help').hidden = document.getElementById('cert-token-row').hidden = !duck;
+  document.getElementById('cert-name').placeholder = duck ? 'myhome.duckdns.org' : 'myhome.example.org';
+}
+async function followCertificate() {  // only this part: the password form above may be in use
+  try { const s = await api('security'); sec.certificate = s.certificate; }
+  catch (e) { certTimer = setTimeout(followCertificate, 5000); return; }
+  if (sec.certificate.busy) renderCertificate(); else renderSecurity();
+}
+async function setCertificate(on) {
+  const msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name').value.trim();
+  if (on && !name) { msg.className = 'msg bad'; msg.textContent = 'Enter the internet name.'; return; }
+  if (!on && !confirm('Stop using this certificate? Browsers will warn again from outside.')) return;
+  try { sec = await api('security/certificate', on ? { name, check: certCheck(), token: certCheck() === 'duckdns' ? document.getElementById('cert-token').value : '' } : { name: '' });
+    document.getElementById('cert-token').value = '';
+    renderSecurity(); }
+  catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
 }
 function secChanged() {
   const on = document.getElementById('sec-lan').checked;

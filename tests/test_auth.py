@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from boxstubs import ROOT_PASSWORD, FakeBox, Request
-from BoxDeck import auth, web, xtream
+from BoxDeck import acme, auth, web, xtream
 
 OUTSIDE = "203.0.113.7"  # a public address (documentation range)
 HOME = "192.168.52.10"
@@ -304,7 +304,8 @@ class Https(Base):
                     mock.patch.object(reactor, "listenSSL", lambda port, site, opts: calls.append((port, opts)), create=True):
                 web.listen_tls(web.Root())
             self.assertEqual(calls[0][0], 8443)
-            self.assertEqual(calls[0][1], ("tls options", self.PEM + b"\nKEY"))
+            self.assertEqual(calls[0][1].pem, self.PEM + b"\nKEY")
+            self.assertIs(calls[0][1].picker, acme.pick)
             self.assertEqual((web.TLS["listening"], web.TLS["fingerprint"]), (True, auth.fingerprint(self.PEM)))
             with mock.patch.object(auth, "tls_files", side_effect=OSError("openssl failed")):
                 web.listen_tls(web.Root())

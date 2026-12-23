@@ -130,6 +130,7 @@ root's password with HTTP Basic (user `root`).
 | `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
+| `POST security/certificate` | `{"name": "myhome.example.org", "check": "port"}` (or `"check": "duckdns", "token": "…"`) asks Let's Encrypt for a trusted certificate, in the background: `GET security`'s `certificate` tells how it goes (`busy`, `error`, `name`, `expires`). `{"name": ""}` stops using it. With `"test": true`, a rehearsal on Let's Encrypt's test service: nothing is kept (`tested`) |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 401 (log in first: `"login": true`),
 403 (outside over plain HTTP, wrong password, or another site's page), 409 (busy), 415 (not JSON),
@@ -145,13 +146,29 @@ is needed, unless the Security screen's "Ask for the root password inside the ho
 ticked. IPTV addresses keep their profile logins either way; channel logos and icons stay open.
 
 - Outside access: on the router, forward TCP port 8443 (external) to 192.168.52.184 port 8443, then
-  open `https://<home's internet address or DDNS name>:8443/`. Only that port: OpenWebif (80) and
+  open `https://<home's internet address or DDNS name>:8443/`. Forward only to that port of the box: OpenWebif (80) and
   BoxDeck's plain port (8099) ask no password inside the home network, FTP (21) and telnet (23)
   send the root password unencrypted, and SSH (22), though encrypted, would let anyone try to
   guess the root password. The
   certificate is BoxDeck's own (EC P-256, 10 years, made on first start in
   `/etc/enigma2/boxdeck-tls.*`): browsers warn on the first visit; the Security screen shows its
   SHA-256 fingerprint to check against.
+- Trusted certificate (`acme.py`, no other program needed): on the Security screen, give the home's
+  internet name and press "Get the certificate"; browsers then open that name without a warning.
+  Let's Encrypt checks that the name is yours, at each renewal too, in the way chosen there:
+  - **Port 443**: forward external TCP port 443 to 192.168.52.184 port 8443 and keep it (ACME's
+    tls-alpn-01; Let's Encrypt allows no other port for it, and port 80 stays closed). The address is
+    then `https://<name>/`.
+  - **DuckDNS**: for a duckdns.org name that already leads to your home, with its account's token
+    (ACME's dns-01). 443 stays free for something else: any outside port can be forwarded to the
+    box's 8443. The token is kept in `/etc/enigma2/boxdeck-duckdns.token` (root only) and never sent
+    back to the page; it can change every name of the account, so an account of its own is safer.
+    BoxDeck doesn't update the name's address.
+
+  The certificate is renewed in the last third of its life; a failure keeps the current one, is shown
+  on the screen and is tried again 12 hours later. By any other name or address, BoxDeck's own
+  certificate is used. The name appears in public certificate lists. Files:
+  `/etc/enigma2/boxdeck-acme.pem` and `boxdeck-acme.key` (root only).
 - Logging in (the login page, `/login`) gives a cookie for 30 days (HttpOnly, SameSite=Strict,
   Secure over HTTPS). Logins are kept in `/etc/enigma2/boxdeck-sessions.json` (hashed; root only),
   so they survive TV interface restarts, and end when the root password changes. 5 wrong passwords
@@ -280,7 +297,7 @@ switch).
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.

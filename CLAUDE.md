@@ -43,6 +43,13 @@ rebinding). Keep this rule for every new page or action: it goes through `guard(
 unless it is in `OPEN_PATHS`. Testing "outside" for real needs the VPN off (over the VPN the
 public address is reached through the tunnel, as inside).
 
+Trusted certificate (`acme.py`): the user chose BoxDeck asking Let's Encrypt itself over a proxy
+(they use Caddy on another machine). The user is fine with external 443
+forwarded to 8443 for Let's Encrypt's check, but wants people installing the plugin to have a choice
+(443 may be in use): hence the DuckDNS check. The name is typed
+on the Security screen and kept only on the box: never put it in the repo. Try changes with
+`"test": true` first (Let's Encrypt limits real requests).
+
 Still to discuss with the user:
 - OpenWebif on port 80 has its own auth setting (`auth`), off: inside the home network it is open
   (its own remote, streams, settings). It isn't forwarded, so not reachable from outside.

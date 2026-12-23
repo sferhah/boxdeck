@@ -79,14 +79,14 @@ class Api(resource.Resource):
     def security(request: Request) -> Json:
         """The Security screen: auth's facts, the HTTPS port, and the box's own address on the home
         network (where a router port forward must point; the browser may know it by another name)."""
-        from . import auth
-        return dict(auth.status(request), tls=dict(TLS), own_port=dict(OWN_PORT),
+        from . import acme, auth
+        return dict(auth.status(request), tls=dict(TLS), certificate=dict(acme.STATE), own_port=dict(OWN_PORT),
                     box_address=str(getattr(request.getHost(), "host", "") or ""))
 
     def dispatch(self, ctl: Controller, method: str, path: str, body: Json, request: Request = None) -> object:
         """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
-        if route[1] in ("login", "logout", "logout/all", "session", "security"):
+        if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate"):
             from . import auth
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
@@ -104,6 +104,16 @@ class Api(resource.Resource):
                     auth.login(request, str(body.get("password") or ""))
                 auth.save_settings(lan_login=want)
                 log("auth: password inside the home network %s" % ("on" if want else "off"))
+                return self.security(request)
+            if route == ("POST", "security/certificate"):  # {"name", "check": "port" or "duckdns", "token"}; name "" to stop
+                from . import acme
+                if not body.get("name"):
+                    acme.forget()
+                elif not TLS["listening"]:
+                    raise Busy("The HTTPS port is not open")
+                else:  # "test": true: a rehearsal, nothing kept
+                    acme.request(str(body["name"]), str(body.get("check") or "port"), str(body.get("token") or ""),
+                                 bool(body.get("test")))
                 return self.security(request)
         if route[1].startswith("signal"):
             if ctl.signal is None:
@@ -561,8 +571,9 @@ def listen_own_port(root: "Root") -> None:
 
 def listen_tls(root: "Root") -> None:
     """The HTTPS port, the way in from outside the home network (through a router port forward):
-    the same site, with BoxDeck's own certificate. A failure goes to TLS."""
-    from . import auth
+    the same site, with BoxDeck's own certificate, or Let's Encrypt's for the box's internet name
+    (acme.py). A failure goes to TLS."""
+    from . import acme, auth
     try:
         from twisted.internet import reactor, ssl
         key, cert = auth.tls_files()
@@ -570,6 +581,7 @@ def listen_tls(root: "Root") -> None:
         reactor.listenSSL(TLS["port"], server.Site(_Wrapper(root)), options)
         TLS.update(listening=True, error=None, fingerprint=auth.fingerprint(cert))
         log("listening on port %d (HTTPS)" % TLS["port"])
+        acme.start(options)
     except Exception as e:
         TLS.update(listening=False, error="HTTPS port %d could not be opened: %s" % (TLS["port"], e))
         log("could not listen on %d (HTTPS): %s" % (TLS["port"], e))
