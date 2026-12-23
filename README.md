@@ -67,7 +67,10 @@ through the receiver's menus with the remote. The rest was added bit by bit, par
 with, didn't work well on my receiver, a Novaler Multibox 4K PRO:
 
 - **Its on-screen remote** never worked for me.
-- **Its M3U links** play only channels a tuner can reach at that moment. On this receiver with one
+- **Its M3U lists** can't be read by most of the IPTV apps I tried; BoxDeck's lists work in them. A likely
+  reason: OpenWebif puts a line meant for VLC (`#EXTVLCOPT`) between each channel's name and its
+  address, where many apps expect the address.
+- **The links in those lists** play only channels a tuner can reach at that moment. On this receiver with one
   dish cable and the TV on, only the TV's own channel played out of 6 tried; in standby all 6 did. BoxDeck
   switches the receiver to the channel first, so all 6 played with the TV on (the TV changes channel too).
 - **Its TV guide** shows some accents wrongly (`ActualitÃ©s` for `Actualités`), when a broadcaster
@@ -91,7 +94,7 @@ feature, not that it was tried on this receiver.
 | Recordings: play, rename, move, delete | ❌ | ✅ |
 | Message on the TV, sleep timer, media player | ❌ | ✅ |
 | **IPTV apps** | | |
-| Channels as an M3U list | ✅ | ➖ channels a tuner can reach (see above) |
+| Channels as an M3U list | ✅ | ➖ not read by most apps I tried (see above) |
 | TV guide as XMLTV | ✅ | ✅ |
 | Xtream Codes login | ✅ | ❌ |
 | A login for each app, with its own lists and quality | ✅ | ❌ |
