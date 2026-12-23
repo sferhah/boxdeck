@@ -47,7 +47,9 @@ To remove it: `opkg remove enigma2-plugin-extensions-boxdeck`, then restart the 
 settings stay in `/etc/enigma2/boxdeck-*`.
 
 **Tested only on the Novaler Multibox 4K PRO**, with openATV 8.1 (Python 3.14) and, from version 1.0.1,
-OpenPLi 9.2 (Python 3.9; switching the softcam and the trusted certificate not tried there). Other
+OpenPLi 9.2 (Python 3.9; switching the softcam and the trusted certificate not tried there). EGAMI 10.5
+(Python 3.12) mostly works: it starts its softcams its own way, so the softcam screen shows none there;
+the trusted certificate, scans and removing plugins weren't tried. Other
 receivers and images are untested: the softcam screen expects softcams started by
 `/etc/init.d/softcam.*` scripts, and the Watch page's HD, SD and Low qualities need a receiver that can transcode. Please
 [report](https://github.com/sferhah/boxdeck/issues) what works and what doesn't, with the receiver and
@@ -402,7 +404,9 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
 - The position a network announces is not trusted on its own: on 7°W one network announces 0°,
   and transponders such as 10971 H exist on both 7°W and 8°W. Candidates are the satellites
   within 1.5° of the announced position and of the satellite whose transponder locked; each is
-  scored by probing transponders only it carries. Without a confirmed winner the port is reported
+  scored by probing transponders only it carries. The one with the most evidence wins (the announced
+  position counts as one more lock), not the best ratio: with an old satellites.xml, a wrong
+  satellite can have a single transponder to try and score 1 out of 1. Without a confirmed winner the port is reported
   "not confirmed" and the proposal leaves it empty.
 - The signal strength reading is 0 whenever there is no lock on this tuner (avl62x1), so an
   empty port can't be skipped early.

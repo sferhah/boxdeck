@@ -331,6 +331,20 @@ def identify(job: Job) -> Info:
 
 # ---------------------------------------------------------------- detection
 
+def rank(scores: list[Info], hint: int | None, centre: int) -> Info | None:
+    """Sort the candidates, best first, and return the one the port sees (None if too ambiguous).
+    The amount of evidence comes first: the transponders that locked, and the position the network
+    announces as one more. The share of locks only separates equals: a satellite with a single
+    transponder of its own to try would get 1 out of 1 by chance, ahead of the right one with 2 out of
+    4 (seen on 7W with an old satellite list, taken for 25.5E)."""
+    def key(s: Info) -> tuple[float, float, int]:
+        announced = hint is not None and pos_dist(s["orbital"], hint) <= 3
+        return (-(s["hits"] + announced), -(s["hits"] / s["tried"] if s["tried"] else 0), pos_dist(s["orbital"], centre))
+    scores.sort(key=key)
+    best = scores[0] if scores else None
+    return best if best and best["confirmed"] > 0 else None  # first without its own confirmation: ambiguous
+
+
 def confirm(fd: int, job: Job, sats: Satellites, port: int, pname: str, hint: int | None, probe_sat: int,
             locked_tp: Transponder) -> tuple[Info | None, list[Info]]:
     """Decide which satellite a port sees. Candidates: satellites near the position the network
@@ -341,7 +355,6 @@ def confirm(fd: int, job: Job, sats: Satellites, port: int, pname: str, hint: in
     nearby = set(near(probe_sat))
     if hint is not None:
         nearby |= set(near(hint))
-    centre = probe_sat
     cands = sorted(nearby, key=lambda q: (min(pos_dist(q, probe_sat), pos_dist(q, hint) if hint is not None else 9999), q))[:8]
     scores: list[Info] = []
     for p in cands:
@@ -355,11 +368,7 @@ def confirm(fd: int, job: Job, sats: Satellites, port: int, pname: str, hint: in
         listed = any(same_tp(locked_tp, t) for t in sats[p]["tps"])
         scores.append({"orbital": p, "name": sats[p]["name"], "hits": hits + listed, "tried": len(tps) + listed,
                        "confirmed": hits})
-    scores.sort(key=lambda s: (-(s["hits"] / s["tried"] if s["tried"] else 0), -s["hits"], pos_dist(s["orbital"], centre)))
-    best = next((s for s in scores if s["confirmed"] > 0), None)
-    if best is not None and best is not scores[0] and scores[0]["confirmed"] == 0:
-        best = None  # a candidate without its own confirmation ranks first: too ambiguous
-    return best, scores
+    return rank(scores, hint, probe_sat), scores
 
 
 def detect(job: Job) -> None:

@@ -15,6 +15,7 @@ Needs: python -m pip install --user paramiko
 import getpass
 import glob
 import os
+import shlex
 import sys
 
 import paramiko
@@ -50,6 +51,21 @@ def log_in():
         return connect(password=getpass.getpass(f"{user}@{host} password: "), allow_agent=False)
 
 
+def put(data, path):
+    try:
+        sftp = c.open_sftp()
+    except (paramiko.SSHException, EOFError):  # no SFTP server on the box (EGAMI 10.5)
+        stdin, out, err = c.exec_command("cat > " + shlex.quote(path))
+        stdin.write(data)
+        stdin.channel.shutdown_write()
+        if out.channel.recv_exit_status():
+            sys.exit(f"Could not write {path}: " + err.read().decode("utf-8", "replace"))
+        return
+    with sftp.open(path, "wb") as f:
+        f.write(data)
+    sftp.close()
+
+
 c = log_in()
 
 args = sys.argv[1:]
@@ -58,10 +74,7 @@ while args and args[0] == "--put":
         data = src.read()
     if b"\0" not in data:  # text: LF endings for the box; binaries (PNG...) as they are
         data = data.replace(b"\r\n", b"\n")
-    sftp = c.open_sftp()
-    with sftp.open(args[2], "wb") as f:
-        f.write(data)
-    sftp.close()
+    put(data, args[2])
     args = args[3:]
 
 if args:

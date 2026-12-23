@@ -38,7 +38,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   cryptography 3.3. Every plugin file starts with `from __future__ import annotations` (a test checks
   it). Never use `reactor.callLater`: on OpenPLi it can fire late or never; use `core.Later`. The test
   suite also runs on the box itself, with its own Python: copy `plugin tests tools deploy.ps1 LICENSE`
-  to a folder in /tmp there and run `python3 tests/run.py`.
+  to a folder in /tmp there and run `python3 tests/run.py`. EGAMI 10.5 (slot 3) has Python 3.12 without
+  `unittest` (take it from its feed's python3-unittest package into /tmp), no SFTP server (`sshrun.py`
+  copes), a satellites.xml of 2024, and softcams in `/usr/emu_scripts/EGcam_*.sh`, not `softcam.*`.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 
