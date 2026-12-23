@@ -1123,8 +1123,8 @@ function renderSecurity() {
   const t = s.tls, https = document.getElementById('sec-https');
   if (t.listening) {
     const trusted = s.certificate.name && s.certificate.expires;
-    const fp = [trusted ? `Opened by any name or address other than ${s.certificate.name}, it uses BoxDeck's own certificate, so a browser warns: check that its SHA-256 fingerprint is `
-                        : 'The certificate is BoxDeck\'s own, so a browser warns on its first visit: check that its SHA-256 fingerprint is ',
+    const fp = [...(trusted ? ['Opened by any name or address other than ', el('span', { class: 'tag' }, s.certificate.name), ', it uses BoxDeck\'s own certificate, so a browser warns: check that its SHA-256 fingerprint is ']
+                        : ['The certificate is BoxDeck\'s own, so a browser warns on its first visit: check that its SHA-256 fingerprint is ']),
                 el('code', { style: 'word-break:break-all' }, t.fingerprint), '.'];
     https.replaceChildren(...(!s.inside
       ? [`This browser is outside the home network and reaches BoxDeck at `, el('b', {}, `https://${location.host}/`), '. ', ...fp]
@@ -1141,8 +1141,8 @@ let certTimer = null;
 function renderCertificate() {
   const c = sec.certificate, msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name');
   const until = c.expires ? new Date(c.expires * 1000).toLocaleDateString() : '';
-  document.getElementById('cert-state').textContent = c.name && c.expires
-    ? `In use for ${c.name}, valid until ${until} and renewed automatically (${sec.https_check === 'duckdns' ? 'checked through DuckDNS' : 'external port 443 must stay forwarded'}).` : '';
+  document.getElementById('cert-state').replaceChildren(...(c.name && c.expires
+    ? ['In use for ', el('span', { class: 'tag' }, c.name), ` valid until ${until} and renewed automatically (${sec.https_check === 'duckdns' ? 'checked through DuckDNS' : 'external port 443 must stay forwarded'}).`] : []));
   document.getElementById('cert-target').textContent = `${sec.box_address || 'the receiver'}, port ${sec.tls.port}`;
   document.getElementById('cert-form').hidden = !!(c.name && c.expires);
   document.getElementById('cert-stop-row').hidden = !c.name || c.busy;
