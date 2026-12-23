@@ -88,7 +88,7 @@ class Systems(unittest.TestCase):
         os.makedirs(self.work)
         self.mounts = 0
         real_open = open
-        fakes = {"CMDLINE": cmdline, "BOOT": self.bootdir, "SYS_BLOCK": self.sys, "WORK": self.work, "MEMINFO": os.path.join(d, "none"),
+        fakes = {"CMDLINE": cmdline, "BOOT": self.bootdir, "SYS_BLOCK": self.sys, "WORK": self.work, "MEMINFO": os.path.join(d, "none"), "SHADOW": os.path.join(d, "shadow"),
                  "mount": self.mount, "unmount": self.unmount, "_free": lambda where: (self.free, 5000 * slots.MB),
                  "size_of": lambda root: 100 * slots.MB, "_is_block": lambda p: os.path.exists(self.real(p)),
                  "open": lambda p, *a, **k: real_open(self.real(p), *a, **k)}
@@ -411,13 +411,37 @@ class Installing(Systems):
         os.makedirs(sshkeys.SSH_DIR)
         self.write(sshkeys._path(), KEY + "\n")
         self.put("linuxrootfs3/etc/old", "")
-        code, line = self.install(3, image(), keys=True, boxdeck=True)
-        self.assertEqual((code, line), (0, "@done NewOS 1.0 is installed, with BoxDeck and your SSH keys"), self.out)
+        code, line = self.install(3, image(), keys=True, boxdeck=True, root_password=True)
+        self.assertEqual((code, line), (0, "@done NewOS 1.0 is installed, with BoxDeck, your root password and your SSH keys"), self.out)
         self.assertFalse(self.there("linuxrootfs3/etc/old"))
         self.assertEqual(self.read("linuxrootfs3/home/root/.ssh/authorized_keys"), KEY + "\n")
         self.assertTrue(self.there("linuxrootfs3/%s/web/index.html" % slots.PLUGIN_PLACE))
         self.assertFalse(self.there("linuxrootfs3/%s/__pycache__" % slots.PLUGIN_PLACE))
         self.assertTrue(slots.summary()["slots"][2]["boxdeck"])
+
+    def test_the_root_password_comes_along(self):
+        shadow = "daemon:*:1:0:99999:7:::\nroot:$6$theirs$x:0:0:99999:7:::\nftp:!:1::::::\n"
+        files = [("etc/shadow", shadow), ("etc/passwd", "root:x:0:0:root:/home/root:/bin/sh\n")]
+        plain = image(extra=[f for f in files])  # etc/passwd twice: the last one stays, as with tar
+        self.assertEqual(self.install(4, plain, root_password=True), (0, "@done NewOS 1.0 is installed, with your root password"), self.out)
+        with open(slots.SHADOW) as f:
+            mine = next(l for l in f.read().splitlines() if l.startswith("root:")).split(":")
+        self.assertTrue(mine[1].startswith("$6$"))
+        self.assertEqual(self.read("linuxrootfs4/etc/shadow"), shadow.replace("$6$theirs$x:0:", "%s:%s:" % (mine[1], mine[2])))
+        self.assertEqual(self.install(3, plain)[0], 0)  # not asked for
+        self.assertEqual(self.read("linuxrootfs3/etc/shadow"), shadow)
+        self.assertNotIn(mine[1], self.out)
+
+    def test_the_root_password_elsewhere(self):
+        root = os.path.join(self.part, "linuxrootfs3")
+        self.put("linuxrootfs3/etc/passwd", "root::0:0:root:/home/root:/bin/sh\nnobody:x:9:9::/:\n")  # no shadow file
+        self.assertTrue(slots.copy_password(root))
+        self.assertRegex(self.read("linuxrootfs3/etc/passwd"), r"^root:\$6\$[^:]+:0:0:root:/home/root:/bin/sh\nnobody:x:9:9::/:\n$")
+        self.put("linuxrootfs3/etc/passwd", "root:x:0:0:root:/home/root:/bin/sh\n")
+        with self.assertRaisesRegex(slots.Failed, "where they should be"):
+            slots.copy_password(root)
+        self.write(slots.SHADOW, "root::20000:0:99999:7:::\n")  # none here: nothing to give
+        self.assertFalse(slots.copy_password(root))
 
     def test_refused_before_anything_is_deleted(self):
         link = tarfile.TarInfo("./etc/way")

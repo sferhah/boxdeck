@@ -41,6 +41,7 @@ BOOT = "/boot"
 BOOT_PARTITION = "bootoptions"  # the boot partition's name, for systems that don't mount it
 SYS_BLOCK = "/sys/class/block"
 MEMINFO = "/proc/meminfo"
+SHADOW = "/etc/shadow"  # the running system's passwords, as hashes
 WORK = "/tmp/boxdeck-image"  # the image file while it is checked and unpacked
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 PLUGIN_PLACE = "usr/lib/enigma2/python/Plugins/Extensions/BoxDeck"
@@ -719,7 +720,50 @@ def _write_kernel(device: str, data: bytes) -> None:
         raise Failed("the kernel written differs from the image's")
 
 
-def _extras(root: str, keys: bool, boxdeck: bool) -> list[str]:
+def _root_line(path: str) -> list[str]:
+    """root's line of a passwd or shadow file, in its fields; [] if there is none."""
+    return next((l.split(":") for l in _text(path).splitlines() if l.startswith("root:")), [])
+
+
+def copy_password(root: str) -> bool:
+    """Give another system this one's root password (its hash, as it is); False if this one has none."""
+    mine = _root_line(SHADOW)
+    if len(mine) < 3 or not mine[1].startswith("$"):
+        return False
+    account = _root_line(os.path.join(root, "etc/passwd"))
+    if len(account) < 2:
+        raise Failed("it has no root account")
+    in_shadow = account[1] == "x"
+    path = _inside(root, "etc/shadow" if in_shadow else "etc/passwd")
+    if os.path.islink(path) or not _root_line(path):
+        raise Failed("its passwords aren't where they should be")
+    with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
+        lines = f.read().split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith("root:"):
+            fields = line.split(":")
+            fields[1] = mine[1]
+            if in_shadow and len(fields) > 2:
+                fields[2] = mine[2]  # the day it was chosen: 0 would ask for another at the first login
+            lines[i] = ":".join(fields)
+    was, new = os.stat(path), path + ".boxdeck"
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+            f.write("\n".join(lines))
+            f.flush()
+            os.fsync(f.fileno())
+        if hasattr(os, "chown"):
+            os.chown(new, was.st_uid, was.st_gid)
+        os.chmod(new, stat.S_IMODE(was.st_mode))
+        os.replace(new, path)  # at once: never half a file
+    except OSError:
+        os.unlink(new)
+        raise
+    return True
+
+
+def _extras(root: str, keys: bool, boxdeck: bool, password: bool) -> list[str]:
     """What the new system gets from the running one; a failure here doesn't spoil the installation."""
     added = []
 
@@ -736,13 +780,15 @@ def _extras(root: str, keys: bool, boxdeck: bool) -> list[str]:
                 shutil.rmtree(target)
             shutil.copytree(PLUGIN_DIR, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         attempt("BoxDeck", copy)
+    if password:
+        attempt("your root password", lambda: copy_password(root))
     if keys:
         from . import sshkeys
         attempt("your SSH keys", lambda: sshkeys.copy_to(root))
     return added
 
 
-def install(folder: str, source: str, models: set[str], keys: bool, boxdeck: bool, progress: Progress) -> str:
+def install(folder: str, source: str, models: set[str], keys: bool, boxdeck: bool, password: bool, progress: Progress) -> str:
     """source: an address, or the path of an uploaded file."""
     with layout() as l:  # a mistake shows before a long download
         _changeable(l, folder)
@@ -754,12 +800,12 @@ def install(folder: str, source: str, models: set[str], keys: bool, boxdeck: boo
     try:
         with zipfile.ZipFile(path) as image:
             package = Package(image, models, progress)
-            return _install(folder, package, keys, boxdeck, progress)
+            return _install(folder, package, keys, boxdeck, password, progress)
     except (zipfile.BadZipFile, tarfile.TarError, EOFError, zlib.error) as e:
         raise Failed("The image file is damaged: %s" % e) from None
 
 
-def _install(folder: str, package: Package, keys: bool, boxdeck: bool, progress: Progress) -> str:
+def _install(folder: str, package: Package, keys: bool, boxdeck: bool, password: bool, progress: Progress) -> str:
     with layout() as l:  # again: time has passed
         _changeable(l, folder)
         root, entry = l.path(folder), l.entries[folder]
@@ -796,7 +842,7 @@ def _install(folder: str, package: Package, keys: bool, boxdeck: bool, progress:
             os.rename(stage, root)
             progress.step("Writing its kernel", 92, 95)
             _write_kernel(str(entry["kernel"]), package.kernel)
-            added = _extras(root, keys, boxdeck)
+            added = _extras(root, keys, boxdeck, password)
             progress.step("Making sure everything is written", 95, 100)
             _sync()
             os.unlink(os.path.join(root, UNFINISHED))  # last: only now is it a system
@@ -808,7 +854,7 @@ def _install(folder: str, package: Package, keys: bool, boxdeck: bool, progress:
                 else ", and that system won't start until it is installed again", e)) from None
         finally:
             _drop_stage(l)
-        return "%s is installed%s" % (package.name, ", with %s" % " and ".join(added) if added else "")
+        return "%s is installed%s" % (package.name, ", with %s" % " and ".join(filter(None, [", ".join(added[:-1]), added[-1]])) if added else "")
 
 
 def _drop_stage(l: Layout) -> None:
@@ -837,7 +883,7 @@ def main(order: Json) -> int:
             done = remove(str(order["folder"]), progress)
         else:
             done = install(str(order["folder"]), str(order["source"]), set(order.get("models") or []),
-                           bool(order.get("keys")), bool(order.get("boxdeck")), progress)
+                           bool(order.get("keys")), bool(order.get("boxdeck")), bool(order.get("root_password")), progress)
         _say("done", done)
         return 0
     except Cancelled:

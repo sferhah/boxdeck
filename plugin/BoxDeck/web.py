@@ -163,7 +163,7 @@ class Api(resource.Resource):
                     return images.open_upload(int(body["size"]))
                 if path == "images/remove":  # {"id", "confirm": its name}
                     return {"job": images.remove(body).to_dict()}
-                if path == "images/install":  # {"id", "confirm", "url" or "upload": token, "keys", "boxdeck"}
+                if path == "images/install":  # {"id", "confirm", "url" or "upload": token, "keys", "boxdeck", "root_password"}
                     return {"job": images.install(body).to_dict()}
         if route[1].startswith("signal"):
             if ctl.signal is None:

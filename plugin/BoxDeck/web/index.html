@@ -280,6 +280,7 @@
         <div class="row" id="img-file-row"><label>File (.zip) <input type="file" id="img-file" accept=".zip"></label></div>
         <div class="row" id="img-url-row"><label>Address <input type="text" id="img-url" placeholder="https://…/image.zip" autocapitalize="none" spellcheck="false"></label></div>
         <div class="row"><label class="tick"><input type="checkbox" id="img-boxdeck" checked> Put BoxDeck in it, to come back from there</label></div>
+        <div class="row"><label class="tick"><input type="checkbox" id="img-samepass" checked> Use this image's root password in it</label></div>
         <div class="row"><label class="tick"><input type="checkbox" id="img-keys" checked> Put this system's SSH keys in it</label></div>
       </div>
       <div class="row" id="img-back-row"><label class="tick"><input type="checkbox" id="img-back" checked> <span id="img-back-text"></span></label></div>
@@ -1357,7 +1358,7 @@ async function saveImage(event) {
       return;
     }
     if (what === 'install') {
-      body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked;
+      body.root_password = document.getElementById('img-samepass').checked; body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked;
       if (from === 'file') body.upload = await sendImage(file, password, msg); else body.url = v('img-' + from);
     }
     const job = (await api('images/' + what, body)).job;

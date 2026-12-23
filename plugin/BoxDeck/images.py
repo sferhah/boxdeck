@@ -433,7 +433,8 @@ def install(body: Json) -> Job:
     models = _models(slots.summary()["models"])
     return _begin({"action": "install", "id": folder},
                   {"do": "install", "folder": folder, "source": _source(body), "models": models,
-                   "keys": body.get("keys") is True, "boxdeck": body.get("boxdeck") is True}, "Installing a system")
+                   "keys": body.get("keys") is True, "boxdeck": body.get("boxdeck") is True,
+                   "root_password": body.get("root_password") is True}, "Installing a system")
 
 
 def abort() -> bool:
