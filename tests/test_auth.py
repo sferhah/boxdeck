@@ -252,6 +252,99 @@ class Posts(Base):
             self.assertEqual(req.code, code, origin)
 
 
+class ChangePassword(Base):
+    NEW = "a much longer one: é$"
+
+    def change(self, current, new, **kw):
+        return self.api("POST", "security/password", {"current": current, "new": new}, **kw)
+
+    def shadow(self, field):
+        with open(auth.SHADOW, "w", newline="") as f:
+            f.write("daemon:*:20000:0:99999:7:::\nroot:%s:20000:0:99999:7:::\nsam:$6$a$b:1::::::\n" % field)
+
+    def raw(self):
+        with open(auth.SHADOW, encoding="utf-8") as f:
+            return f.read()
+
+    def test_changes_only_roots_line_and_ends_the_other_logins(self):
+        self.shadow(auth._root_hash())
+        mine = self.api("POST", "login", {"password": ROOT_PASSWORD})[2].cookies_in
+        other = dict(self.api("POST", "login", {"password": ROOT_PASSWORD})[2].cookies_in)
+        code, data, req = self.change(ROOT_PASSWORD, self.NEW, cookies=mine)
+        self.assertEqual((code, data), (200, {"changed": True}))
+        self.assertTrue(auth.check_password(self.NEW))
+        self.assertFalse(auth.check_password(ROOT_PASSWORD))
+        self.assertFalse(auth.logged_in(Request(cookies=other)))
+        self.assertTrue(auth.logged_in(Request(cookies=req.cookies_in)))
+        lines = self.raw().split("\n")
+        self.assertEqual((lines[0], lines[2], lines[3]), ("daemon:*:20000:0:99999:7:::", "sam:$6$a$b:1::::::", ""))
+        fields = lines[1].split(":")
+        self.assertEqual((fields[0], int(fields[2]), fields[3:]), ("root", int(time.time() // 86400), ["0", "99999", "7", "", "", ""]))
+        self.assertEqual(os.listdir(self.box.dir).count("shadow.boxdeck"), 0)
+        self.assertNotIn(self.NEW, self.raw())
+
+    def test_the_current_one_is_needed_even_inside_and_guessing_locks_out(self):
+        before = self.raw()
+        for _ in range(auth.MAX_FAILURES):
+            self.assertEqual(self.change("wrong", self.NEW)[0], 403)
+        self.assertEqual(self.change(ROOT_PASSWORD, self.NEW)[0], 429)
+        self.assertEqual(self.raw(), before)
+
+    def test_bad_new_ones(self):
+        before = self.raw()
+        for new in ("", "short", "x" * 129, "with a\nnew line", ROOT_PASSWORD):
+            self.assertEqual(self.change(ROOT_PASSWORD, new)[0], 400, new)
+        self.assertEqual(self.raw(), before)
+
+    def test_not_logged_in_stays_so(self):
+        req = self.change(ROOT_PASSWORD, self.NEW)[2]
+        self.assertEqual(req.cookies_set, [])
+
+    def test_basic_logins_with_the_old_one_end_at_once(self):
+        old = {b"Authorization": b"Basic " + base64.b64encode(("root:" + ROOT_PASSWORD).encode())}
+        self.assertTrue(auth.logged_in(Request(headers=old)))
+        self.change(ROOT_PASSWORD, self.NEW)
+        self.assertFalse(auth.logged_in(Request(headers=old)))
+
+    def test_the_first_password_of_a_box_without_one(self):
+        for field in ("", "*", "!", auth.sha512_crypt("", "abc")):
+            self.shadow(field)
+            self.assertEqual(auth.root_password(), "none", field)
+            for kw in ({"client": OUTSIDE, "secure": True}, {"host": b"evil.example.com"}):
+                self.assertEqual(self.change("", self.NEW, **kw)[0], 403)
+            self.assertEqual(auth.root_password(), "none")
+            self.assertEqual(self.change("", self.NEW)[0], 200)
+            self.assertEqual(auth.root_password(), "set")
+            self.assertTrue(auth.check_password(self.NEW))
+
+    def test_a_hash_it_cant_check_is_left_alone(self):
+        self.shadow("$y$j9T$abc$def")
+        self.assertEqual(auth.root_password(), "unknown")
+        self.assertEqual(self.change("x", self.NEW)[0], 400)
+        self.assertIn("$y$j9T$abc$def", self.raw())
+        os.remove(auth.SHADOW)
+        self.assertEqual(self.change("", self.NEW)[0], 400)
+
+    def test_a_failed_write_keeps_the_old_one(self):
+        before = self.raw()
+        with mock.patch.object(auth.os, "replace", side_effect=OSError("disk full")):
+            self.assertEqual(self.change(ROOT_PASSWORD, self.NEW)[0], 500)
+        self.assertEqual(self.raw(), before)
+        self.assertFalse(os.path.exists(auth.SHADOW + ".boxdeck"))
+
+    def test_a_short_one_is_told_only_to_those_logged_in(self):
+        self.box.set_root_password("short1")
+        cookies = self.api("POST", "login", {"password": "short1"})[2].cookies_in
+        self.assertTrue(self.api("GET", "security", cookies=cookies)[1]["weak_password"])
+        self.assertFalse(self.api("GET", "security")[1]["weak_password"])
+        cookies = self.change("short1", self.NEW, cookies=cookies)[2].cookies_in
+        self.assertFalse(self.api("GET", "security", cookies=cookies)[1]["weak_password"])
+
+    def test_from_outside_it_needs_the_login_first(self):
+        req = Request("POST", postpath=["security", "password"], client=OUTSIDE, secure=True)
+        self.assertEqual(web.guard(b"api", req, "/").why, "login")
+
+
 class SecurityScreen(Base):
     def test_status(self):
         code, data, _ = self.api("GET", "security", client=VPN)

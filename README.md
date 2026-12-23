@@ -130,6 +130,7 @@ root's password with HTTP Basic (user `root`).
 | `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
+| `POST security/password` | `{"current": "…", "new": "…"}` changes the box's root password (at least 10 characters). `current` is always needed, except on a box without a password, which takes its first one from inside the home network only |
 | `POST security/certificate` | `{"name": "myhome.example.org", "check": "port"}` (or `"check": "duckdns", "token": "…"`) asks Let's Encrypt for a trusted certificate, in the background: `GET security`'s `certificate` tells how it goes (`busy`, `error`, `name`, `expires`). `{"name": ""}` stops using it. With `"test": true`, a rehearsal on Let's Encrypt's test service: nothing is kept (`tested`) |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 401 (log in first: `"login": true`),
@@ -174,6 +175,10 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
   so they survive TV interface restarts, and end when the root password changes. 5 wrong passwords
   from one address lock it out for 15 minutes. The password is checked against `/etc/shadow`
   (SHA-512 crypt, written in `auth.py` since the box's Python has no `crypt` module).
+- The Security screen can change the root password, which SSH, FTP and telnet use too. It always asks
+  for the current one, even inside. New boxes often have none: the screen then says so and lets you
+  set the first one, from inside the home network only. Changing it ends every other login. A lost
+  password can't be recovered from BoxDeck.
 - Other sites' pages can't use the API through your browser: POSTs must be JSON (a form can't send
   that cross-site) and a foreign `Origin` is refused. Without a login, the box must be addressed by
   its IP or a local name (no dot, `.local`, `.lan`…): a public name needs the password, which

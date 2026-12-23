@@ -86,7 +86,7 @@ class Api(resource.Resource):
     def dispatch(self, ctl: Controller, method: str, path: str, body: Json, request: Request = None) -> object:
         """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
-        if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate"):
+        if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate", "security/password"):
             from . import auth
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
@@ -105,6 +105,8 @@ class Api(resource.Resource):
                 auth.save_settings(lan_login=want)
                 log("auth: password inside the home network %s" % ("on" if want else "off"))
                 return self.security(request)
+            if route == ("POST", "security/password"):  # {"current", "new"}: the box's root password
+                return auth.change_password(request, str(body.get("current") or ""), str(body.get("new") or ""))
             if route == ("POST", "security/certificate"):  # {"name", "check": "port" or "duckdns", "token"}; name "" to stop
                 from . import acme
                 if not body.get("name"):

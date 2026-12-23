@@ -32,6 +32,7 @@ TLS_CERT = "/etc/enigma2/boxdeck-tls.crt"
 COOKIE = b"boxdeck_session"
 SESSION_DAYS = 30
 MAX_FAILURES = 5  # wrong passwords from one address...
+MIN_PASSWORD = 10  # characters, for a new root password; a shorter one in use gets a warning
 LOCK_SECONDS = 15 * 60  # ...within this time lock it out for this time
 Request = Any
 
@@ -141,24 +142,26 @@ def sha512_crypt(password: str, salt: str, rounds: int | None = None) -> str:
     return prefix + s.decode("utf-8", "replace") + "$" + "".join(out)
 
 
-def _root_hash() -> str:
-    """root's password hash in /etc/shadow, or "" if it can't be read."""
+def _root_field() -> str | None:
+    """root's password field in /etc/shadow; None if there is none to read."""
     try:
-        with open(SHADOW, encoding="utf-8") as f:
+        with open(SHADOW, encoding="utf-8", errors="surrogateescape") as f:
             for line in f:
-                fields = line.split(":")
+                fields = line.rstrip("\n").split(":")
                 if fields[0] == "root" and len(fields) > 1:
                     return fields[1]
     except OSError as e:
         log("auth: can't read %s: %s" % (SHADOW, e))
-    return ""
+    return None
 
 
-def check_password(password: str) -> bool:
-    """True if password is root's (a "$6$" hash, as on this box; anything else is refused)."""
-    stored = _root_hash()
+def _root_hash() -> str:
+    return _root_field() or ""
+
+
+def _matches(password: str, stored: str) -> bool:
     parts = stored.split("$")
-    if not password or len(parts) < 4 or parts[1] != "6":
+    if len(parts) < 4 or parts[1] != "6":
         return False
     rounds = None
     if parts[2].startswith("rounds="):
@@ -167,7 +170,81 @@ def check_password(password: str) -> bool:
         rounds, salt = int(parts[2][7:]), parts[3]
     else:
         salt = parts[2]
-    return hmac.compare_digest(sha512_crypt(password, salt, rounds).encode(), stored.encode())
+    return hmac.compare_digest(sha512_crypt(password, salt, rounds).encode(), stored.encode("utf-8", "replace"))
+
+
+def root_password() -> str:
+    """"set", "none" (boxes come that way: an empty field, a locked one, or the empty password's hash),
+    or "unknown" (a kind of hash BoxDeck can't check, or no file to read)."""
+    stored = _root_field()
+    if stored is None:
+        return "unknown"
+    if stored.strip("*!") == "" or _matches("", stored):
+        return "none"
+    return "set" if stored.startswith("$6$") else "unknown"
+
+
+def check_password(password: str) -> bool:
+    """True if password is root's (a "$6$" hash, as on this box; anything else is refused)."""
+    return bool(password) and _matches(password, _root_hash())
+
+
+def _write_root_hash(hashed: str) -> None:
+    """Puts root's new hash in /etc/shadow: a full copy with only root's line changed takes the
+    file's place at once, so a power cut leaves the old file or the new one, never half of one."""
+    with open(SHADOW, encoding="utf-8", errors="surrogateescape", newline="") as f:
+        lines = f.read().splitlines(keepends=True)
+    found = False
+    for i, line in enumerate(lines):
+        fields = line.split(":")
+        if fields[0] == "root" and len(fields) > 2:
+            fields[1], fields[2] = hashed, str(int(time.time() // 86400))  # the day it was changed
+            lines[i], found = ":".join(fields), True
+    if not found:
+        raise OSError("no root line in %s" % SHADOW)
+    was = os.stat(SHADOW)
+    tmp = SHADOW + ".boxdeck"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+            f.write("".join(lines))
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, was.st_mode & 0o7777)
+        if hasattr(os, "chown"):
+            os.chown(tmp, was.st_uid, was.st_gid)
+        os.replace(tmp, SHADOW)
+    except OSError:
+        os.unlink(tmp)
+        raise
+
+
+def change_password(request: Request, current: str, new: str) -> Json:
+    """Changes the box's root password (SSH, FTP and telnet use it too). The current one is always
+    needed, even where BoxDeck asks for no login; a box without one takes its first from inside the
+    home network only. Ends every login; this browser, if it was logged in, gets a new one."""
+    state, ip = root_password(), client_ip(request)
+    if state == "unknown":
+        raise ValueError("BoxDeck can't check this box's root password: change it over SSH, with passwd")
+    if len(new) < MIN_PASSWORD:
+        raise ValueError("The new password needs at least %d characters" % MIN_PASSWORD)
+    if len(new) > 128 or any(ord(c) < 32 or ord(c) == 127 for c in new):
+        raise ValueError("The new password is too long, or has characters that can't be typed")
+    was_logged_in = logged_in(request)
+    if state == "set":
+        try_password(ip, current)
+        if new == current:
+            raise ValueError("The new password is the same as the current one")
+    elif not is_inside(ip) or not is_local_name(_hostname(request)):
+        raise Refused(403, "The first root password can only be set from inside the home network")
+    _write_root_hash(sha512_crypt(new, secrets.token_hex(8)))
+    if not check_password(new):  # read back from the file
+        raise OSError("the new password was not saved")
+    _basic_ok.clear()  # logins end by themselves (_password_tag)
+    if was_logged_in:
+        set_cookie(request, new_session(ip))
+    log("auth: root password changed from %s" % ip)
+    return {"changed": True}
 
 
 def _password_tag() -> str:
@@ -227,11 +304,13 @@ def _save_sessions(sessions: dict[str, Json]) -> None:
     _write_json(SESSIONS, {"password": _password_tag(), "sessions": sessions})
 
 
-def new_session(ip: str) -> str:
+def new_session(ip: str, weak: bool = False) -> str:
+    """weak: the password used is shorter than MIN_PASSWORD (only seen while it is typed)."""
     token = secrets.token_urlsafe(32)
     sessions = _load_sessions()
     now = time.time()
-    sessions[_digest(token)] = {"created": int(now), "expires": int(now + SESSION_DAYS * 86400), "from": ip}
+    sessions[_digest(token)] = {"created": int(now), "expires": int(now + SESSION_DAYS * 86400), "from": ip,
+                                 "weak": weak}
     _save_sessions(sessions)
     return token
 
@@ -314,7 +393,7 @@ def set_cookie(request: Request, token: str | None) -> None:
 def login(request: Request, password: str) -> Json:
     ip = client_ip(request)
     try_password(ip, password)
-    set_cookie(request, new_session(ip))
+    set_cookie(request, new_session(ip, weak=len(password) < MIN_PASSWORD))
     log("auth: login from %s" % ip)
     return {"logged_in": True}
 
@@ -360,10 +439,12 @@ def same_origin(request: Request) -> bool:
 
 def status(request: Request) -> Json:
     """The Security screen's facts about this client and the settings."""
-    ip = client_ip(request)
-    return {"client": ip, "inside": is_inside(ip), "https": bool(request.isSecure()),
+    ip, known = client_ip(request), logged_in(request)
+    # that the password is short is only told to those who know it
+    weak = known and any(s.get("weak") for s in _load_sessions().values())
+    return {"root_password": root_password(), "weak_password": weak, "min_password": MIN_PASSWORD, "client": ip, "inside": is_inside(ip), "https": bool(request.isSecure()),
             "local_name": is_local_name(_hostname(request)), "login_needed": login_needed(request),
-            "logged_in": logged_in(request), "sessions": session_count(), **settings()}
+            "logged_in": known, "sessions": session_count(), **settings()}
 
 
 # ---------------------------------------------------------------- HTTPS

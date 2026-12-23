@@ -77,7 +77,7 @@
   .seg button { border-radius:0; margin-left:-1px; }
   .seg button:first-child { border-radius:7px 0 0 7px; } .seg button:last-child { border-radius:0 7px 7px 0; }
   .off { display:none !important; }
-  select, input[type=search], input[type=text] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  select, input[type=search], input[type=text], input[type=password] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
   .bar > div { height:100%; background:var(--accent); width:0; transition:width .4s; }
   .msg { color:var(--muted); font-size:14px; min-height:1.4em; }
@@ -257,6 +257,18 @@
       <span class="hint" style="margin:0">to log this browser in at once</span></div>
     <div class="row" id="sec-save-row" hidden><button onclick="saveSecurity()">Save</button><button class="secondary" onclick="renderSecurity()">Cancel</button></div>
     <div class="msg" id="sec-msg" role="status"></div>
+    <h3 class="part">Root password</h3>
+    <p class="hint" id="pw-state">Loading…</p>
+    <div class="row" id="pw-open-row" hidden><button class="secondary" onclick="openPassword(true)">Change it</button></div>
+    <form id="pw-form" onsubmit="changePassword(event)" hidden>
+      <input type="text" name="username" value="root" autocomplete="username" hidden>
+      <div class="row" id="pw-current-row"><label>Current password <input type="password" id="pw-current" autocomplete="current-password"></label></div>
+      <div class="row"><label>New password <input type="password" id="pw-new" autocomplete="new-password"></label>
+        <label>Again <input type="password" id="pw-again" autocomplete="new-password"></label></div>
+      <p class="hint">Keep it somewhere safe: BoxDeck can't recover it. SSH, FTP and telnet will ask for the new one too, and other browsers will have to log in again.</p>
+      <div class="row"><button id="pw-save">Save the password</button><button type="button" class="secondary" id="pw-cancel" onclick="openPassword(false)">Cancel</button></div>
+    </form>
+    <div class="msg" id="pw-msg" role="status"></div>
     <h3 class="part">From outside</h3>
     <p class="hint" id="sec-https"></p>
     <p class="hint warn">On the router, forward only to BoxDeck's HTTPS port (8443). The box's other services aren't made for the internet: OpenWebif (port 80) and BoxDeck's plain port (8099) ask no password inside the home network; FTP (21) and telnet (23) send the root password unencrypted; SSH (22) is encrypted, but would let anyone try to guess the root password.</p>
@@ -1105,7 +1117,7 @@ function closeRestart() { document.getElementById('restart-dialog').close(); }
 let sec = null;
 async function loadSecurity() {
   try { sec = await api('security'); renderSecurity(); }
-  catch (e) { document.getElementById('cert-state').textContent = ''; document.getElementById('sec-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message))); }
+  catch (e) { document.getElementById('cert-state').textContent = document.getElementById('pw-state').textContent = ''; document.getElementById('sec-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message))); }
 }
 function renderSecurity() {
   const s = sec;
@@ -1134,11 +1146,51 @@ function renderSecurity() {
   } else {
     https.replaceChildren(el('span', { class: 'bad' }, t.error || 'The HTTPS port is not open.'));
   }
+  renderPassword();
   renderCertificate();
   document.getElementById('sec-logout').hidden = !s.logged_in;
   document.getElementById('sec-logout-all').hidden = !s.sessions;
   document.getElementById('sec-count').textContent = s.logged_in ? '' : (s.sessions ? '' : 'No browser is logged in.');
 }
+let pwOpen = false;
+function renderPassword() {
+  const s = sec, none = s.root_password === 'none', state = document.getElementById('pw-state');
+  state.className = none || s.weak_password ? 'hint warn' : 'hint';
+  state.textContent = none ? 'This box has no root password: anyone on the home network can take it over, and BoxDeck can\'t be used from outside. Choose one.'
+    : s.root_password === 'unknown' ? 'BoxDeck can\'t check this box\'s root password, so it can only be changed over SSH, with passwd.'
+    : s.weak_password ? `The root password is shorter than ${s.min_password} characters. It is what protects the box from the internet: choose a longer one.`
+    : 'The box\'s own password, also used for SSH, FTP and telnet.';
+  const can = s.root_password !== 'unknown', first = none && !s.inside;
+  document.getElementById('pw-form').hidden = !can || first || !(pwOpen || none);
+  document.getElementById('pw-open-row').hidden = !can || none || pwOpen;
+  document.getElementById('pw-current-row').hidden = document.getElementById('pw-cancel').hidden = none;
+}
+function openPassword(on) {
+  pwOpen = on;
+  for (const id of ['pw-current', 'pw-new', 'pw-again']) document.getElementById(id).value = '';
+  document.getElementById('pw-msg').textContent = '';
+  renderPassword();
+  if (on) document.getElementById('pw-current').focus();
+}
+async function changePassword(event) {
+  event.preventDefault();
+  const v = id => document.getElementById(id).value, msg = document.getElementById('pw-msg'), save = document.getElementById('pw-save');
+  const none = sec.root_password === 'none';
+  const wrong = !none && !v('pw-current') ? 'Enter the current password.'
+    : v('pw-new').length < sec.min_password ? `The new password needs at least ${sec.min_password} characters.`
+    : v('pw-new') !== v('pw-again') ? 'The two new passwords differ.' : '';
+  if (wrong) { msg.className = 'msg bad'; msg.textContent = wrong; return; }
+  save.disabled = true;
+  try {
+    await api('security/password', { current: v('pw-current'), new: v('pw-new') });
+    openPassword(false);
+    await loadSecurity();
+    msg.className = 'msg ok';
+    msg.textContent = 'The root password is changed.';
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  finally { save.disabled = false; }
+}
+
 let certTimer = null;
 function renderCertificate() {
   const c = sec.certificate, msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name');
