@@ -46,10 +46,13 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   first start after installing BoxDeck; not reproduced.
   Test the detection from zero (`POST apply` with `"configMode": "nothing"` first): satellites already
   set are probed first, which hides mistakes.
-- OpenViX 6.9 (slot 4 since 2026-12-23, a receiver maker's "backup" the user installed from the Images
+- OpenViX 6.9 (was in slot 4 on 2026-12-23, a receiver maker's "backup" the user installed from the Images
   screen): Python 3.14 with `unittest`, all fine. Its first start crashed once (signal 7): the plugin
   SubExtractorLite empties its own loaded `.so` when its version is old, not BoxDeck. Its root password
   was the backup's own; since 2026-12-23 it is the same as openATV's (`slots.copy_password`).
+- teamBlue 8.0 (slot 4 since 2026-12-23, replacing OpenViX; Novaler's "backup", installed by the user with
+  the buttons): Python 3.14 with `unittest`, all fine. The Watch page starts channels in 3-9 s, irregularly
+  (3-5 s on openATV), though BoxDeck gets the stream in 2-4 s: cause not found.
 - Images screen (2026-12-23, `images.py`, `slots.py`, README "Images"): only the multiboot kind of this
   box, since only that can be tested. `slots.py` runs on its own and imports nothing of Enigma2. Never
   weaken its checks before a deletion or a kernel write; test with `tests/test_images.py` first. A new
