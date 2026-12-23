@@ -27,8 +27,8 @@ BoxDeck is under the [MIT licence](LICENSE); `mpegts.js`, which it includes, is 
 
 ---
 
-The rest of this page is the detailed documentation, written around the receiver it was made on (a
-Novaler Multibox 4K PRO at 192.168.52.184: put your receiver's address instead).
+The rest of this page is the detailed documentation. In the addresses, `RECEIVER` stands for your
+receiver's own address on the home network. Timings and sizes were measured on the Multibox 4K PRO.
 
 This repository has:
 
@@ -36,30 +36,20 @@ This repository has:
   which satellite is on each DiSEqC switch port, applies the tuner setup, scans channels and checks
   favourites lists; it also logs the dish signal, serves IPTV profiles, switches the softcam,
   removes plugins with backups, plays channels in the browser and works as a remote.
-- The scripts used on 2026-12-21 before the plugin existed (kept for reference).
+- The tools to work on it, and a few scripts from before the plugin existed (kept for reference).
 
-Run everything from this folder in PowerShell. Needs: `python -m pip install --user paramiko`
-
-## Current result
-
-Only tuner A is cabled, through a DiSEqC switch:
-
-| Port | Satellite | Setting value |
-|------|-----------|---------------|
-| A | Nilesat 7°W | 3530 |
-| B | nothing | 3601 |
-| C | nothing | 3601 |
-| D | Astra 19.2°E | 192 |
-
-Tuner B is set to "not configured". OpenWebif "Zap before streaming" is on.
+Using the plugin needs only the package above. To work on it, run the scripts from this folder in
+PowerShell, after `python -m pip install --user paramiko`, and give your receiver's address first:
+`$env:SSH_HOST = 'RECEIVER'` (for `deploy.ps1` and `sshrun.py`; most scripts in `tools/` have the
+address written at their top).
 
 ## BoxDeck plugin
 
-Open **http://192.168.52.184:8099/**, the plugin's own port and its main address: it works
+Open `http://RECEIVER:8099/`, the plugin's own port and its main address: it works
 without OpenWebif, and the TV screen, its QR code and the IPTV profiles screen give it. Everything
 is at the top of that port: the page, `/api/`, `/watch`, `/remote`, and the IPTV addresses (port
 8099 only). OpenWebif gives plugins a folder on its port 80, so there it is
-http://192.168.52.184/boxdeck/…, which sends the browser to the same address at the top of port
+`http://RECEIVER/boxdeck/…`, which sends the browser to the same address at the top of port
 8099 (`/boxdeck/watch` → `:8099/watch`; 307, query kept).
 If another program has port 8099, port 80's `/boxdeck/` serves the plugin itself as the fallback:
 the page there and the TV screen then say so, and show that address (IPTV apps don't work
@@ -120,7 +110,7 @@ recording is running. Detection needs the tuner free: stop streams first.
 
 ### API
 
-All under `http://192.168.52.184:8099/api/` (or `https://…:8443/api/`), JSON in and out. POSTs
+All under `http://RECEIVER:8099/api/` (or `https://…:8443/api/`), JSON in and out. POSTs
 must send `Content-Type: application/json`. When a login is needed (see Security), scripts send
 root's password with HTTP Basic (user `root`).
 
@@ -177,7 +167,7 @@ the HTTPS address. **Inside** (any private address: the home network and a VPN i
 is needed, unless the Security screen's "Ask for the root password inside the home network too" is
 ticked. IPTV addresses keep their profile logins either way; channel logos and icons stay open.
 
-- Outside access: on the router, forward TCP port 8443 (external) to 192.168.52.184 port 8443, then
+- Outside access: on the router, forward TCP port 8443 (external) to the receiver's port 8443, then
   open `https://<home's internet address or DDNS name>:8443/`. Forward only to that port of the box: OpenWebif (80) and
   BoxDeck's plain port (8099) ask no password inside the home network, FTP (21) and telnet (23)
   send the root password unencrypted, and SSH (22), though encrypted, would let anyone try to
@@ -188,7 +178,7 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
 - Trusted certificate (`acme.py`, no other program needed): on the Security screen, give the home's
   internet name and press "Get the certificate"; browsers then open that name without a warning.
   Let's Encrypt checks that the name is yours, at each renewal too, in the way chosen there:
-  - **Port 443**: forward external TCP port 443 to 192.168.52.184 port 8443 and keep it (ACME's
+  - **Port 443**: forward external TCP port 443 to the receiver's port 8443 and keep it (ACME's
     tls-alpn-01; Let's Encrypt allows no other port for it, and port 80 stays closed). The address is
     then `https://<name>/`.
   - **DuckDNS**: for a duckdns.org name that already leads to your home, with its account's token
@@ -222,13 +212,13 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
 
 ### Remote
 
-**http://192.168.52.184:8099/remote** (the "◎ Remote" link on the setup page, in its own
+`http://RECEIVER:8099/remote` (the "◎ Remote" link on the setup page, in its own
 tab): a remote control, with what the TV shows beside it (picture and menus), refreshed after each
 key and every 4 s while the tab is visible. Holding a button gives its long press; the PC keyboard
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
 
 - Keys go into Enigma2 the way the real remote's do: `eActionMap.keyPressed()` with the box's remote
-  name, here `dreambox advanced remote control (native)` (read from `/proc/bus/input/devices`; the
+  name, such as `dreambox advanced remote control (native)` (read from `/proc/bus/input/devices`; the
   keymap binds keys per remote), and the Linux key codes. Press, release, and for a long press the
   long flag in between.
 - `/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
@@ -237,7 +227,7 @@ works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
 
 ### Watch in the browser
 
-**http://192.168.52.184:8099/watch** (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
+`http://RECEIVER:8099/watch` (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
 to that tab on the next click):
 three columns: the favourites lists, the chosen list's channels, then the player. Click a list,
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a
@@ -273,7 +263,7 @@ directly (by `id`, else by name), and back/forward move between channels.
 
 The "IPTV profiles" screen of the page. A profile is a login for an IPTV app's **Xtream Codes**
 option (most apps have one): a username, a password, the favourites lists it gets and the streams
-(Original, or transcoded HD/SD/Low). In the app enter the server `http://192.168.52.184:8099` (the
+(Original, or transcoded HD/SD/Low). In the app enter the server `http://RECEIVER:8099` (the
 plugin's own port, which the page shows; these addresses are not on port 80), the username and the
 password; the app then reads,
 at the top of the server:
@@ -388,7 +378,7 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
 
 - `sshrun.py`: runs a command on the box, optionally uploading files first. Logs in with your SSH key, or asks for the password.
 - `rawtune.py` + `sdt_lib.py` + `runraw.sh`: first port test, with Enigma2 stopped.
-- `final.sh`: writes the tuner settings above and checks the signal on CNEWS.
+- `final.sh`: writes one receiver's tuner settings and checks the signal on CNEWS.
 - `sdt.py`: prints the network ID and channel names of the transponder currently tuned.
 
 ## Notes
@@ -399,7 +389,3 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
   with quotes in a `.sh` file and upload it with `--put`.
 - An OpenWebif zap to a channel whose transponder doesn't lock leaves the signal reading of the
   previous transponder: the network ID from the SDT tells what is really tuned.
-- Backups of the original settings: `/home/root/settings.before-tuner-test`,
-  `/home/root/lamedb.before-tuner-test`, `/home/root/lamedb5.before-tuner-test`.
-- Nilesat 7°W scan on 2026-12-21: 59 transponders, ~800 channels. The preset "7,0W - Fav Nilesat
-  Mix" list: 80 of 120 entries play, 40 are no longer broadcast.

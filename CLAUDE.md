@@ -35,6 +35,17 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 
+## This receiver
+
+- Only tuner A is cabled, through a DiSEqC switch: port A Nilesat 7°W (setting 3530), port D Astra
+  19.2°E (192), B and C nothing (3601). Tuner B is "not configured". OpenWebif's "Zap before
+  streaming" is on.
+- Backups of the original settings on the box: `/home/root/settings.before-tuner-test`,
+  `lamedb.before-tuner-test`, `lamedb5.before-tuner-test` (same folder).
+- Nilesat scan on 2026-12-21: 59 transponders, ~800 channels. The preset "7,0W - Fav Nilesat Mix"
+  list: 80 of 120 entries play, 40 are no longer broadcast.
+- README.md is for everyone: write `RECEIVER` there, never this box's address; its facts go here.
+
 ## Security
 
 Built on 2026-12-23 to the user's rule (`plugin/BoxDeck/auth.py`, README "Security"): from outside
