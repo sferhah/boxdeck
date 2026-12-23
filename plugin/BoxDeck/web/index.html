@@ -15,15 +15,9 @@
   body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
   /* a menu on the left, one screen at a time on the right; on a phone the menu slides in from the burger */
   .layout { display:flex; min-height:100vh; }
-  /* the menu and the screen each scroll on their own; the page itself doesn't, so a bounce can't drag the menu along.
-     On a phone the page scrolls as usual (pulling down reloads). */
-  @media (min-width: 801px) {
-    html, body { height:100%; overflow:hidden; overscroll-behavior:none; }
-    .layout { height:100vh; height:100dvh; min-height:0; }
-    .content { overflow-y:auto; overscroll-behavior:contain; }  /* keeps its own bounce */
-    .content:focus { outline:none; }
-  }
-  #menu { overscroll-behavior:none; width:230px; flex:none; height:100%; overflow-y:auto; background:var(--card); border-right:1px solid var(--line); padding:18px 10px; display:flex; flex-direction:column; gap:2px; }
+  /* the menu is fixed to the window, with a scroll of its own; the page scrolls as any page, so it keeps the
+     browser's bounce at its ends, which doesn't move what is fixed */
+  #menu { position:fixed; inset:0 auto 0 0; width:230px; overflow-y:auto; overscroll-behavior:none; background:var(--card); border-right:1px solid var(--line); padding:18px 10px; display:flex; flex-direction:column; gap:2px; }
   #menu h1 { font-size:19px; margin:0 10px 2px; }
   #menu .sub { color:var(--muted); font-size:13px; margin:0 10px 14px; }
   #menu a { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; color:var(--ink); text-decoration:none; }
@@ -44,12 +38,13 @@
   @media (max-width: 500px) { #img-form label { grid-template-columns:minmax(0, 1fr); } }
   #menu a.about { margin-top:auto; color:var(--muted); font-size:13px; }
   @keyframes pulse { 50% { opacity:.3; } }
-  .content { flex:1; min-width:0; }
+  .content { flex:1; min-width:0; margin-left:230px; }
   .topbar { display:none; }
   #menu-backdrop { display:none; }
   main { max-width:1100px; padding:20px 24px 40px; display:grid; gap:16px; }
   @media (max-width: 800px) {
-    #menu { position:fixed; left:0; top:0; bottom:0; height:auto; z-index:20; transform:translateX(-100%); transition:transform .2s ease, visibility .2s; box-shadow:0 0 24px rgba(0,0,0,.25); visibility:hidden; }
+    .content { margin-left:0; }
+    #menu { z-index:20; transform:translateX(-100%); transition:transform .2s ease, visibility .2s; box-shadow:0 0 24px rgba(0,0,0,.25); visibility:hidden; }
     body.menu-open { overflow:hidden; }
     body.menu-open #menu { transform:none; visibility:visible; }
     body.menu-open #menu-backdrop { display:block; position:fixed; inset:0; z-index:19; background:rgba(0,0,0,.4); }
@@ -146,7 +141,7 @@
   <a href="https://github.com/sferhah/boxdeck" class="about" id="about" target="_blank" rel="noopener noreferrer">BoxDeck on GitHub ↗</a>
 </nav>
 <div id="menu-backdrop" onclick="openMenu(false)"></div>
-<div class="content" id="content" tabindex="-1">
+<div class="content">
 <div class="topbar">
   <button id="burger" onclick="openMenu(true)" aria-label="Menu" aria-controls="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <b id="screen-title">BoxDeck</b>
@@ -449,9 +444,6 @@ function showScreen() {
   if (currentScreen === 'images') loadSystems();
   openMenu(false);
   window.scrollTo(0, 0);
-  const content = document.getElementById('content');  // scrolls on its own, except on a phone
-  content.scrollTop = 0;
-  if (matchMedia('(min-width: 801px)').matches) content.focus({ preventScroll: true });  // for the arrow and page keys
 }
 // The job card: on every screen while the job runs (with a dot on its screen's menu entry), then on its own screen only
 function showJobCard() {
