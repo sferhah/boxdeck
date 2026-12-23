@@ -269,10 +269,10 @@
       <p class="hint" id="img-help"></p>
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="img-install-part">
-        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="page">A web page with images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
+        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="page">A web page with Enigma2 images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
         <div class="row" id="img-list-row"><label>Image <select id="img-list"></select></label></div>
         <div id="img-page-row">
-          <div class="row"><label>Page <span style="display:flex; gap:8px"><input type="text" id="img-page-url" placeholder="https://… your receiver maker's downloads, say" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadPage(true); }"><button type="button" class="secondary" onclick="loadPage(true)">Show</button></span></label></div>
+          <div class="row"><label>Web page <span style="display:flex; gap:8px"><input type="text" id="img-page-url" placeholder="https://… your receiver maker's downloads, say" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadPage(true); }"><button type="button" class="secondary" onclick="loadPage(true)">Show</button></span></label></div>
           <div class="row"><label>Image <select id="img-page" onchange="pageImageChanged()"></select></label></div>
           <p class="hint" id="img-page-note"></p>
           <p class="hint warn" id="img-page-warn" hidden>This is a backup: a copy of somebody's configured receiver, with their settings and plugins, and perhaps a password or programs you don't know about. A clean image is safer.</p>
