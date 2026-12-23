@@ -13,6 +13,7 @@ Two kinds of readings, kept in LOG_FILE (one JSON object per line, KEEP_DAYS day
 A probe needs the tuner: it never starts during a job, a recording (or one due within
 RECORDING_MARGIN), or a browser stream, and it stops at once when the box leaves standby or a
 stream starts; live TV then comes back as usual."""
+from __future__ import annotations
 import json
 import os
 import time

@@ -3,6 +3,7 @@ correction level M (15 % of the code can be damaged), versions 1 to 10 (up to 21
 a URL), the mask with the lowest penalty. png() draws one as a grayscale PNG with zlib.
 
 encode("http://192.168.1.20:8099/") -> rows of booleans (True = dark), no quiet zone."""
+from __future__ import annotations
 import struct
 import zlib
 

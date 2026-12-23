@@ -15,6 +15,7 @@ the profile (it travels in every stream link), so it must never be the receiver'
 Each channel and each favourites list gets a number the first time it is seen, kept in the same
 file, so the app's favourites survive changes to the lists. A stream id is that number * 10 plus
 the quality (raw 1, hd 2, sd 3, low 4), a category id is the list's number * 10 plus the quality."""
+from __future__ import annotations
 import base64
 import hmac
 import json

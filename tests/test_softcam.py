@@ -5,6 +5,7 @@ import json
 import os
 import types
 import unittest
+from unittest import mock
 
 from boxstubs import FakeBox, FakeContainer, FakeNav, Request
 from BoxDeck import core, softcam, web
@@ -92,6 +93,12 @@ class Processes(Base):
 
     def test_the_chosen_softcam_not_running(self):
         self.assertEqual(softcam.running(), {"missing": ["novacampro"], "running": []})
+
+    def test_an_unreadable_link_is_skipped(self):  # a kernel thread's, on OpenPLi's Python 3.9
+        with mock.patch.object(softcam.os.path, "islink", return_value=True), \
+                mock.patch.object(softcam.os.path, "realpath", side_effect=FileNotFoundError), \
+                mock.patch.object(softcam.os, "listdir", return_value=["2"]):
+            self.assertEqual(softcam._processes(), {})
 
     def test_a_program_replaced_since_it_started_still_counts(self):
         self.box.process(200, "/usr/bin/novacampro", deleted=True)

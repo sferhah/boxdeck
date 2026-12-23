@@ -179,7 +179,7 @@ class Obtain(Base):
             pem = acme.obtain(NAME, "tls-alpn-01", lambda a: ca.show(a and acme.check_certificate(NAME, a)))
         key, certs = acme.split_pem(pem)
         mine = serialization.load_pem_private_key(key, None).public_key()
-        self.assertEqual(x509.load_pem_x509_certificate(certs[0]).public_key(), mine)
+        self.assertEqual(x509.load_pem_x509_certificate(certs[0]).public_key().public_numbers(), mine.public_numbers())
         self.assertEqual((len(ca.history), ca.shown), (2, None))  # the check's certificate shown, then taken back
 
     def test_a_failed_check_is_explained_and_changes_nothing(self):

@@ -1,5 +1,6 @@
 """What sharing BoxDeck needs: the .ipk package, and nothing tied to one receiver (its name and its
 remote are read from the box)."""
+import ast
 import gzip
 import io
 import json
@@ -53,6 +54,7 @@ class Package(unittest.TestCase):
         for script in ("./postinst", "./postrm"):
             self.assertTrue(files[script][1].startswith(b"#!/bin/sh\n"))
             self.assertEqual(files[script][0].mode, 0o755)
+        self.assertIn("\nrm -rf /%s/*.pyc /%s/__pycache__\n" % (make_ipk.TARGET, make_ipk.TARGET), files["./postinst"][1].decode())
 
     def test_every_file_is_in_and_nothing_else(self):
         base = "./" + make_ipk.TARGET + "/"
@@ -60,7 +62,8 @@ class Package(unittest.TestCase):
         want = {"LICENSE"}
         for folder, _, names in os.walk(make_ipk.SOURCE):
             if "__pycache__" not in folder:
-                want |= {os.path.relpath(os.path.join(folder, n), make_ipk.SOURCE).replace(os.sep, "/") for n in names}
+                want |= {os.path.relpath(os.path.join(folder, n), make_ipk.SOURCE).replace(os.sep, "/") for n in names
+                         if not n.endswith(".pyc")}  # OpenPLi's Python puts them beside the .py files
         self.assertEqual(set(files), want)
         self.assertTrue(all(m.uid == 0 and m.mode == 0o644 for m, _ in files.values()))
         self.assertNotIn(b"\r\n", files["web.py"][1])
@@ -71,6 +74,18 @@ class Package(unittest.TestCase):
         for name in os.listdir(make_ipk.SOURCE):
             if name.endswith(".py"):
                 self.assertIn("'%s'" % name, deploy)
+
+    def test_loads_on_python_3_9(self):
+        """OpenPLi 9.2 has Python 3.9: type hints such as "str | None" must not be evaluated there."""
+        for path, content in make_ipk.sources().items():
+            if path.endswith(".py") and content.strip():
+                tree = ast.parse(content, path, feature_version=(3, 9))
+                self.assertIn(b"\nfrom __future__ import annotations\n", b"\n" + content, path)
+                for node in tree.body:  # module-level aliases are evaluated all the same
+                    if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value:
+                        hints = [n for n in ast.walk(node.value) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.BitOr)
+                                 and any(isinstance(x, ast.Constant) and x.value is None for x in (n.left, n.right))]
+                        self.assertEqual(hints, [], "%s:%d" % (path, node.lineno))
 
     def test_no_receiver_in_the_plugin(self):
         for path, content in make_ipk.sources().items():

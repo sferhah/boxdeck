@@ -11,6 +11,7 @@ The rule, chosen by the user on 2026-12-23:
 Logging in gives a cookie for 30 days. Logins survive TV interface restarts and end when the root
 password changes. Scripts can send the password with HTTP Basic instead. 5 wrong passwords from one
 address lock it out for 15 minutes."""
+from __future__ import annotations
 import base64
 import hashlib
 import hmac

@@ -15,6 +15,7 @@ Job file (JSON), all keys optional except frontend:
    "satellites_xml": "/etc/tuxbox/satellites.xml"}
 Orbital positions use Enigma2 numbering: tenths of a degree, east 0..1800, west 3600 - x.
 """
+from __future__ import annotations
 import ctypes
 import fcntl
 import json

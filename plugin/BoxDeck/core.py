@@ -1,12 +1,13 @@
 """BoxDeck controller: detect dishes per DiSEqC port, apply the tuner setup, scan, and
 check favourites lists. Everything runs on the Enigma2 main loop (timers and callbacks);
 the only blocking work, tuning the frontend directly, runs in worker.py as a child process."""
+from __future__ import annotations
 import json
 import os
 import re
 import shutil
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceManager, eTimer
@@ -14,7 +15,7 @@ from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceMan
 from Components.config import config, configfile
 from Components.NimManager import nimmanager
 
-VERSION = "1.0.0"  # the package's too (tools/make_ipk.py)
+VERSION = "1.0.1"  # the package's too (tools/make_ipk.py)
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(PLUGIN_DIR, "worker.py")
 E2DIR = "/etc/enigma2"
@@ -33,6 +34,34 @@ Session = Any  # Enigma2's session object (Enigma2's modules have no type inform
 
 def log(msg: str) -> None:
     print("[BoxDeck] %s" % msg)
+
+
+class Later(object):
+    """Calls fn in so many seconds, unless cancelled. Instead of Twisted's callLater: on OpenPLi the
+    web server's event loop can sleep past its own timers while nothing else happens (streams then
+    started late or never). Enigma2's timer keeps the time; callFromThread wakes the loop, so what fn
+    starts there (a connection uses callLater too) runs at once."""
+    _pending: set["Later"] = set()  # a timer nothing holds is destroyed and never fires
+
+    def __init__(self, seconds: float, fn: Callable[[], object]) -> None:
+        self.fn = fn
+        self.timer = eTimer()
+        self.timer.callback.append(self._fire)
+        Later._pending.add(self)
+        self.timer.start(int(seconds * 1000), True)
+
+    def _fire(self) -> None:
+        from twisted.internet import reactor
+        reactor.callFromThread(self._run)
+
+    def _run(self) -> None:
+        if self in Later._pending:
+            Later._pending.discard(self)
+            self.fn()
+
+    def cancel(self) -> None:
+        self.timer.stop()
+        Later._pending.discard(self)
 
 
 def _read_lines(path: str) -> list[str]:

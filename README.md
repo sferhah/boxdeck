@@ -46,9 +46,10 @@ TV picture.
 To remove it: `opkg remove enigma2-plugin-extensions-boxdeck`, then restart the TV interface. Its
 settings stay in `/etc/enigma2/boxdeck-*`.
 
-**Tested only on the Novaler Multibox 4K PRO with openATV 8.1** (Python 3.14). Other receivers and
-images are untested: the softcam screen expects openATV's way of starting softcams, and the Watch
-page's HD, SD and Low qualities need a receiver that can transcode. Please
+**Tested only on the Novaler Multibox 4K PRO**, with openATV 8.1 (Python 3.14) and, from version 1.0.1,
+OpenPLi 9.2 (Python 3.9; switching the softcam and the trusted certificate not tried there). Other
+receivers and images are untested: the softcam screen expects softcams started by
+`/etc/init.d/softcam.*` scripts, and the Watch page's HD, SD and Low qualities need a receiver that can transcode. Please
 [report](https://github.com/sferhah/boxdeck/issues) what works and what doesn't, with the receiver and
 image.
 

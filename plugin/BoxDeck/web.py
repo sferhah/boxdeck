@@ -3,6 +3,7 @@ OpenWebif): the web page at /, a JSON API under /api/, /watch, /remote..., and t
 addresses (player_api.php, get.php, xmltv.php, live/) and the logos (picon/).
 In OpenWebif (port 80), /boxdeck/X redirects to port 8099's /X, or serves the plugin there if that
 port isn't open (OpenWebif gives plugins a folder of their own)."""
+from __future__ import annotations
 import json
 import os
 import traceback

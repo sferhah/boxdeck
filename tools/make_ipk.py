@@ -30,12 +30,15 @@ Depends: enigma2, python3-core, python3-twisted-web
 Recommends: python3-cryptography, python3-pyopenssl, openssl-bin, aio-grab
 """
 
+# Python recompiles a file when its date or size changes. The dates here are fixed, so after an update
+# the compiled files of the version before could still be used: they are removed.
 POSTINST = """#!/bin/sh
 [ -n "$D" ] && exit 0
+rm -rf /%s/*.pyc /%s/__pycache__
 ip=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p')
 echo "BoxDeck is installed. Restart the TV interface, then open http://${ip:-<the receiver's address>}:8099/"
 exit 0
-"""
+""" % (TARGET, TARGET)
 
 # The settings in /etc/enigma2/boxdeck-* stay: installing again finds them.
 POSTRM = """#!/bin/sh

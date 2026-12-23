@@ -1,5 +1,6 @@
 """The remote control page's side on the receiver: key presses through Enigma2's own input
 (eActionMap, as the real remote's keys arrive), and a screenshot of the TV with grab."""
+from __future__ import annotations
 import os
 import re
 from collections.abc import Callable

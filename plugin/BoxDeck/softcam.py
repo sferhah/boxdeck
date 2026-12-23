@@ -10,6 +10,7 @@ Start scripts differ: most start their program in the background and end within 
 (UltraCam's) run it in the foreground, so the script never ends while the softcam runs. After
 WAIT_MS the switch therefore stops waiting: done if the link points to the new softcam. Nothing is
 ever killed (that could leave no softcam running): abort means going back to the previous one."""
+from __future__ import annotations
 import os
 import re
 import signal
@@ -108,7 +109,10 @@ def _processes() -> dict[str, list[int]]:
         link = os.path.join(PROC_DIR, pid, "exe")
         if not os.path.islink(link):  # gone, or a kernel thread
             continue
-        exe = os.path.realpath(link)  # the program's path (the link resolved)
+        try:
+            exe = os.path.realpath(link)  # the program's path (the link resolved)
+        except OSError:  # Python 3.9 raises for a kernel thread's empty link
+            continue
         if exe.endswith(" (deleted)"):  # the binary was replaced since it started
             exe = exe[:-len(" (deleted)")]
         out.setdefault(exe, []).append(int(pid))

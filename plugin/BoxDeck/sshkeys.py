@@ -4,6 +4,7 @@ which its SSH server (Dropbear) reads. The Security screen lists, adds and remov
 A key is full access to the box, and changing the root password doesn't end it: adding or removing one
 always needs the root password (auth.confirm), even inside the home network.
 Lines BoxDeck doesn't understand (comments, other kinds of keys) are kept as they are."""
+from __future__ import annotations
 import base64
 import binascii
 import hashlib

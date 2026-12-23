@@ -1,13 +1,14 @@
 """Watch live channels in the browser: channel lists from the favourites lists, now/next from
 the EPG cache, and a relay for the receiver's hardware-transcoded stream (port 8001), so the
 page's player can read it from the same origin as the page."""
+from __future__ import annotations
 import time
 from typing import Any, TypedDict
 
 from enigma import eEPGCache, eServiceReference
 from twisted.internet import protocol, reactor
 
-from .core import Json, controller, fix_mojibake, log
+from .core import Json, Later, controller, fix_mojibake, log
 
 STREAM_PORT = 8001
 EpgEvent = tuple[int, int, str]  # (begin, duration in seconds, title)
@@ -171,7 +172,7 @@ class Relay(object):
         self.flowing = False
         self.prebuf: list[bytes] = []
         self.prebuf_len = 0
-        self.watchdog: Any = None  # a reactor.callLater call
+        self.watchdog: Later | None = None
         request.notifyFinish().addBoth(self._client_gone)
 
     def feed(self, data: bytes) -> None:
@@ -182,7 +183,7 @@ class Relay(object):
         self.prebuf_len += len(data)
         if self.prebuf_len >= PREBUFFER:
             self.flowing = True
-            if self.watchdog and self.watchdog.active():
+            if self.watchdog:
                 self.watchdog.cancel()
             self.request.write(b"".join(self.prebuf))
             self.prebuf = []
@@ -198,7 +199,7 @@ class Relay(object):
             return
         if ctl.signal is not None and ctl.signal.probing:  # a standby signal reading holds the tuner
             ctl.signal.abort()
-            reactor.callLater(1.5, self.start)
+            Later(1.5, self.start)
             return
         ctl.active_streams += 1
         self.counted = True
@@ -206,14 +207,14 @@ class Relay(object):
         if cur is None or cur.toString() != self.ref:
             log("watch: switching to %s" % self.ref)
             ctl.session.nav.playService(eServiceReference(self.ref))
-            reactor.callLater(ZAP_WAIT, self._connect)
+            Later(ZAP_WAIT, self._connect)
         else:
             self._connect()
 
     def _connect(self) -> None:
         if self.closed:
             return
-        self.watchdog = reactor.callLater(NO_PICTURE_TIMEOUT, self._no_picture)
+        self.watchdog = Later(NO_PICTURE_TIMEOUT, self._no_picture)
         reactor.connectTCP("127.0.0.1", STREAM_PORT, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:
@@ -229,18 +230,20 @@ class Relay(object):
         self._finish()
 
     def upstream_lost(self) -> None:
+        if not self.flowing:
+            self.fail(502, "The receiver's stream ended before any picture")
         self._finish()
 
     def _client_gone(self, _: Any) -> None:
         self.closed = True
-        if self.watchdog and self.watchdog.active():
+        if self.watchdog:
             self.watchdog.cancel()
         if self.upstream is not None:
             self.upstream.loseConnection()
         self._uncount()
 
     def _finish(self) -> None:
-        if self.watchdog and self.watchdog.active():
+        if self.watchdog:
             self.watchdog.cancel()
         if self.upstream is not None:
             self.upstream.loseConnection()

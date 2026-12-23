@@ -207,7 +207,7 @@ class FakeOptions(object):
 _module("twisted")
 _ssl = _module("twisted.internet.ssl", PrivateCertificate=FakeCertificate)
 _module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, ClientFactory=object), ssl=_ssl,
-        reactor=types.SimpleNamespace(callLater=lambda *a, **k: None, connectTCP=lambda *a, **k: None,
+        reactor=types.SimpleNamespace(callFromThread=lambda f, *a: f(*a), connectTCP=lambda *a, **k: None,
                                       listenTCP=lambda *a, **k: None, listenSSL=lambda *a, **k: None))
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))

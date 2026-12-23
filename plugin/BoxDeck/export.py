@@ -1,10 +1,12 @@
 """The building blocks of the IPTV export (xtream.py): the favourites lists with their channels,
 the channels' logos, a safe M3U writer, and the XMLTV guide."""
+from __future__ import annotations
 import os
 import re
 import time
 import unicodedata
 from collections.abc import Iterable
+from typing import Optional
 import xml.etree.ElementTree as ET
 
 from enigma import eEPGCache
@@ -16,7 +18,7 @@ QUALITIES = ("raw", "hd", "sd", "low")
 
 Channel = tuple[str, str]  # (service reference, name)
 Group = tuple[str, str, list[Channel]]  # (favourites list file, its title, its channels)
-Attrs = Iterable[tuple[str, str | None]]  # M3U attributes, in order; None: left out
+Attrs = Iterable[tuple[str, Optional[str]]]  # M3U attributes, in order; None: left out
 
 
 GUIDE_DAYS = 7

@@ -11,6 +11,7 @@ Let's Encrypt first checks that the name is ours, in one of two ways (the Securi
 The name's certificate is used for visitors who ask for that name (SNI); others, such as those using
 the box's address, get BoxDeck's own certificate (auth.tls_files). It is renewed when a third of its
 life is left; a failed renewal leaves the current one in place and is tried again 12 hours later."""
+from __future__ import annotations
 import base64
 import datetime
 import hashlib
@@ -25,7 +26,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-from .core import Busy, Json, log
+from .core import Busy, Json, Later, log
 
 LETS_ENCRYPT = "https://acme-v02.api.letsencrypt.org/directory"
 STAGING = "https://acme-staging-v02.api.letsencrypt.org/directory"  # for tests: browsers don't trust it
@@ -155,7 +156,11 @@ def validity(pem: bytes) -> tuple[float, float]:
     """From when to when (Unix times) the certificate is valid."""
     from cryptography import x509
     cert = x509.load_pem_x509_certificate(split_pem(pem)[1][0])
-    return cert.not_valid_before_utc.timestamp(), cert.not_valid_after_utc.timestamp()
+    if hasattr(cert, "not_valid_after_utc"):
+        return cert.not_valid_before_utc.timestamp(), cert.not_valid_after_utc.timestamp()
+    # cryptography before 42 (OpenPLi 9.2 has 3.3): the same times in UTC, without saying so
+    utc = datetime.timezone.utc
+    return cert.not_valid_before.replace(tzinfo=utc).timestamp(), cert.not_valid_after.replace(tzinfo=utc).timestamp()
 
 
 # ---------------------------------------------------------------- Let's Encrypt's API (ACME)
@@ -351,7 +356,6 @@ def _use(name: str, pem: bytes) -> None:
 def start(options: Any) -> None:
     """Called when the HTTPS port opens, with its TLS options: loads the certificate and plans the
     renewals. A certificate that can't be read leaves BoxDeck's own in use, and is asked for again."""
-    from twisted.internet import reactor
     from .auth import settings
     options.getContext().set_tlsext_servername_callback(pick)
     name = settings()["https_name"]
@@ -362,7 +366,7 @@ def start(options: Any) -> None:
         except Exception as e:
             log("acme: can't use %s: %s" % (CERT, e))
             STATE.update(name=name, expires=None, error="The certificate could not be read: %s" % e)
-    reactor.callLater(FIRST_CHECK_SECONDS, _tick)
+    Later(FIRST_CHECK_SECONDS, _tick)
 
 
 # ---------------------------------------------------------------- asking and renewing
@@ -381,14 +385,13 @@ def due() -> bool:
 
 
 def _tick() -> None:
-    from twisted.internet import reactor
     try:
         if due():
             from .auth import settings
             request(STATE["name"], settings()["https_check"])
     except Exception as e:
         log("acme: renewal not started: %s" % e)
-    reactor.callLater(CHECK_SECONDS, _tick)
+    Later(CHECK_SECONDS, _tick)
 
 
 def _explain(e: AcmeError, method: str) -> str:

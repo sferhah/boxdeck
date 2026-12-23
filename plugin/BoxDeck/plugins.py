@@ -7,6 +7,7 @@ were copied in by hand (no package). Removing works on "units": a package (all i
 plugin folder in it) or a folder without a package. Each unit is archived to BACKUP_DIR (tar.gz,
 with a JSON manifest beside it) before anything is removed; a restore unpacks the archive again.
 A restored package comes back as files only: opkg no longer lists it."""
+from __future__ import annotations
 import json
 import os
 import re
