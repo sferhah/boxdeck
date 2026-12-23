@@ -281,7 +281,8 @@ asks for the root password; deleting a system also asks for its name.
 - **Install** or **Replace**: an image from the makers' lists (openATV and OpenPLi, by the names the
   installed images give the receiver: the newest build of each version), a web page that links to images
   (your receiver maker's downloads, say: its address is remembered on the receiver, and backups of
-  somebody's configured receiver are marked), a `.zip` of your computer, or an address. The whole file is read
+  somebody's configured receiver are marked), a `.zip` of your computer, or an address. **System** shortens
+  either list to openATV, OpenPLi, OpenViX... The whole file is read
   first: checksums, the receiver it is made for, its kernel, that no file would land outside its folder,
   and the room it needs. If there is room for both, the new system is unpacked beside the old one, which
   is deleted only then. The kernel is written last and read back. The page can put BoxDeck, this

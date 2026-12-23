@@ -270,9 +270,13 @@
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="img-install-part">
         <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="page">A web page with Enigma2 images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
-        <div class="row" id="img-list-row"><label>Image <select id="img-list"></select></label></div>
+        <div id="img-list-row">
+          <div class="row" id="img-list-system-row" hidden><label>System <select id="img-list-system" onchange="showImages('list')"></select></label></div>
+          <div class="row"><label>Image <select id="img-list"></select></label></div>
+        </div>
         <div id="img-page-row">
           <div class="row"><label>Web page <span style="display:flex; gap:8px"><input type="text" id="img-page-url" placeholder="https://… your receiver maker's downloads, say" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadPage(true); }"><button type="button" class="secondary" onclick="loadPage(true)">Show</button></span></label></div>
+          <div class="row" id="img-page-system-row" hidden><label>System <select id="img-page-system" onchange="showImages('page')"></select></label></div>
           <div class="row"><label>Image <select id="img-page" onchange="pageImageChanged()"></select></label></div>
           <p class="hint" id="img-page-note"></p>
           <p class="hint warn" id="img-page-warn" hidden>This is a backup: a copy of somebody's configured receiver, with their settings and plugins, and perhaps a password or programs you don't know about. A clean image is safer.</p>
@@ -1278,10 +1282,33 @@ function imageFromChanged() {
   for (const x of ['list', 'page', 'file', 'url']) document.getElementById(`img-${x}-row`).hidden = x !== from;
   if (from === 'page') loadPage(false);
 }
+// How the systems write their own names; any other one is shown as the page or file has it
+const SYSTEM_NAMES = Object.fromEntries(['openATV', 'OpenPLi', 'EGAMI', 'PurE2', 'OpenViX', 'OpenBH', 'OpenHDF', 'OpenSPA', 'OpenDroid', 'OpenNFR',
+  'OpenVision', 'TeamBlue', 'OpenTR', 'SatDreamGr', 'NonSoloSat', 'SatLodge', 'Titan', 'Neutrino', 'AreaDeltaSat', 'CorvoBoys', 'CobraLibero'].map(n => [n.toLowerCase(), n]));
+const shownImages = { list: [], page: [] };
+// The images of one source ('list' or 'page'), as { url, system, text, backup }: the System choice, then its images
+function fillImages(from, images) {
+  const pick = document.getElementById(`img-${from}-system`), before = pick.value, count = new Map();
+  shownImages[from] = images.map(i => ({ ...i, system: SYSTEM_NAMES[i.system.toLowerCase()] || i.system }));
+  for (const i of shownImages[from]) count.set(i.system, (count.get(i.system) || 0) + 1);
+  const names = [...count.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  pick.replaceChildren(el('option', { value: '' }, `All (${images.length})`), ...names.map(n => el('option', { value: n }, `${n} (${count.get(n)})`)));
+  pick.value = count.has(before) ? before : '';
+  document.getElementById(`img-${from}-system-row`).hidden = names.length < 2;
+  showImages(from);
+}
+function showImages(from) {
+  const list = document.getElementById('img-' + from), before = list.value, system = document.getElementById(`img-${from}-system`).value, groups = new Map();
+  const images = shownImages[from].filter(i => !system || i.system === system);
+  for (const i of images) groups.set(i.system, [...(groups.get(i.system) || []), el('option', Object.assign({ value: i.url }, i.backup ? { 'data-backup': '' } : {}), i.text)]);
+  list.replaceChildren(...(groups.size > 1 ? [...groups].map(([label, options]) => el('optgroup', { label }, options)) : [...groups.values()].flat()));
+  if (images.some(i => i.url === before)) list.value = before;
+  if (from === 'page') pageImageChanged();
+}
 const dayOf = d => new Date(d + 'T12:00').toLocaleDateString();
 // The images a web page links to; the receiver remembers the page. show: read the address typed
 async function loadPage(show) {
-  const $ = id => document.getElementById(id), list = $('img-page'), note = $('img-page-note');
+  const $ = id => document.getElementById(id), note = $('img-page-note');
   if (img.reading) return;
   img.reading = true;
   let p;
@@ -1292,16 +1319,11 @@ async function loadPage(show) {
   } catch (e) { p = { images: [], error: e.message }; }
   finally { img.reading = false; }
   if (!show && p.url) $('img-page-url').value = p.url;
-  const before = list.value, groups = new Map();
-  for (const i of p.images) groups.set(i.maker, [...(groups.get(i.maker) || []), i]);
-  list.replaceChildren(...[...groups].map(([maker, items]) => el('optgroup', { label: maker },
-    items.map(i => el('option', Object.assign({ value: i.url }, i.backup ? { 'data-backup': '' } : {}), (i.backup ? 'BACKUP: ' : '') + i.name)))));
-  if (!p.images.length) list.append(el('option', { value: '' }, 'None'));
-  if (p.images.some(i => i.url === before)) list.value = before;
+  fillImages('page', p.images.map(i => ({ url: i.url, system: i.maker, backup: i.backup, text: (i.backup ? 'BACKUP: ' : '') + i.name })));
+  if (!p.images.length) $('img-page').append(el('option', { value: '' }, 'None'));
   note.className = p.error ? 'hint bad' : 'hint';
   note.textContent = p.error ? p.error.replace(/\.$/, '') + '.' : !p.url ? 'Paste the address of a page that links to image files (.zip), then Show.'
     : `${p.images.length} images on this page` + (p.hidden ? `, and ${p.hidden} more whose name doesn't say it is for this receiver.` : '.');
-  pageImageChanged();
 }
 function pageImageChanged() {
   const o = document.getElementById('img-page').selectedOptions[0];
@@ -1313,11 +1335,9 @@ async function loadCatalog() {
   let c;
   try { do { c = await api('images/catalog'); if (c.busy) await new Promise(r => setTimeout(r, 1000)); } while (c.busy); }
   catch (e) { c = { images: [], error: e.message }; }
-  const before = list.value;
   img.catalog = c.images;
-  list.replaceChildren(...(c.images.length ? c.images.map(i => el('option', { value: i.url }, `${i.title}, ${dayOf(i.date)} (${fmtSize(i.size)})`))
-    : [el('option', { value: '' }, c.error || 'None found for this receiver')]));
-  if (c.images.some(i => i.url === before)) list.value = before;
+  fillImages('list', c.images.map(i => ({ url: i.url, system: i.title.split(' ')[0], text: `${i.title}, ${dayOf(i.date)} (${fmtSize(i.size)})` })));
+  if (!c.images.length) list.append(el('option', { value: '' }, c.error || 'None found for this receiver'));
 }
 async function sendImage(file, password, msg) {  // in pieces: the receiver keeps the file in memory
   const { token, piece } = await api('images/upload', { size: file.size, password });
