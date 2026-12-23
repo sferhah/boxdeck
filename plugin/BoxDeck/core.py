@@ -14,6 +14,7 @@ from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceMan
 from Components.config import config, configfile
 from Components.NimManager import nimmanager
 
+VERSION = "1.0.0"  # the package's too (tools/make_ipk.py)
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(PLUGIN_DIR, "worker.py")
 E2DIR = "/etc/enigma2"
@@ -38,6 +39,31 @@ def _read_lines(path: str) -> list[str]:
     """The lines of an Enigma2 text file (without line ends); the file is closed before returning."""
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read().split("\n")
+
+
+INFO_FILE = "/usr/lib/enigma.info"  # what the image says of the receiver: key='value' lines
+MODEL_FILES = ["/proc/stb/info/vumodel", "/proc/stb/info/model", "/proc/stb/info/boxtype"]  # images without it
+
+
+def box_name() -> str:
+    """The receiver's brand and model, for the page."""
+    try:
+        info = dict(re.findall(r"^(\w+)='([^']*)'", "\n".join(_read_lines(INFO_FILE)), re.M))
+    except OSError:
+        info = {}
+    brand, model = info.get("displaybrand", "").strip(), info.get("displaymodel", "").strip()
+    if brand.isupper() and len(brand) > 4:
+        brand = brand.capitalize()  # all capitals: a word, not initials
+    if model:
+        return model if model.lower().startswith(brand.lower()) else "%s %s" % (brand, model)
+    for path in MODEL_FILES:
+        try:
+            model = _read_lines(path)[0].strip()
+        except OSError:
+            continue
+        if model:
+            return model
+    return "Enigma2 receiver"
 
 
 def fix_mojibake(s: str) -> str:

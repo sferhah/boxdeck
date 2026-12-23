@@ -1,6 +1,36 @@
 # BoxDeck
 
-Tools for the Novaler Multibox 4K PRO (openATV 8.1, at 192.168.52.184, SSH as root):
+A plugin for Enigma2 satellite receivers, used from a web page (on a PC or a phone): it finds which
+satellite is on each dish input, scans channels, checks favourites lists, logs the dish signal, plays
+channels in the browser, works as a remote, serves IPTV apps, switches the softcam, removes plugins
+with backups, and can be opened safely from outside the home.
+
+## Install
+
+1. Download `enigma2-plugin-extensions-boxdeck_…_all.ipk` from the
+   [latest release](https://github.com/sferhah/boxdeck/releases) to the receiver's `/tmp`.
+2. On the receiver (SSH or telnet): `opkg update; opkg install /tmp/enigma2-plugin-extensions-boxdeck_*.ipk`
+3. Restart the TV interface, then open `http://<the receiver's address>:8099/`. The address is also on
+   the TV, with a QR code: Plugin Browser → BoxDeck.
+
+To remove it: `opkg remove enigma2-plugin-extensions-boxdeck`, then restart the TV interface. Its
+settings stay in `/etc/enigma2/boxdeck-*`.
+
+**Tested only on the Novaler Multibox 4K PRO with openATV 8.1** (Python 3.14). Other receivers and
+images are untested: the softcam screen expects openATV's way of starting softcams, and the Watch
+page's HD, SD and Low qualities need a receiver that can transcode. Please
+[report](https://github.com/sferhah/boxdeck/issues) what works and what doesn't, with the receiver and
+image.
+
+BoxDeck is under the [MIT licence](LICENSE); `mpegts.js`, which it includes, is under Apache-2.0
+(`plugin/BoxDeck/web/vendor/`).
+
+---
+
+The rest of this page is the detailed documentation, written around the receiver it was made on (a
+Novaler Multibox 4K PRO at 192.168.52.184: put your receiver's address instead).
+
+This repository has:
 
 - **BoxDeck**, an Enigma2 plugin installed on the receiver, with a web page and a JSON API: finds
   which satellite is on each DiSEqC switch port, applies the tuner setup, scans channels and checks
@@ -198,7 +228,7 @@ key and every 4 s while the tab is visible. Holding a button gives its long pres
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
 
 - Keys go into Enigma2 the way the real remote's do: `eActionMap.keyPressed()` with the box's remote
-  name, `dreambox advanced remote control (native)` (its name in `/proc/bus/input/devices`; the
+  name, here `dreambox advanced remote control (native)` (read from `/proc/bus/input/devices`; the
   keymap binds keys per remote), and the Linux key codes. Press, release, and for a long press the
   long flag in between.
 - `/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
@@ -334,13 +364,13 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
 - `tools/browsertest.py [URL] [seconds] [shot.png] [js]`: runs the Watch page in headless Edge
   and prints the player state every 3 s (`$env:BT_SIZE='390,844'` for a phone-sized window).
 - `tools/syntax_check.py`: used by `deploy.ps1` (the box's Python has no `py_compile`).
+- `tools/make_ipk.py`: builds the package, `dist/enigma2-plugin-extensions-boxdeck_VERSION_all.ipk`
+  (the version is `VERSION` in `core.py`), with Python only.
 - `tools/make_icons.py`: draws the icons (SVG in the script) and renders the PNGs with headless
   Edge: `plugin.png` for the TV's Plugin Browser (150x60, the size the pDreamy-FHD skin's tiles
   show), and in `web/icons/` the page's, Watch's and Remote's icons for the browser tab (SVG) and
   phone home screens (512x512 PNG, also used by iOS's "Add to Home Screen"), with a web app
   manifest each. Pinned on a phone, the three get their own icon and name (BoxDeck, Watch, Remote).
-
-To uninstall: `python sshrun.py "rm -rf /usr/lib/enigma2/python/Plugins/Extensions/BoxDeck; init 4; sleep 5; init 3"`.
 
 ### How the detection decides
 
@@ -356,7 +386,7 @@ To uninstall: `python sshrun.py "rm -rf /usr/lib/enigma2/python/Plugins/Extensio
 
 ## Earlier scripts (reference)
 
-- `sshrun.py`: runs a command on the box, optionally uploading files first. Asks for the password.
+- `sshrun.py`: runs a command on the box, optionally uploading files first. Logs in with your SSH key, or asks for the password.
 - `rawtune.py` + `sdt_lib.py` + `runraw.sh`: first port test, with Enigma2 stopped.
 - `final.sh`: writes the tuner settings above and checks the signal on CNEWS.
 - `sdt.py`: prints the network ID and channel names of the transponder currently tuned.

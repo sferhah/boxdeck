@@ -1,15 +1,16 @@
 """The remote control page's side on the receiver: key presses through Enigma2's own input
 (eActionMap, as the real remote's keys arrive), and a screenshot of the TV with grab."""
 import os
+import re
 from collections.abc import Callable
 
 from enigma import eActionMap, eConsoleAppContainer
 
 from .core import log
 
-# The name Enigma2 knows this box's remote by (/proc/bus/input/devices: "dreambox advanced remote
-# control (native)"); keymap.xml binds the keys per remote, so the presses must come from it.
+# The name Enigma2 knows most boxes' remote by, if /proc/bus/input/devices doesn't tell (remote_name)
 RCU = "dreambox advanced remote control (native)"
+INPUT_DEVICES = "/proc/bus/input/devices"
 FLAG_MAKE, FLAG_BREAK, FLAG_LONG = 0, 1, 3
 
 # The page's keys and their Linux input key codes (linux/input-event-codes.h)
@@ -25,16 +26,27 @@ KEYS: dict[str, int] = {
 }
 
 
+def remote_name() -> str:
+    """This box's remote, as its drivers name it: keymap.xml binds the keys per remote, so the presses
+    must come from it. Some boxes list two; the "advanced" one is the one in use."""
+    try:
+        with open(INPUT_DEVICES, encoding="utf-8", errors="replace") as f:
+            names = [n for n in re.findall(r'^N: Name="(.*)"', f.read(), re.M) if "remote control" in n]
+    except OSError:
+        names = []
+    return next((n for n in names if "advanced" in n), names[0] if names else RCU)
+
+
 def press(key: object, long: object = False) -> dict[str, object]:
     """Presses one key of the page's remote; long: held (the key's second function)."""
     if not isinstance(key, str) or key not in KEYS:
         raise ValueError("Unknown key: %r" % (key,))
     code = KEYS[key]
-    amap = eActionMap.getInstance()
-    amap.keyPressed(RCU, code, FLAG_MAKE)
+    amap, rcu = eActionMap.getInstance(), remote_name()
+    amap.keyPressed(rcu, code, FLAG_MAKE)
     if long:
-        amap.keyPressed(RCU, code, FLAG_LONG)
-    amap.keyPressed(RCU, code, FLAG_BREAK)
+        amap.keyPressed(rcu, code, FLAG_LONG)
+    amap.keyPressed(rcu, code, FLAG_BREAK)
     return {"pressed": key, "long": bool(long)}
 
 

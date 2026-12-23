@@ -13,9 +13,7 @@ from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 
 from . import qr
-from .core import Busy, Session, controller, get_controller, log, tuner_letter
-
-VERSION = "1.0"
+from .core import VERSION, Busy, Session, controller, get_controller, log, tuner_letter
 
 
 def _ip() -> str:

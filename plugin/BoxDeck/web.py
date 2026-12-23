@@ -10,7 +10,7 @@ from typing import Any
 
 from twisted.web import resource, server
 
-from .core import Busy, Controller, Json, PLUGIN_DIR, get_controller, log
+from .core import VERSION, Busy, Controller, Json, PLUGIN_DIR, box_name, get_controller, log
 
 WEB_DIR = os.path.join(PLUGIN_DIR, "web")
 PAGE = os.path.join(WEB_DIR, "index.html")
@@ -171,7 +171,7 @@ class Api(resource.Resource):
             if route == ("POST", "restart"):  # the GUI, so the TV's menus follow
                 return plugins.restart()
         if route == ("GET", "status"):
-            return dict(ctl.status(), own_port=dict(OWN_PORT))
+            return dict(ctl.status(), own_port=dict(OWN_PORT), box=box_name(), version=VERSION)
         if route == ("GET", "tuners"):
             return {"tuners": ctl.tuners()}
         if route == ("GET", "satellites"):

@@ -111,7 +111,7 @@
 <!-- The screens: each section names its screen in data-screen, each menu link the screen it shows -->
 <nav id="menu" aria-label="Screens">
   <h1>BoxDeck</h1>
-  <p class="sub">Novaler 4K PRO</p>
+  <p class="sub" id="box-name">&nbsp;</p>
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#signal" data-screen="signal">Dish signal</a>
   <a href="#favourites" data-screen="favourites">Favourites lists</a>
@@ -122,7 +122,7 @@
   <hr>
   <a href="watch" class="watch" target="boxdeck-watch">▶ Watch channels</a>
   <a href="remote" class="watch" target="boxdeck-remote">◎ Remote</a>
-  <a href="https://github.com/sferhah/boxdeck" class="about" target="_blank" rel="noopener noreferrer">BoxDeck on GitHub ↗</a>
+  <a href="https://github.com/sferhah/boxdeck" class="about" id="about" target="_blank" rel="noopener noreferrer">BoxDeck on GitHub ↗</a>
 </nav>
 <div id="menu-backdrop" onclick="openMenu(false)"></div>
 <div class="content">
@@ -514,6 +514,8 @@ async function refresh() {
   try {
     const s = await api('status');
     showPortWarning(s.own_port);
+    document.getElementById('box-name').textContent = s.box;
+    document.getElementById('about').title = 'Version ' + s.version;
     state.tuners = s.tuners;
     renderTuners();
     if (s.job) {

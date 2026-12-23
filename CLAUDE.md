@@ -29,6 +29,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - The code is on GitHub (https://github.com/sferhah/boxdeck, **public**; named novaler-setup until
   2026-12-23): commit and push each change once it's tested on the box, so it can be reverted. Never commit the password or
   other secrets. `.gitattributes` keeps LF endings, since the files run on the Linux box.
+- BoxDeck is meant to be shared (decided 2026-12-23, MIT licence): nothing in `plugin/` may name this
+  receiver or its address (a test checks it). `python tools/make_ipk.py` builds the package for a
+  GitHub release; raise `VERSION` in `core.py` for each one.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 
