@@ -1194,7 +1194,7 @@ function renderSystems() {
     const there = s.state === 'system', notes = [];
     if (s.running) notes.push('Running now');
     if (s.next && !s.running) notes.push('Next to start');
-    if (!s.running && s.returns_to) notes.push(`Set to return to ${s.returns_to}`);
+    if (s.returns_to) notes.push(s.running ? `The next restart goes back to ${s.returns_to}` : `For a try: once started, its next restart goes back to ${s.returns_to}`);
     if (there && !s.running && !s.boxdeck) notes.push('BoxDeck is not in it');
     if (s.state === 'unfinished') notes.push('An installation or removal did not end: it won\'t start');
     if (s.state === 'unknown') notes.push('Its folder holds something BoxDeck doesn\'t know');
@@ -1229,7 +1229,7 @@ function openImageForm(form) {
   $('img-install-part').hidden = what !== 'install';
   $('img-back-row').hidden = what !== 'start';
   $('img-back').checked = true;
-  $('img-back-text').textContent = `Return to ${here} at the next restart, or by itself if the network doesn't work for 5 minutes`;
+  $('img-back-text').textContent = `Just a try: the restart after this one goes back to ${here}. It also goes back by itself if ${what === 'start' ? s.name : ''} has no network for 5 minutes. Untick to keep ${what === 'start' ? s.name : ''}.`;
   $('img-confirm-row').hidden = what === 'start' || !there;
   $('img-confirm-name').textContent = there ? s.name : '';
   const save = $('img-save');
