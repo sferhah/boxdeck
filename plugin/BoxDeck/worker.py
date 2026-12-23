@@ -331,15 +331,22 @@ def identify(job: Job) -> Info:
 
 # ---------------------------------------------------------------- detection
 
+def announced(s: Info, hint: int | None) -> bool:
+    return hint is not None and pos_dist(s["orbital"], hint) <= 3
+
+
+def evidence(s: Info, hint: int | None) -> int:
+    """The transponders that locked, and the position the network announces as one more."""
+    return int(s["hits"]) + announced(s, hint)
+
+
 def rank(scores: list[Info], hint: int | None, centre: int) -> Info | None:
     """Sort the candidates, best first, and return the one the port sees (None if too ambiguous).
-    The amount of evidence comes first: the transponders that locked, and the position the network
-    announces as one more. The share of locks only separates equals: a satellite with a single
-    transponder of its own to try would get 1 out of 1 by chance, ahead of the right one with 2 out of
-    4 (seen on 7W with an old satellite list, taken for 25.5E)."""
-    def key(s: Info) -> tuple[float, float, int]:
-        announced = hint is not None and pos_dist(s["orbital"], hint) <= 3
-        return (-(s["hits"] + announced), -(s["hits"] / s["tried"] if s["tried"] else 0), pos_dist(s["orbital"], centre))
+    The amount of evidence comes first, then the announced one, and the share of locks only after that: a
+    satellite with a single transponder of its own to try would get 1 out of 1 by chance, ahead of the
+    right one with 2 out of 4 (seen on 7W with an old satellite list, taken for 25.5E)."""
+    def key(s: Info) -> tuple[int, bool, float, int]:
+        return (-evidence(s, hint), not announced(s, hint), -(s["hits"] / s["tried"] if s["tried"] else 0), pos_dist(s["orbital"], centre))
     scores.sort(key=key)
     best = scores[0] if scores else None
     return best if best and best["confirmed"] > 0 else None  # first without its own confirmation: ambiguous
@@ -350,25 +357,39 @@ def confirm(fd: int, job: Job, sats: Satellites, port: int, pname: str, hint: in
     """Decide which satellite a port sees. Candidates: satellites near the position the network
     announces (hint, can be wrong) and near the satellite whose transponder locked. Each one is
     scored by probing transponders that only it carries; the first lock counts for every
-    candidate that lists that transponder. Returns (best or None, scores)."""
+    candidate that lists that transponder. When the first two are close (an old satellite list, with
+    many transponders gone), more are probed for both. Returns (best or None, scores)."""
     near: Callable[[int], list[int]] = lambda c: [p for p in sats if pos_dist(p, c) <= 15]
     nearby = set(near(probe_sat))
     if hint is not None:
         nearby |= set(near(hint))
     cands = sorted(nearby, key=lambda q: (min(pos_dist(q, probe_sat), pos_dist(q, hint) if hint is not None else 9999), q))[:8]
     scores: list[Info] = []
-    for p in cands:
-        others = [q for q in cands if q != p]
-        tps = unique_tps(sats, p, others, job.get("confirm", 4))
+    count = job.get("confirm", 4)
+
+    def probe(p: int, skip: int) -> tuple[int, int]:
+        """(locked, tried) for the next transponders only p carries, after the first skip ones."""
+        tps = unique_tps(sats, p, [q for q in cands if q != p], skip + count)[skip:]
         hits = 0
         for tp in tps:
             ms = tune(fd, job, port, tp)
             emit(event="confirm", port=pname, sat=p, freq=tp[0] // 1000, pol="HV"[tp[2]], locked=ms is not None, ms=ms)
             hits += ms is not None
+        return hits, len(tps)
+
+    for p in cands:
+        hits, tried = probe(p, 0)
         listed = any(same_tp(locked_tp, t) for t in sats[p]["tps"])
-        scores.append({"orbital": p, "name": sats[p]["name"], "hits": hits + listed, "tried": len(tps) + listed,
+        scores.append({"orbital": p, "name": sats[p]["name"], "hits": hits + listed, "tried": tried + listed,
                        "confirmed": hits})
-    return rank(scores, hint, probe_sat), scores
+    best = rank(scores, hint, probe_sat)
+    if len(scores) > 1 and scores[1]["confirmed"] and evidence(scores[0], hint) - evidence(scores[1], hint) < 2:
+        for s in scores[:2]:
+            hits, tried = probe(s["orbital"], count)
+            for name, more in (("hits", hits), ("confirmed", hits), ("tried", tried)):
+                s[name] += more
+        best = rank(scores, hint, probe_sat)
+    return best, scores
 
 
 def detect(job: Job) -> None:

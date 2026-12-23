@@ -41,6 +41,11 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   to a folder in /tmp there and run `python3 tests/run.py`. EGAMI 10.5 (slot 3) has Python 3.12 without
   `unittest` (take it from its feed's python3-unittest package into /tmp), no SFTP server (`sshrun.py`
   copes), a satellites.xml of 2024, and softcams in `/usr/emu_scripts/EGcam_*.sh`, not `softcam.*`.
+  PurE2 7.3 (slot 4): Python 3.11 without `unittest` (its feed is dead: take it from CPython's source), a
+  list of 2024 too, no softcam running. Its TV interface hung once (100 % CPU, no tuner open) in the
+  first start after installing BoxDeck; not reproduced.
+  Test the detection from zero (`POST apply` with `"configMode": "nothing"` first): satellites already
+  set are probed first, which hides mistakes.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

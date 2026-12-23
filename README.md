@@ -48,8 +48,10 @@ settings stay in `/etc/enigma2/boxdeck-*`.
 
 **Tested only on the Novaler Multibox 4K PRO**, with openATV 8.1 (Python 3.14) and, from version 1.0.1,
 OpenPLi 9.2 (Python 3.9; switching the softcam and the trusted certificate not tried there). EGAMI 10.5
-(Python 3.12) mostly works: it starts its softcams its own way, so the softcam screen shows none there;
-the trusted certificate, scans and removing plugins weren't tried. Other
+(Python 3.12) and PurE2 7.3 (Python 3.11) mostly work: EGAMI starts its softcams its own way, so the
+softcam screen shows none there; on PurE2 the TV interface hung once, in the first start after
+installing (cause unknown, not seen in 6 more restarts); the trusted certificate, scans, softcams and
+removing plugins weren't tried on either. Other
 receivers and images are untested: the softcam screen expects softcams started by
 `/etc/init.d/softcam.*` scripts, and the Watch page's HD, SD and Low qualities need a receiver that can transcode. Please
 [report](https://github.com/sferhah/boxdeck/issues) what works and what doesn't, with the receiver and
@@ -409,9 +411,10 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
   and transponders such as 10971 H exist on both 7°W and 8°W. Candidates are the satellites
   within 1.5° of the announced position and of the satellite whose transponder locked; each is
   scored by probing transponders only it carries. The one with the most evidence wins (the announced
-  position counts as one more lock), not the best ratio: with an old satellites.xml, a wrong
-  satellite can have a single transponder to try and score 1 out of 1. Without a confirmed winner the port is reported
-  "not confirmed" and the proposal leaves it empty.
+  position counts as one more lock, and decides between equals), not the best ratio; when the first
+  two are close, more transponders are probed for both. With an old satellites.xml, a wrong
+  satellite can have a single transponder to try and score 1 out of 1. Without a confirmed winner the port is
+  reported "not confirmed" and the proposal leaves it empty.
 - The signal strength reading is 0 whenever there is no lock on this tuner (avl62x1), so an
   empty port can't be skipped early.
 
