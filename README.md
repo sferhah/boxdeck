@@ -92,7 +92,8 @@ If another program has port 8099, port 80's `/boxdeck/` serves the plugin itself
 the page there and the TV screen then say so, and show that address (IPTV apps don't work
 meanwhile). Or on the TV: Plugin Browser →
 BoxDeck (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
-TV screen also shows the page's address as a QR code, to open it on a phone or tablet.
+TV screen also shows the page's address as a QR code, to open it on a phone or tablet. The page is
+light or dark as the computer or phone is, or as chosen at the bottom of its menu (kept in that browser).
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
