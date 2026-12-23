@@ -24,6 +24,8 @@
   #menu a.busy::after { content:''; margin-left:auto; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   #menu hr { border:0; border-top:1px solid var(--line); margin:10px 6px; width:auto; }
   #menu a.watch { color:var(--accent); font-weight:600; }
+  #pw-form label { display:grid; grid-template-columns:150px minmax(0, 380px); width:100%; }
+  @media (max-width: 500px) { #pw-form label { grid-template-columns:minmax(0, 1fr); } }
   #menu a.about { margin-top:auto; color:var(--muted); font-size:13px; }
   @keyframes pulse { 50% { opacity:.3; } }
   .content { flex:1; min-width:0; }
@@ -263,8 +265,8 @@
     <form id="pw-form" onsubmit="changePassword(event)" hidden>
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div class="row" id="pw-current-row"><label>Current password <input type="password" id="pw-current" autocomplete="current-password"></label></div>
-      <div class="row"><label>New password <input type="password" id="pw-new" autocomplete="new-password"></label>
-        <label>Again <input type="password" id="pw-again" autocomplete="new-password"></label></div>
+      <div class="row"><label>New password <input type="password" id="pw-new" autocomplete="new-password" placeholder="At least 10 characters"></label></div>
+      <div class="row"><label>New password again <input type="password" id="pw-again" autocomplete="new-password"></label></div>
       <p class="hint">Keep it somewhere safe: BoxDeck can't recover it. SSH, FTP and telnet will ask for the new one too, and other browsers will have to log in again.</p>
       <div class="row"><button id="pw-save">Save the password</button><button type="button" class="secondary" id="pw-cancel" onclick="openPassword(false)">Cancel</button></div>
     </form>
