@@ -15,11 +15,15 @@
   body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
   /* a menu on the left, one screen at a time on the right; on a phone the menu slides in from the burger */
   .layout { display:flex; min-height:100vh; }
-  /* the menu is fixed to the window, with a scroll of its own; the page scrolls as any page, so it keeps the
+  /* the menu is fixed to the window, and its links scroll on their own between its head and foot; the page scrolls as any page, so it keeps the
      browser's bounce at its ends, which doesn't move what is fixed */
-  #menu { position:fixed; inset:0 auto 0 0; width:230px; overflow-y:auto; overscroll-behavior:none; background:var(--card); border-right:1px solid var(--line); padding:18px 10px; display:flex; flex-direction:column; gap:2px; }
+  #menu { position:fixed; inset:0 auto 0 0; width:230px; background:var(--card); border-right:1px solid var(--line); display:flex; flex-direction:column; }
+  #menu .head { padding:18px 10px 12px; border-bottom:1px solid var(--line); }
+  #menu .links { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:none; padding:10px; display:flex; flex-direction:column; gap:2px; }
+  #menu .links > * { flex:none; }
+  #menu .foot { border-top:1px solid var(--line); padding:8px 10px 10px; color:var(--muted); font-size:13px; }
   #menu h1 { font-size:19px; margin:0 10px 2px; }
-  #menu .sub { color:var(--muted); font-size:13px; margin:0 10px 14px; }
+  #menu .sub { color:var(--muted); font-size:13px; margin:0 10px; }
   #menu a { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; color:var(--ink); text-decoration:none; }
   #menu a:hover { background:var(--bg); }
   #menu a[aria-current=page] { background:color-mix(in srgb, var(--accent) 15%, transparent); color:var(--accent); font-weight:600; }
@@ -36,7 +40,8 @@
   #img-form label.tick { display:flex; }
   #img-form select, #img-form input[type=text], #img-form input[type=password] { width:100%; }
   @media (max-width: 500px) { #img-form label { grid-template-columns:minmax(0, 1fr); } }
-  #menu a.about { margin-top:auto; color:var(--muted); font-size:13px; }
+  #menu .foot a { color:var(--muted); padding:4px 10px; }
+  #menu .foot div { padding:2px 10px; }
   @keyframes pulse { 50% { opacity:.3; } }
   .content { flex:1; min-width:0; margin-left:230px; }
   .topbar { display:none; }
@@ -125,8 +130,8 @@
 <div class="layout">
 <!-- The screens: each section names its screen in data-screen, each menu link the screen it shows -->
 <nav id="menu" aria-label="Screens">
-  <h1>BoxDeck</h1>
-  <p class="sub" id="box-name">&nbsp;</p>
+  <div class="head"><h1>BoxDeck</h1><p class="sub" id="box-name">&nbsp;</p></div>
+  <div class="links">
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#signal" data-screen="signal">Dish signal</a>
   <a href="#favourites" data-screen="favourites">Favourites lists</a>
@@ -138,7 +143,8 @@
   <hr>
   <a href="watch" class="watch" target="boxdeck-watch">▶ Watch channels</a>
   <a href="remote" class="watch" target="boxdeck-remote">◎ Remote</a>
-  <a href="https://github.com/sferhah/boxdeck" class="about" id="about" target="_blank" rel="noopener noreferrer">BoxDeck on GitHub ↗</a>
+  </div>
+  <div class="foot"><a href="https://github.com/sferhah/boxdeck" target="_blank" rel="noopener noreferrer">BoxDeck on GitHub ↗</a><div id="version" hidden></div></div>
 </nav>
 <div id="menu-backdrop" onclick="openMenu(false)"></div>
 <div class="content">
@@ -576,7 +582,8 @@ async function refresh() {
     const s = await api('status');
     showPortWarning(s.own_port);
     document.getElementById('box-name').textContent = s.box;
-    document.getElementById('about').title = 'Version ' + s.version;
+    const version = document.getElementById('version');
+    version.textContent = 'Version ' + s.version; version.hidden = !s.version;
     state.tuners = s.tuners;
     renderTuners();
     if (s.job) {

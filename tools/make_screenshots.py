@@ -10,6 +10,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ import websocket
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "plugin", "BoxDeck", "web")
 OUT = os.path.join(ROOT, "docs", "screenshots")
+VERSION = re.search(r'^VERSION = "([^"]+)"', open(os.path.join(ROOT, "plugin", "BoxDeck", "core.py"), encoding="utf-8").read(), re.M).group(1)
 PORT, DEBUG_PORT = 8790, 9334
 NOW = int(time.time())
 ADDRESS = "http://192.168.1.20:8099"
@@ -110,7 +112,7 @@ def answer(path, query):
         return {k: items[0][k] for k in ("name", "now", "next")} if items else {}
     return {
         "status": {"busy": False, "streams": 0, "job": JOB, "gui_started": 1, "own_port": {"port": 8099, "listening": True, "error": None},
-                   "box": "Your receiver", "version": "", "tuners": [
+                   "box": "Your receiver", "version": VERSION, "tuners": [
                        {"slot": 0, "name": "Tuner A", "description": "DVB-S2X", "dvbs": True, "configMode": "simple", "diseqcMode": "diseqc_a_b",
                         "ports": {"A": port(130), "B": port(192)}, "satellites": [130, 192]},
                        {"slot": 1, "name": "Tuner B", "description": "DVB-S2X", "dvbs": True, "configMode": "nothing", "satellites": []}]},
