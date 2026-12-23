@@ -59,6 +59,58 @@ receivers and images are untested: the softcam screen expects softcams started b
 [report](https://github.com/sferhah/boxdeck/issues) what works and what doesn't, with the receiver and
 image.
 
+## BoxDeck and OpenWebif
+
+Most Enigma2 images come with [OpenWebif](https://github.com/oe-alliance/OpenWebif), and some of what
+BoxDeck does is in both. They run side by side, each on its own port, and BoxDeck doesn't need
+OpenWebif. Compared here: BoxDeck as in this repository (the latest release can be a little behind) and
+OpenWebif 2.4.1 as openATV 8.1 installs it, from its files; other versions and images may differ.
+
+✅ yes · ➖ partly · ❌ no
+
+| | BoxDeck | OpenWebif |
+|---|---|---|
+| **TV** | | |
+| Watch channels in the browser | ✅ | ✅ also recordings |
+| Channel lists with what's on now and next | ✅ TV | ✅ TV and radio |
+| TV guide: grid of all channels, search | ❌ | ✅ |
+| Remote control with the TV's picture | ✅ | ✅ |
+| Timers, AutoTimer | ❌ | ✅ |
+| Recordings: play, rename, move, delete | ❌ | ✅ |
+| Message on the TV, sleep timer, media player | ❌ | ✅ |
+| **IPTV apps** | | |
+| Channels as an M3U list, guide as XMLTV | ✅ | ✅ |
+| Xtream Codes login | ✅ | ❌ |
+| A login for each app, with its own lists and quality | ✅ | ❌ |
+| **Dish and channels** | | |
+| Find which satellite is on each dish input, and set up the tuners | ✅ | ❌ |
+| Channel scan | ✅ | ❌ |
+| Dish signal | ✅ now, and charts over days | ➖ now only |
+| Find and remove dead channels in favourites lists | ✅ | ❌ |
+| Edit favourites lists (add, sort, rename) | ❌ | ✅ |
+| **Receiver** | | |
+| Switch the softcam, and see which one really runs | ✅ | ❌ |
+| Install and remove plugins | ✅ checked first; backup and restore | ✅ |
+| Install, update and remove any package | ❌ | ✅ |
+| Start another image (multiboot) | ✅ | ✅ |
+| Install and delete images (multiboot) | ✅ | ❌ |
+| Restart, standby, wake up | ✅ | ✅ also power off |
+| Enigma2's own settings | ❌ | ✅ |
+| Terminal, scripts | ❌ | ✅ |
+| **Security** | | |
+| HTTPS | ✅ | ✅ |
+| Trusted certificate | ✅ gets and renews it from Let's Encrypt | ➖ your own files |
+| Login | ✅ always needed from outside the home, optional inside | ➖ off or on, with exceptions you choose |
+| Change root's password, add SSH keys | ✅ | ❌ |
+| **The page** | | |
+| Phones, light and dark | ✅ | ✅ |
+| Languages | ➖ English only | ✅ many |
+| Where it runs | ➖ tested on one receiver (see above) | ✅ comes with many images |
+
+Timers and editing favourites lists aren't planned here: OpenWebif already does them.
+
+## Licence
+
 BoxDeck is under the [MIT licence](LICENSE); `mpegts.js`, which it includes, is under Apache-2.0
 (`plugin/BoxDeck/web/vendor/`).
 
