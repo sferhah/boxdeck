@@ -125,6 +125,8 @@ async function press(key, long) {
   try {
     const r = await fetch(API + 'remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, long }) });
     const d = await r.json().catch(() => ({}));
+    if (r.status === 401 && d.login)  // logged out meanwhile: log in, then back here
+      location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search);
     if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
     say('');
     // the TV shows the result a moment later (menus open with an animation)

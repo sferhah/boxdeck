@@ -90,7 +90,9 @@ recording is running. Detection needs the tuner free: stop streams first.
 
 ### API
 
-All under `http://192.168.52.184:8099/api/`, JSON in and out:
+All under `http://192.168.52.184:8099/api/` (or `https://…:8443/api/`), JSON in and out. POSTs
+must send `Content-Type: application/json`. When a login is needed (see Security), scripts send
+root's password with HTTP Basic (user `root`).
 
 | Call | What it does |
 |------|--------------|
@@ -123,8 +125,41 @@ All under `http://192.168.52.184:8099/api/`, JSON in and out:
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 | `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
+| `POST login` | `{"password": "…"}` root's; sets the login cookie (30 days). Open without a login |
+| `GET session` | `{"logged_in", "login_needed"}` for this browser. Open without a login |
+| `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
+| `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
+| `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
 
-Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 409 (busy) or 500.
+Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 401 (log in first: `"login": true`),
+403 (outside over plain HTTP, wrong password, or another site's page), 409 (busy), 415 (not JSON),
+429 (locked out) or 500.
+
+### Security
+
+The rule (`auth.py`): from **outside the home network** (a public address: only a router port
+forward lets one in), the box's **root password** is always needed, and only over **HTTPS on port
+8443**, so it never crosses the internet in clear: plain HTTP from outside gets a page pointing to
+the HTTPS address. **Inside** (any private address: the home network and a VPN into it) no password
+is needed, unless the Security screen's "Ask for the root password inside the home network too" is
+ticked. IPTV addresses keep their profile logins either way; channel logos and icons stay open.
+
+- Outside access: on the router, forward TCP port 8443 (external) to 192.168.52.184 port 8443, then
+  open `https://<home's internet address or DDNS name>:8443/`. Only that port: OpenWebif (80),
+  BoxDeck's plain port (8099), SSH, telnet and FTP have no password or send it in clear. The
+  certificate is BoxDeck's own (EC P-256, 10 years, made on first start in
+  `/etc/enigma2/boxdeck-tls.*`): browsers warn on the first visit; the Security screen shows its
+  SHA-256 fingerprint to check against.
+- Logging in (the login page, `/login`) gives a cookie for 30 days (HttpOnly, SameSite=Strict,
+  Secure over HTTPS). Logins are kept in `/etc/enigma2/boxdeck-sessions.json` (hashed; root only),
+  so they survive TV interface restarts, and end when the root password changes. 5 wrong passwords
+  from one address lock it out for 15 minutes. The password is checked against `/etc/shadow`
+  (SHA-512 crypt, written in `auth.py` since the box's Python has no `crypt` module).
+- Other sites' pages can't use the API through your browser: POSTs must be JSON (a form can't send
+  that cross-site) and a foreign `Origin` is refused. Without a login, the box must be addressed by
+  its IP or a local name (no dot, `.local`, `.lan`…): a public name needs the password, which
+  stops DNS rebinding.
+- On port 80 (OpenWebif's `/boxdeck/` fallback) the same rule applies.
 
 ### Remote
 
@@ -243,7 +278,7 @@ switch).
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.

@@ -57,6 +57,7 @@
   button.copy:hover { border-color:var(--accent); }
   button.copy svg { width:18px; height:18px; }
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  [hidden] { display:none !important; }
   label { display:inline-flex; gap:6px; align-items:center; }
   /* Dish signal charts: colors by role (dataviz reference palette, validated on this page's surfaces) */
   :root { --s1:#257de0; --s2:#f47230; --crit:#dc3c3d; --grid:#e7e7e7; --axis:#c2c2c2; }
@@ -111,6 +112,7 @@
   <a href="#iptv" data-screen="iptv">IPTV profiles</a>
   <a href="#softcam" data-screen="softcam">Softcam</a>
   <a href="#plugins" data-screen="plugins">Plugins</a>
+  <a href="#security" data-screen="security">Security</a>
   <hr>
   <a href="watch" class="watch" target="boxdeck-watch">▶ Watch channels</a>
   <a href="remote" class="watch" target="boxdeck-remote">◎ Remote</a>
@@ -242,6 +244,24 @@
     <h3 style="font-size:15px; margin:14px 0 4px">Backups</h3>
     <div id="plug-backups" class="msg">None yet.</div>
   </section>
+
+  <section data-screen="security">
+    <h2>Security</h2>
+    <p class="hint">From outside the home network, BoxDeck always asks for the box's root password (the one used for SSH), and works over HTTPS only. Inside (the home network, and a VPN into it), it asks only if you choose so below. IPTV apps keep their profile logins either way, and the channel logos stay open.</p>
+    <table><tbody id="sec-facts"><tr><td class="msg">Loading…</td></tr></tbody></table>
+    <h3 class="part">Inside the home network</h3>
+    <div class="row"><label><input type="checkbox" id="sec-lan" onchange="secChanged()"> Ask for the root password inside the home network too</label></div>
+    <div class="row" id="sec-pass-row" hidden><label>Root password <input type="password" id="sec-pass" autocomplete="current-password"></label>
+      <span class="hint" style="margin:0">to log this browser in at once</span></div>
+    <div class="row" id="sec-save-row" hidden><button onclick="saveSecurity()">Save</button><button class="secondary" onclick="renderSecurity()">Cancel</button></div>
+    <div class="msg" id="sec-msg" role="status"></div>
+    <h3 class="part">From outside</h3>
+    <p class="hint" id="sec-https"></p>
+    <p class="hint warn">Forward only that port. OpenWebif (port 80), BoxDeck's plain port (8099), SSH (22), telnet (23) and FTP (21) have no password or send it in clear.</p>
+    <h3 class="part">Logins</h3>
+    <div class="row"><button class="secondary" id="sec-logout" onclick="logout(false)">Log out</button>
+      <button class="danger" id="sec-logout-all" onclick="logout(true)">Log out everywhere</button><span class="msg" id="sec-count"></span></div>
+  </section>
 </main>
 </div>
 </div>
@@ -286,8 +306,12 @@ async function api(path, body) {
   const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   const r = await fetch(API + path, opts);
   let data; try { data = await r.json(); } catch { data = { error: 'HTTP ' + r.status }; }
+  if (r.status === 401 && data.login) toLogin();  // logged out meanwhile (elsewhere, or the password changed)
   if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
   return data;
+}
+function toLogin() {
+  location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
 }
 function showError(e) {
   const g = document.getElementById('global-error');
@@ -299,7 +323,7 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
 const SCREENS = { tuners: 'Tuners and channels', signal: 'Dish signal', favourites: 'Favourites lists',
-                  iptv: 'IPTV profiles', softcam: 'Softcam', plugins: 'Plugins' };
+                  iptv: 'IPTV profiles', softcam: 'Softcam', plugins: 'Plugins', security: 'Security' };
 const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins' };
 let currentScreen = 'tuners';
 function showScreen() {
@@ -1061,6 +1085,70 @@ async function followRestart() {
 }
 function closeRestart() { document.getElementById('restart-dialog').close(); }
 
+// Security: who needs root's password (auth.py has the rule), the HTTPS way in from outside, logins
+let sec = null;
+async function loadSecurity() {
+  try { sec = await api('security'); renderSecurity(); }
+  catch (e) { document.getElementById('sec-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message))); }
+}
+function renderSecurity() {
+  const s = sec;
+  if (!s) return;
+  const where = s.inside ? 'inside the home network' : 'outside the home network';
+  const need = !s.login_needed ? 'not needed here'
+    : !s.inside ? 'needed: this browser is outside the home network'
+    : s.lan_login ? 'needed: asked for inside the home network too'
+    : 'needed: the box was opened by a name that isn\'t local (use its address, ' + location.hostname + ' isn\'t one)';
+  const rows = [['This browser', `${s.client}, ${where}, over ${s.https ? 'HTTPS' : 'HTTP'}`],
+                ['Root password', need + (s.login_needed ? (s.logged_in ? '; logged in' : '; not logged in') : '')],
+                ['Logged in', s.sessions === 1 ? '1 browser' : s.sessions + ' browsers']];
+  document.getElementById('sec-facts').replaceChildren(...rows.map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v))));
+  document.getElementById('sec-lan').checked = s.lan_login;
+  document.getElementById('sec-pass').value = '';
+  document.getElementById('sec-pass-row').hidden = document.getElementById('sec-save-row').hidden = true;
+  const t = s.tls, https = document.getElementById('sec-https');
+  if (t.listening) {
+    const fp = ['The certificate is BoxDeck\'s own, so a browser warns on its first visit: check that its SHA-256 fingerprint is ',
+                el('code', { style: 'word-break:break-all' }, t.fingerprint), '.'];
+    https.replaceChildren(...(!s.inside
+      ? [`This browser is outside the home network and reaches BoxDeck at `, el('b', {}, `https://${location.host}/`), '. ', ...fp]
+      : [`To reach BoxDeck from outside, forward a TCP port on the internet box (router) to ${s.box_address || 'the receiver'}, port ${t.port}, then open https://<your home's internet address or name>:<that port>/. `, ...fp]));
+  } else {
+    https.replaceChildren(el('span', { class: 'bad' }, t.error || 'The HTTPS port is not open.'));
+  }
+  document.getElementById('sec-logout').hidden = !s.logged_in;
+  document.getElementById('sec-logout-all').hidden = !s.sessions;
+  document.getElementById('sec-count').textContent = s.logged_in ? '' : (s.sessions ? '' : 'No browser is logged in.');
+}
+function secChanged() {
+  const on = document.getElementById('sec-lan').checked;
+  document.getElementById('sec-save-row').hidden = on === sec.lan_login;
+  document.getElementById('sec-pass-row').hidden = !(on && !sec.logged_in);
+  document.getElementById('sec-msg').textContent = '';
+}
+async function saveSecurity() {
+  const on = document.getElementById('sec-lan').checked, msg = document.getElementById('sec-msg');
+  const body = { lan_login: on };
+  if (on && !sec.logged_in) {
+    body.password = document.getElementById('sec-pass').value;
+    if (!body.password) { msg.className = 'msg bad'; msg.textContent = 'Enter the root password.'; return; }
+  }
+  try {
+    sec = await api('security', body);
+    renderSecurity();
+    msg.className = 'msg ok';
+    msg.textContent = on ? 'Saved: the root password is now asked for inside the home network too.' : 'Saved: no password inside the home network.';
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+}
+async function logout(everywhere) {
+  if (everywhere && !confirm('Log out every browser, this one included?')) return;
+  try {
+    await api(everywhere ? 'logout/all' : 'logout', {});
+    if (sec.login_needed) { toLogin(); return; }
+    loadSecurity();
+  } catch (e) { showError(e); }
+}
+
 showScreen();
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
@@ -1068,6 +1156,7 @@ showScreen();
   loadProfiles();
   loadSoftcam();
   loadPlugins();
+  loadSecurity();
   followRestart();  // a restart asked before this page was reloaded
 })();
 </script>

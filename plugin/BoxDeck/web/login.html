@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in — BoxDeck</title>
+<link rel="icon" href="icons/app.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/app.png">
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --muted:#6a7282; --line:#e2e5ea; --accent:#1f5fbf; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --ink:#e7eaf0; --muted:#98a1b0; --line:#2d333c; --accent:#6ea2ff; --bad:#ff7b72; } }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px;
+         font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  form { width:100%; max-width:360px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:24px 22px; display:grid; gap:12px; }
+  .head { display:flex; align-items:center; gap:12px; }
+  .head img { width:44px; height:44px; }
+  h1 { font-size:20px; margin:0; }
+  .hint { color:var(--muted); margin:0; font-size:14px; }
+  label { display:grid; gap:4px; font-weight:600; font-size:14px; }
+  input { font:inherit; padding:9px 10px; border-radius:7px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button { font:inherit; padding:9px 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:wait; }
+  #msg { color:var(--bad); min-height:1.4em; margin:0; font-size:14px; }
+</style>
+</head>
+<body>
+<form id="form">
+  <div class="head"><img src="icons/app.svg" alt=""><div><h1>BoxDeck</h1><p class="hint">Novaler 4K PRO</p></div></div>
+  <p class="hint">Log in with the box's root password: the one used for SSH. You stay logged in for 30 days on this browser.</p>
+  <input type="text" name="username" value="root" autocomplete="username" hidden>
+  <label>Root password <input type="password" id="password" autocomplete="current-password" required autofocus></label>
+  <button id="go">Log in</button>
+  <p id="msg" role="alert"></p>
+</form>
+<script>
+// Where to go after logging in: an address on this server only (never another site's)
+function nextUrl() {
+  const n = new URLSearchParams(location.search).get('next') || '';
+  return n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') ? n : './';
+}
+// Already logged in, or no password needed here (a link opened from elsewhere lands here first)
+fetch('api/session', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(s => {
+  if (s && (s.logged_in || !s.login_needed)) location.replace(nextUrl());
+}).catch(() => {});
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const go = document.getElementById('go'), msg = document.getElementById('msg');
+  go.disabled = true; msg.textContent = '';
+  try {
+    const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                         body: JSON.stringify({ password: document.getElementById('password').value }) });
+    const data = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+    if (r.ok) { location.replace(nextUrl()); return; }
+    msg.textContent = data.error || ('HTTP ' + r.status);
+    document.getElementById('password').select();
+  } catch (err) {
+    msg.textContent = 'The box is not answering: ' + err.message;
+  } finally {
+    go.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

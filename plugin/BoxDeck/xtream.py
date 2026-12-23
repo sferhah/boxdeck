@@ -214,13 +214,15 @@ def _time(t: float) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t))
 
 
-def account(profile: Profile, host: str, port: int) -> Json:
-    """The answer to player_api.php without an action: the login worked."""
+def account(profile: Profile, host: str, port: int, secure: bool = False) -> Json:
+    """The answer to player_api.php without an action: the login worked. secure: asked over HTTPS
+    (the plugin's HTTPS port, from outside the home network)."""
     now = time.time()
     return {"user_info": {"username": profile["username"], "password": profile["password"], "message": "",
                           "auth": 1, "status": "Active", "exp_date": None, "is_trial": "0", "active_cons": "0",
                           "created_at": "0", "max_connections": "1", "allowed_output_formats": ["ts"]},
-            "server_info": {"url": host, "port": str(port), "https_port": "", "server_protocol": "http",
+            "server_info": {"url": host, "port": str(port), "https_port": str(port) if secure else "",
+                            "server_protocol": "https" if secure else "http",
                             "rtmp_port": "", "timezone": "UTC", "timestamp_now": int(now), "time_now": _time(now)}}
 
 
@@ -303,7 +305,7 @@ def live_url(base: str, profile: Profile, stream_id: int) -> str:
 def api(profile: Profile, action: str, args: dict[str, str], host: str, port: int, base: str) -> object:
     """player_api.php: the JSON answer for one action. Films and series: none."""
     if not action:
-        return account(profile, host, port)
+        return account(profile, host, port, base.startswith("https://"))
     if action == "get_live_categories":
         return categories(profile)
     if action == "get_live_streams":

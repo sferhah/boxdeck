@@ -22,7 +22,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Overlap with OpenWebif is intended: where both do the same thing (watching, channel lists and
   EPG, export, softcam), the user finds the plugin's version much better (decided 2026-12-22).
   Don't argue against overlap; build what the user asks to the plugin's standard. Each new action
-  adds to the unauthenticated API (see the security to-do below). Editing bouquets stays in
+  falls under the login rule (see Security below). Editing bouquets stays in
   OpenWebif's bouquet editor (old-looking but it works): the user doesn't want it rebuilt.
   Timers aren't wanted either (the box has no storage for recordings).
 - The code is on GitHub (https://github.com/sferhah/boxdeck, **public**; named novaler-setup until
@@ -31,34 +31,20 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 
-## To do at the end: security
+## Security
 
-Deferred on 2026-12-21 at the user's request. Do these before calling the project finished:
+Built on 2026-12-23 to the user's rule (`plugin/BoxDeck/auth.py`, README "Security"): from outside
+the home network (a public address) root's password is mandatory, over HTTPS only (port 8443, the
+router forwards external TCP 8443 to it; the user's DDNS name is in the router, not here). Inside
+(any private address, the user's VPN 10.6.0.x included) it is optional, off by default (Security
+screen). IPTV addresses keep their profile logins; logos and icons stay open. API POSTs must be
+JSON with no foreign Origin (CSRF); without a login the Host must be an IP or local name (DNS
+rebinding). Keep this rule for every new page or action: it goes through `guard()` in `web.py`
+unless it is in `OPEN_PATHS`. Testing "outside" for real needs the VPN off (over the VPN the
+public address is reached through the tunnel, as inside).
 
-- **Give port 8099 its own login; don't remove it.** The user wants the plugin independent of
-  OpenWebif (decided 2026-12-22): port 8099 (`_Wrapper` in `plugin/BoxDeck/web.py`) serves
-  everything, IPTV addresses and logos included, and must keep working with OpenWebif off. It has
-  no authentication and bypasses OpenWebif's password even when that is on. Design a login for it
-  (the page and API; the IPTV addresses keep their profile logins). Port 8099 is the main address,
-  with everything at its top (`:8099/`, `/api/`, `/watch`...; decided 2026-12-22), and
-  OpenWebif's folder `/boxdeck/` on port 80 redirects there (decided 2026-12-22; `ToOwnPort` in `web.py`,
-  which serves the plugin itself if 8099 isn't open). The IPTV addresses are on 8099 only
-  (decided 2026-12-22).
-- **The API has no authentication of its own.** Through OpenWebif it follows OpenWebif's setting,
-  which is currently off: anyone on the LAN can run detection/scans, apply a tuner setup, remove
-  favourites entries, switch or stop the softcam (runs a start script as root, chosen from the ones
-  in /etc/init.d only), remove plugins or restore their backups (opkg remove / tar as root, only
-  plugins the list shows), restart the TV interface, press remote keys (Remote page: anything the
-  real remote can do, standby and menus included), or see the TV (`/screen`). Discuss with the user: enable OpenWebif
-  HTTP authentication (check VLC streams/playlists still work), and whether POST endpoints need
-  extra protection (e.g. CSRF: any web page in the user's browser could POST to the box).
-- **The IPTV addresses** (`player_api.php`, `get.php`, `xmltv.php`, `live/`, at the top of port
-  8099 only, plus `/picon/`) check a profile's own username and password, not root's; `/stream` (Watch page)
-  is open. Xtream apps can't send HTTP Basic auth: if OpenWebif's authentication is turned on,
-  check these still work, or keep them reachable on purpose.
-- Found on 2026-12-22, to discuss when doing this: the API reads any POST body as JSON and checks
-  no Origin/Host, so any web page open in the user's browser can POST to it (CSRF; also DNS
-  rebinding). Fix proposed: require `Content-Type: application/json` and a matching Origin/Host.
-  OpenWebif's auth (setting `auth`, HTTP Basic) uses the box's root password. Also ask whether to
-  look at the box's other open services (telnet 23 and FTP 21 send the root password in clear,
-  Samba 445, NFS 2049, unidentified 8080/9999/17999/8383/4004/4323).
+Still to discuss with the user:
+- OpenWebif on port 80 has its own auth setting (`auth`), off: inside the home network it is open
+  (its own remote, streams, settings). It isn't forwarded, so not reachable from outside.
+- The box's other open services: telnet 23 and FTP 21 send the root password in clear, Samba 445,
+  NFS 2049, unidentified 8080/9999/17999/8383/4004/4323. None is forwarded.

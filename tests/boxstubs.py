@@ -176,14 +176,32 @@ class _Resource(object):
         return getattr(self, "render_" + request.method.decode())(request)
 
 
+class FakeCertificate(object):
+    """twisted.internet.ssl.PrivateCertificate stand-in: keeps the PEM it was given."""
+
+    def __init__(self, pem):
+        self.pem = pem
+
+    @classmethod
+    def loadPEM(cls, pem):
+        return cls(pem)
+
+    def options(self):
+        return ("tls options", self.pem)
+
+
 _module("twisted")
-_module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, ClientFactory=object),
+_ssl = _module("twisted.internet.ssl", PrivateCertificate=FakeCertificate)
+_module("twisted.internet", protocol=types.SimpleNamespace(Protocol=object, ClientFactory=object), ssl=_ssl,
         reactor=types.SimpleNamespace(callLater=lambda *a, **k: None, connectTCP=lambda *a, **k: None,
-                                      listenTCP=lambda *a, **k: None))
+                                      listenTCP=lambda *a, **k: None, listenSSL=lambda *a, **k: None))
 _module("twisted.web", resource=types.SimpleNamespace(Resource=_Resource, NoResource=_Resource),
         server=types.SimpleNamespace(NOT_DONE_YET=1, Site=lambda root: root))
 
-from BoxDeck import core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
+from BoxDeck import auth, core, export, plugins, signallog, softcam, xtream  # noqa: E402  (needs the fakes above)
+
+ROOT_PASSWORD = "box-root-pw"  # root's password in FakeBox's /etc/shadow
+_HASHES = {}
 
 
 class FakeNav(object):
@@ -248,15 +266,33 @@ class FakeBox(object):
         signallog.JOB_FILE = os.path.join(self.dir, "signal-job.json")
         self._saved_plugins = (plugins.ROOT, plugins._active, plugins._restart_needed)
         plugins.ROOT, plugins._active, plugins._restart_needed = self.root, None, False
+        self._saved_auth = (auth.SETTINGS, auth.SESSIONS, auth.SHADOW, auth.TLS_KEY, auth.TLS_CERT)
+        auth.SETTINGS = os.path.join(self.dir, "boxdeck-settings.json")
+        auth.SESSIONS = os.path.join(self.dir, "boxdeck-sessions.json")
+        auth.SHADOW = os.path.join(self.dir, "shadow")
+        auth.TLS_KEY = os.path.join(self.dir, "boxdeck-tls.key")
+        auth.TLS_CERT = os.path.join(self.dir, "boxdeck-tls.crt")
+        auth._failures.clear()
+        auth._basic_ok.clear()
+        self.set_root_password(ROOT_PASSWORD)
         core._controller = core.Controller(FAKE_SESSION)
         EPG.events, EPG.nownext = [], {}
         self._write()
+
+    def set_root_password(self, password, salt="Fz3.kQ9w"):
+        """Writes /etc/shadow as the box has it: root's "$6$" hash (and another user's line)."""
+        if (password, salt) not in _HASHES:  # ~5000 hashes each: once per run
+            _HASHES[(password, salt)] = auth.sha512_crypt(password, salt)
+        with open(auth.SHADOW, "w", encoding="utf-8") as f:
+            f.write("daemon:*:20000:0:99999:7:::\n")
+            f.write("root:%s:20000:0:99999:7:::\n" % _HASHES[(password, salt)])
 
     def close(self):
         (core.E2DIR, xtream.PROFILES, export.PICON_DIR, core._controller, softcam.INIT_DIR,
          softcam.TMP_DIR, softcam.WAIT_MS, softcam.ROOT, softcam.PROC_DIR, softcam._kill) = self._saved
         plugins.ROOT, plugins._active, plugins._restart_needed = self._saved_plugins
         signallog.LOG_FILE, signallog.JOB_FILE = self._saved_signal
+        auth.SETTINGS, auth.SESSIONS, auth.SHADOW, auth.TLS_KEY, auth.TLS_CERT = self._saved_auth
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def softcams(self, *names, active=None):
@@ -351,7 +387,8 @@ class FakeBox(object):
 class Request(object):
     """Enough of twisted's Request for the plugin's resources."""
 
-    def __init__(self, method="GET", args=None, body=b"", postpath=(), host=b"192.168.52.184", port=80, uri=b"/"):
+    def __init__(self, method="GET", args=None, body=b"", postpath=(), host=b"192.168.52.184", port=80, uri=b"/",
+                 client="192.168.52.10", secure=False, headers=None, cookies=None):
         self.method = method.encode()
         self.args = {k.encode(): [v.encode()] for k, v in (args or {}).items()}
         self.content = types.SimpleNamespace(read=lambda: body)
@@ -363,6 +400,16 @@ class Request(object):
         self.uri = uri
         self.prepath = []
         self.path = uri.split(b"?")[0]
+        self.client, self.secure = client, secure
+        # what the browser sends: Host with the port unless it's the scheme's default, as browsers do;
+        # a POST from the page is JSON
+        default = 443 if secure else 80
+        self.request_headers = {b"host": host + (b"" if port == default else b":%d" % port)}
+        if method == "POST":
+            self.request_headers[b"content-type"] = b"application/json"
+        self.request_headers.update({k.lower(): v for k, v in (headers or {}).items()})
+        self.cookies_in = dict(cookies or {})
+        self.cookies_set = []  # (name, value, options) of every addCookie
 
     def redirect(self, url):
         self.code = 302
@@ -375,13 +422,29 @@ class Request(object):
         self.headers[k] = v
 
     def getHeader(self, k):
-        return self._host if k.lower() == b"host" else None
+        return self.request_headers.get(k.lower())
 
     def getRequestHostname(self):
         return self._host
 
-    def getHost(self):
-        return types.SimpleNamespace(port=self._port)
+    def getHost(self):  # the box's end of the connection: its address on the home network
+        return types.SimpleNamespace(host="192.168.52.184", port=self._port)
+
+    def getClientAddress(self):
+        return types.SimpleNamespace(host=self.client)
+
+    def isSecure(self):
+        return self.secure
+
+    def getCookie(self, name):
+        return self.cookies_in.get(name)
+
+    def addCookie(self, name, value, **options):
+        self.cookies_set.append((name, value, options))
+        if options.get("max_age") != "0":  # the browser keeps it for its next requests
+            self.cookies_in[name] = value.encode() if isinstance(value, str) else value
+        else:
+            self.cookies_in.pop(name, None)
 
     # an answer written later (NOT_DONE_YET): write(), finish(); gone() plays the browser leaving
     written = b""

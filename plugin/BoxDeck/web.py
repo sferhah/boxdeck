@@ -20,6 +20,8 @@ FALLBACK_PORT = 8099
 MOUNT = b"boxdeck"  # the plugin's folder in OpenWebif (port 80): /boxdeck/
 # The plugin's own port, as register() left it: shown on the page and the TV screen when it failed
 OWN_PORT: Json = {"port": FALLBACK_PORT, "listening": False, "error": None}
+# The HTTPS port (from outside the home network), as register() left it, with the certificate's fingerprint
+TLS: Json = {"port": 8443, "listening": False, "error": None, "fingerprint": None}
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
 
 
@@ -34,11 +36,19 @@ class Api(resource.Resource):
     isLeaf = True
 
     def render(self, request: Request) -> bytes:
+        from . import auth
         ctl = get_controller()
         path = "/".join(p.decode("utf-8", "replace") for p in request.postpath if p)
         method = request.method.decode()
         body: Json = {}
         if method == "POST":
+            # Only this page's own calls: another site's page can't send JSON without the browser
+            # asking first (CORS), and its Origin shows (CSRF)
+            ctype = request.getHeader(b"content-type") or b""
+            if not (ctype if isinstance(ctype, bytes) else ctype.encode()).lower().startswith(b"application/json"):
+                return _json(request, 415, {"error": "Send JSON (Content-Type: application/json)"})
+            if not auth.same_origin(request):
+                return _json(request, 403, {"error": "Refused: the request comes from another site's page"})
             raw = request.content.read() if request.content else b""
             if raw.strip():
                 try:
@@ -57,15 +67,44 @@ class Api(resource.Resource):
             return _json(request, 200, self.dispatch(ctl, method, path, body, request))
         except Busy as e:
             return _json(request, 409, {"error": str(e)})
+        except auth.Refused as e:
+            return _json(request, e.code, {"error": str(e)})
         except (ValueError, KeyError, TypeError) as e:
             return _json(request, 400, {"error": str(e)})
         except Exception as e:
             log("API error on %s %s: %s" % (method, path, traceback.format_exc()))
             return _json(request, 500, {"error": "%s: %s" % (type(e).__name__, e)})
 
+    @staticmethod
+    def security(request: Request) -> Json:
+        """The Security screen: auth's facts, the HTTPS port, and the box's own address on the home
+        network (where a router port forward must point; the browser may know it by another name)."""
+        from . import auth
+        return dict(auth.status(request), tls=dict(TLS), own_port=dict(OWN_PORT),
+                    box_address=str(getattr(request.getHost(), "host", "") or ""))
+
     def dispatch(self, ctl: Controller, method: str, path: str, body: Json, request: Request = None) -> object:
         """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
+        if route[1] in ("login", "logout", "logout/all", "session", "security"):
+            from . import auth
+            if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
+                return auth.login(request, str(body.get("password") or ""))
+            if route == ("GET", "session"):  # for the login page: already logged in, or no need?
+                return {"logged_in": auth.logged_in(request), "login_needed": auth.login_needed(request)}
+            if route == ("POST", "logout"):
+                return auth.logout(request)
+            if route == ("POST", "logout/all"):  # every browser logged in
+                return auth.logout(request, everywhere=True)
+            if route == ("GET", "security"):
+                return self.security(request)
+            if route == ("POST", "security"):  # {"lan_login": bool, "password": "..." to turn it on}
+                want = bool(body.get("lan_login"))
+                if want and not auth.logged_in(request):  # log in at once: this browser keeps working
+                    auth.login(request, str(body.get("password") or ""))
+                auth.save_settings(lan_login=want)
+                log("auth: password inside the home network %s" % ("on" if want else "off"))
+                return self.security(request)
         if route[1].startswith("signal"):
             if ctl.signal is None:
                 raise Busy("The signal log has not started")
@@ -191,16 +230,37 @@ def _hostname(request: Request) -> str:
     return host.decode("ascii", "replace") if isinstance(host, bytes) else str(host)
 
 
+def _client_port(request: Request) -> int:
+    """The port the client used: the Host header's, which a router port forward keeps (outside port
+    443 to the box's 8443, say), else the box's own."""
+    host = request.getHeader(b"host")
+    if host:
+        host = host.decode("latin-1", "replace") if isinstance(host, bytes) else str(host)
+        tail = host.rsplit("]", 1)[-1]  # after an [IPv6] address
+        if ":" not in tail:
+            return 443 if request.isSecure() else 80
+        try:
+            return int(tail.rsplit(":", 1)[1])
+        except ValueError:
+            pass
+    return int(request.getHost().port)
+
+
 def _base(request: Request) -> str:
-    """http://<receiver address as the client used it>[:port]: links (streams, logos, guide) come back
-    the same way, on OpenWebif's port 80 or on the plugin's own port, which works without OpenWebif."""
-    port = int(request.getHost().port) if request else 80
-    return "http://" + _hostname(request) + ("" if port == 80 else ":%d" % port)
+    """http(s)://<receiver address as the client used it>[:port]: links (streams, logos, guide) come
+    back the same way: the plugin's own port, its HTTPS port, or OpenWebif's port 80."""
+    secure = bool(request.isSecure())
+    port = _client_port(request)
+    default = 443 if secure else 80
+    return ("https://" if secure else "http://") + _hostname(request) + ("" if port == default else ":%d" % port)
 
 
 def _app_base(request: Request) -> str:
     """The server address the page tells people to enter in IPTV apps: the plugin's own port, the
-    only one that has the IPTV addresses, wherever the page was opened."""
+    only one that has the IPTV addresses, wherever the page was opened; over HTTPS (from outside),
+    the address in use."""
+    if request.isSecure():
+        return _base(request)
     return "http://%s:%d" % (_hostname(request), OWN_PORT["port"])
 
 
@@ -235,7 +295,7 @@ class Xtream(resource.Resource):
                 if profile is None:  # what the apps expect for a wrong login
                     return _json(request, 200, {"user_info": {"auth": 0}})
                 return _json(request, 200, xtream.api(profile, args.get("action", ""), args, _hostname(request),
-                                                      request.getHost().port, _base(request)))
+                                                      _client_port(request), _base(request)))
             if profile is None:
                 return _text(request, 401, "Wrong username or password")
             if self.kind == "m3u":
@@ -357,6 +417,7 @@ class Root(resource.Resource):
         self.putChild(b"screen", TvPicture())
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
         self.putChild(b"icons", Icons())
+        self.putChild(b"login", StaticFile(os.path.join(WEB_DIR, "login.html")))
 
     def getChild(self, path: bytes, request: Request) -> Any:
         if path in (b"", b"index.html"):
@@ -371,6 +432,59 @@ class Root(resource.Resource):
         request.setHeader(b"Cache-Control", b"no-store")
         with open(PAGE, "rb") as f:
             return f.read()
+
+
+# Who may use what (auth.py has the rule): these check their own login (an IPTV profile's) or show
+# nothing private, so they stay open; everything else is the page and its API.
+OPEN_PATHS = {b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon", b"icons"}
+PAGES = {b"", b"index.html", b"watch", b"remote"}  # sent to the login page; the rest answers 401
+
+
+def guard(path: bytes, request: Request, prefix: str) -> Any:
+    """The resource that answers instead, when this client may not use path (the first part of
+    the address; the rest is in request.postpath), or None. prefix: where the plugin is mounted."""
+    from . import auth
+    if path in OPEN_PATHS:
+        return None
+    why = auth.refusal(request)
+    login_page = path == b"login" or (path == b"api" and request.postpath[:1] in ([b"login"], [b"session"]))
+    if why is None or (why == "login" and login_page):
+        return None
+    return Refusal(why, path, prefix)
+
+
+class Refusal(resource.Resource):
+    """The answer to a client that may not use the page or API: "https" (outside, over plain
+    HTTP: the password would cross the internet in clear) or "login" (root's password needed)."""
+    isLeaf = True
+
+    def __init__(self, why: str, path: bytes, prefix: str) -> None:
+        resource.Resource.__init__(self)
+        self.why, self.path, self.prefix = why, path, prefix
+
+    def render(self, request: Request) -> bytes:
+        import html
+        from urllib.parse import quote
+        request.setHeader(b"Cache-Control", b"no-store")
+        if self.why == "https":
+            url = "https://%s:%d/" % (_hostname(request), TLS["port"])
+            msg = "From outside the home network, BoxDeck works over HTTPS only: %s" % url
+            if self.path == b"api":
+                return _json(request, 403, {"error": msg})
+            request.setResponseCode(403)
+            request.setHeader(b"Content-Type", b"text/html; charset=utf-8")
+            return ('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+                    '<title>BoxDeck</title><p style="font:16px system-ui;margin:2em">From outside the home network, '
+                    'BoxDeck works over HTTPS only, so that its password never crosses the internet in clear: '
+                    '<a href="%s">%s</a></p>' % (html.escape(url), html.escape(url))).encode("utf-8")
+        if self.path == b"api":
+            return _json(request, 401, {"error": "Log in first", "login": True})
+        if self.path in PAGES:
+            request.setResponseCode(303)
+            next_url = quote(request.uri.decode("utf-8", "replace"), safe="/")
+            request.setHeader(b"Location", ("%slogin?next=%s" % (self.prefix, next_url)).encode("utf-8"))
+            return b""
+        return _text(request, 401, "Log in first")
 
 
 class ToOwnPort(resource.Resource):
@@ -393,12 +507,27 @@ class ToOwnPort(resource.Resource):
             request.setHeader(b"Location", url.encode("utf-8"))
             request.setHeader(b"Cache-Control", b"no-store")  # back here if the port is lost later
             return b""
+        first = request.postpath[0] if request.postpath else b""
+        refused = guard(first, _Rest(request), "/%s/" % MOUNT.decode())
+        if refused is not None:
+            return refused.render(request)
         target: Any = self.root  # walk the tree the way twisted would have
         while request.postpath and not getattr(target, "isLeaf", False):
             path = request.postpath.pop(0)
             request.prepath.append(path)
             target = target.getChildWithDefault(path, request)
         return target.render(request)
+
+
+class _Rest(object):
+    """A request seen as guard() sees it on the plugin's own port: postpath without its first part."""
+
+    def __init__(self, request: Request) -> None:
+        self._request = request
+        self.postpath = request.postpath[1:]
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._request, name)
 
 
 def register() -> bool:
@@ -427,6 +556,23 @@ def listen_own_port(root: "Root") -> None:
         OWN_PORT.update(listening=False, error="Port %d is taken by another program" % FALLBACK_PORT if taken
                         else "Port %d could not be opened: %s" % (FALLBACK_PORT, e))
         log("could not listen on %d: %s" % (FALLBACK_PORT, e))
+    listen_tls(root)
+
+
+def listen_tls(root: "Root") -> None:
+    """The HTTPS port, the way in from outside the home network (through a router port forward):
+    the same site, with BoxDeck's own certificate. A failure goes to TLS."""
+    from . import auth
+    try:
+        from twisted.internet import reactor, ssl
+        key, cert = auth.tls_files()
+        options = ssl.PrivateCertificate.loadPEM(cert + b"\n" + key).options()
+        reactor.listenSSL(TLS["port"], server.Site(_Wrapper(root)), options)
+        TLS.update(listening=True, error=None, fingerprint=auth.fingerprint(cert))
+        log("listening on port %d (HTTPS)" % TLS["port"])
+    except Exception as e:
+        TLS.update(listening=False, error="HTTPS port %d could not be opened: %s" % (TLS["port"], e))
+        log("could not listen on %d (HTTPS): %s" % (TLS["port"], e))
 
 
 class _Wrapper(Root):
@@ -440,3 +586,10 @@ class _Wrapper(Root):
         for path, child in top_level().items():
             self.putChild(path, child)
         self.putChild(b"picon", Picon())
+
+    def getChildWithDefault(self, path: bytes, request: Request) -> Any:
+        """Every address goes through guard() first (twisted calls this for the first part)."""
+        refused = guard(path, request, "/")
+        if refused is not None:
+            return refused
+        return Root.getChildWithDefault(self, path, request)
