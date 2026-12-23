@@ -362,11 +362,13 @@ def command(units: list[_Unit], stamp: str) -> str:
 
 class _Run(object):
     """One command run for a job: its output goes to the job's log, and each "@step N" marker it
-    prints moves the progress (steps: how many markers to expect) and is kept in marks."""
+    prints moves the progress (steps: how many markers to expect; before: how many an earlier command
+    of the job printed) and is kept in marks. quiet: the output is kept in lines, not logged."""
 
     def __init__(self, job: Job, cmd: str, steps: int, describe: Callable[[str, int], str],
-                 on_end: "Callable[[_Run, int | None], None]") -> None:
-        self.job, self.cmd, self.steps = job, cmd, steps
+                 on_end: "Callable[[_Run, int | None], None]", before: int = 0, quiet: bool = False) -> None:
+        self.job, self.cmd, self.steps, self.before, self.quiet = job, cmd, steps, before, quiet
+        self.lines: list[str] = []
         self.describe, self.on_end = describe, on_end
         self.marks: list[tuple[str, int]] = []
         self.buf = b""
@@ -385,8 +387,10 @@ class _Run(object):
             m = re.match(r"^@(\w+) (\d+)$", text)
             if m:
                 self.marks.append((m.group(1), int(m.group(2))))
-                self.job.progress = 100.0 * (len(self.marks) - 1) / self.steps
+                self.job.progress = 100.0 * (self.before + len(self.marks) - 1) / self.steps
                 self.job.add(self.describe(m.group(1), int(m.group(2))))
+            elif text and self.quiet:
+                self.lines.append(text)
             elif text:
                 self.job.add(text)
 
@@ -407,10 +411,10 @@ def _check_idle() -> None:
 
 
 def _start(job: Job, cmd: str, steps: int, describe: Callable[[str, int], str],
-           on_end: Callable[[_Run, int | None], None]) -> Job:
+           on_end: Callable[[_Run, int | None], None], before: int = 0, quiet: bool = False) -> Job:
     global _active
     controller().job = job
-    _active = _Run(job, cmd, steps, describe, on_end)
+    _active = _Run(job, cmd, steps, describe, on_end, before, quiet)
     _active.start()
     return job
 

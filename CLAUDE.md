@@ -58,6 +58,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   weaken its checks before a deletion or a kernel write; test with `tests/test_images.py` first. A new
   image needs ~200 MB (OpenPLi) to ~400 MB (openATV). The receiver maker's list, for "A web page with
   Enigma2 images" (typed on the page, never in `plugin/`): https://www.novaler.com/downloads/enigma2/multibox-4k-pro-ultra-hd
+- Installing plugins (`feed.py`, 2026-12-23): from the image's own opkg lists only. Never weaken `plan()`: real
+  plugins there would have brought a kernel, a boot manager, or a newer `libc6`. The dry run's wording was
+  checked with opkg 0.4.4 (OpenPLi), 0.6.3 (EGAMI), 0.9.0 (teamBlue) and 0.10.0 (openATV). No "update everything".
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

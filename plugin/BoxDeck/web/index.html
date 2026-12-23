@@ -256,6 +256,15 @@
     </div>
     <h3 style="font-size:15px; margin:14px 0 4px">Backups</h3>
     <div id="plug-backups" class="msg">None yet.</div>
+    <h3 style="font-size:15px; margin:18px 0 4px">Install a plugin</h3>
+    <p class="hint">From this image's own package lists. BoxDeck first checks what comes along: a plugin that would change something already installed, or bring a kernel, is refused.</p>
+    <div class="row">
+      <button class="secondary" id="feed-show" onclick="loadFeed()">Show the plugins to install</button>
+      <span id="feed-tools" hidden><input type="search" id="feed-search" placeholder="Search plugins to install" aria-label="Search plugins to install" oninput="renderFeed()">
+        <label><input type="checkbox" id="feed-system" onchange="renderFeed()"> Show system plugins</label></span>
+      <span class="msg" id="feed-state" role="status"></span>
+    </div>
+    <table id="feed-table" hidden><tbody id="feed-list"></tbody></table>
   </section>
 
   <section data-screen="images">
@@ -482,7 +491,7 @@ function renderJob(job) {
   if (!job) return;
   const running = job.state === 'running';
   const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam',
-                   plugins: (job.params || {}).action === 'restore' ? 'Restoring a plugin' : 'Removing plugins',
+                   plugins: { restore: 'Restoring a plugin', install: 'Installing a plugin' }[(job.params || {}).action] || 'Removing plugins',
                    images: (job.params || {}).action === 'install' ? 'Installing an image' : 'Removing an image' };
   document.getElementById('job-title').textContent = (titles[job.kind] || job.kind) + ' — ' + job.state;
   document.getElementById('job-bar').style.width = job.progress + '%';
@@ -496,7 +505,7 @@ function renderJob(job) {
   if (job.kind === 'scan') renderScan(job);
   if (job.kind === 'softcam') renderCamDialog(job);
   if (job.kind === 'softcam' && !running && cam.shownJob !== job.id) { cam.shownJob = job.id; loadSoftcam(); }
-  if (job.kind === 'plugins' && !running && plug.shownJob !== job.id) { plug.shownJob = job.id; loadPlugins(); }
+  if (job.kind === 'plugins' && !running && plug.shownJob !== job.id) { plug.shownJob = job.id; loadPlugins(); if (plug.feed) loadFeed(); }
   if (job.kind === 'images' && !running && img.shownJob !== job.id) { img.shownJob = job.id; loadSystems(); }
   camChanged();
   pluginsChanged();
@@ -1071,7 +1080,7 @@ function pluginsChanged() {
   restart.hidden = !plug.restart; restart.disabled = busy;
   const st = document.getElementById('plug-state');
   if (plug.restart && !st.dataset.sticky) { st.textContent = 'Restart the TV interface to update its menus.'; st.className = 'warn'; }
-  for (const b of document.querySelectorAll('#plug-backups button')) b.disabled = busy;
+  for (const b of document.querySelectorAll('#plug-backups button, #feed-list button, #feed-show')) b.disabled = busy;
 }
 function renderBackups() {
   const box = document.getElementById('plug-backups');
@@ -1112,6 +1121,45 @@ async function restorePlugin(b) {
 async function deleteBackup(b) {
   if (!confirm(`Delete the backup ${b.file}? ${(b.titles || [b.label]).join(', ')} can't be restored from it any more.`)) return;
   try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderBackups(); } catch (e) { showError(e); }
+}
+// The plugins of the image's package lists: read when asked for, since that takes a few seconds
+async function loadFeed() {
+  const $ = id => document.getElementById(id), note = $('feed-state');
+  if (plug.reading) return;
+  plug.reading = true;
+  $('feed-show').hidden = true;
+  if (!plug.feed) { note.className = 'msg'; note.textContent = 'Reading the package lists…'; }
+  try {
+    let d;
+    do { d = await api('plugins/available'); if (d.busy) await new Promise(r => setTimeout(r, 1000)); } while (d.busy);
+    if (d.error) throw new Error(d.error);
+    plug.feed = d.plugins;
+    $('feed-tools').hidden = $('feed-table').hidden = false;
+    renderFeed();
+  } catch (e) { note.className = 'bad'; note.textContent = e.message; $('feed-show').hidden = !!plug.feed; }
+  finally { plug.reading = false; }
+}
+function renderFeed() {
+  const short = t => t.length > 160 ? t.slice(0, 150).replace(/\s+\S*$/, '') + '…' : t;
+  const q = document.getElementById('feed-search').value.trim().toLowerCase(), system = document.getElementById('feed-system').checked;
+  const shown = plug.feed.filter(p => (system || p.kind !== 'SystemPlugins') && (!q || (p.package + ' ' + p.description).toLowerCase().includes(q)));
+  document.getElementById('feed-list').replaceChildren(...shown.map(p => el('tr', {},
+    el('td', {}, el('b', {}, p.name), p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg', style: 'overflow-wrap:anywhere', title: p.description },
+        [short(p.description), `${p.version.replace(/[+-]git.*$/, '').replace(/-r\d+$/, '')}, ${fmtSize(p.size)}`].filter(Boolean).join(' · ')),
+      p.present ? el('div', { class: 'warn' }, 'A plugin of this name is already there, from elsewhere: installing may replace its files') : null),
+    el('td', { class: 'num' }, el('button', { class: 'secondary', onclick: () => installPlugin(p) }, 'Install')))));
+  const note = document.getElementById('feed-state');
+  note.className = 'msg'; note.textContent = `${plug.feed.length} not installed` + (shown.length < plug.feed.length ? ` (${shown.length} shown)` : '');
+  pluginsChanged();
+}
+async function installPlugin(p) {
+  if (!confirm(`Install ${p.name} (a download of ${fmtSize(p.size)}, plus what it needs)?` +
+      (p.present ? '\n\nA plugin of this name is already there, from elsewhere: its files may be replaced, without a backup.' : '') +
+      '\n\nIt is checked first: nothing already installed is upgraded or removed. It works once the TV interface restarts.')) return;
+  try {
+    renderJob((await api('plugins/install', { package: p.package })).job); poll();
+    document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { showError(e); }
 }
 // Restarting the TV interface: a popup follows it. The plugin's start time (gui_started) changes
 // with every restart, so "back" means the status answers with another one; the restart is kept in

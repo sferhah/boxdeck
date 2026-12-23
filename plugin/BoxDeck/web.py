@@ -199,6 +199,12 @@ class Api(resource.Resource):
             from . import plugins
             if route == ("GET", "plugins"):
                 return plugins.summary()
+            if route == ("GET", "plugins/available"):  # what the image's package lists offer
+                from . import feed
+                return feed.available()
+            if route == ("POST", "plugins/install"):  # {"package": "enigma2-plugin-..."}, as a job
+                from . import feed
+                return {"job": feed.install(body.get("package")).to_dict()}
             if route == ("POST", "plugins/remove"):  # {"ids": ["Extensions/Name", ...]}: back up, remove, as a job
                 return {"job": plugins.remove(body.get("ids")).to_dict()}
             if route == ("POST", "plugins/restore"):  # {"backup": "Name-20261222-101500.tar.gz"}, as a job

@@ -142,6 +142,11 @@ with a dot on its screen's menu entry.
    softcam's panel, the skin in use's settings and system players. **Restore** unpacks a backup
    (a package comes back as files: opkg no longer lists it); **Delete** drops a backup. The TV's
    menus follow after **Restart the TV interface** (shown once something changed).
+   **Install a plugin** lists the plugins (`enigma2-plugin-extensions-*` and `-systemplugins-*`) of the
+   image's own package lists, read into `/tmp/boxdeck-opkg` (the image's copy stays as it is). opkg is
+   first asked what it would do (`--noaction`): the plugin is refused, and nothing changed, if that would
+   upgrade, replace or remove an installed package, or bring a kernel or another boot manager. Whether a plugin works well is up to
+   its author; removing it here leaves the packages it brought along.
 7. **Images** (its own screen, shown only where it works): the systems a multiboot receiver holds, with
    their size and the room left. See [Images](#images).
 
@@ -170,6 +175,8 @@ root's password with HTTP Basic (user `root`).
 | `POST softcam` | `{"name":"oscam-emu"}` switches to that softcam; starts a job |
 | `POST softcam/stop` | Kills every softcam program running (and leftover start scripts); keeps the choice. Returns `GET softcam` plus `stopped` and `scripts_ended` |
 | `GET plugins` | The installed plugins (`needed`, `caution`, `needed_by`, `same_package`, `also_removes`, `groups`), the backups, `restart_needed` |
+| `GET plugins/available` | The plugins of the image's package lists that aren't installed (`package`, `name`, `kind`, `version`, `size` of the download, `description`, `present`: a plugin folder of that name is already there, from elsewhere). Ask again while `busy` |
+| `POST plugins/install` | `{"package":"enigma2-plugin-extensions-..."}` checks what it would change, then installs it; starts a job |
 | `POST plugins/remove` | `{"ids":["Extensions/PermanentClock"]}` backs up, then removes; starts a job |
 | `POST plugins/restore` | `{"backup":"NAME-YYYYMMDD-HHMMSS.tar.gz"}` unpacks a backup; starts a job |
 | `POST plugins/backup/delete` | `{"backup":...}` deletes a backup |
