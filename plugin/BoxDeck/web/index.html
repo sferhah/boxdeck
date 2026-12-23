@@ -27,6 +27,7 @@
   textarea { font:13px/1.4 ui-monospace, Consolas, monospace; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); resize:vertical; }
   #pw-form label, #key-form label { display:grid; grid-template-columns:150px minmax(0, 380px); width:100%; }
   #key-form { margin-top:14px; }
+  #key-form #key-all-row label { display:block; }
   #key-form textarea { min-height:84px; }
   @media (max-width: 500px) { #pw-form label, #key-form label { grid-template-columns:minmax(0, 1fr); } }
   #menu a.about { margin-top:auto; color:var(--muted); font-size:13px; }
@@ -277,7 +278,7 @@
     <h3 class="part">SSH keys</h3>
     <p class="hint">A computer whose key is listed here opens SSH and SFTP as root without the password. Changing the root password doesn't remove keys. The password keeps working too.</p>
     <table><tbody id="key-rows"><tr><td class="msg">Loading…</td></tr></tbody></table>
-    <div class="row" id="key-open-row" hidden><button class="secondary" onclick="openKeyForm('add')">Add a key</button></div>
+    <div class="row" id="key-open-row" hidden><button class="secondary" onclick="openKeyForm({ what: 'add' })">Add a key</button></div>
     <form id="key-form" onsubmit="saveKey(event)" hidden>
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="key-add-part">
@@ -285,6 +286,7 @@
         <div class="row"><label>Public key <textarea id="key-text" placeholder="ssh-ed25519 AAAA… name" spellcheck="false" autocapitalize="none"></textarea></label></div>
       </div>
       <p class="hint" id="key-remove-part"></p>
+      <div class="row" id="key-all-row"><label><input type="checkbox" id="key-all"> <span id="key-all-text"></span></label></div>
       <div class="row"><label>Root password <input type="password" id="key-pass" autocomplete="current-password"></label></div>
       <div class="row"><button id="key-save"></button><button type="button" class="secondary" onclick="openKeyForm(null)">Cancel</button></div>
     </form>
@@ -384,6 +386,7 @@ function showScreen() {
   document.title = SCREENS[currentScreen] + ' · BoxDeck';
   showJobCard();
   signalScreen(currentScreen === 'signal');
+  if (currentScreen === 'security') loadImages();
   openMenu(false);
   window.scrollTo(0, 0);
 }
@@ -1214,33 +1217,52 @@ async function changePassword(event) {
   finally { save.disabled = false; }
 }
 
-let keyForm = null;  // 'add', or the key to remove
+let keyForm = null;  // {what: 'add'}, or {what: 'remove' or 'install', key}
+let images = [];     // the receiver's other systems (multiboot), with the fingerprints of their keys
+async function loadImages() {
+  try { images = (await api('security/images')).images; } catch (e) { images = []; }
+  if (sec) renderKeys();
+}
+const names = list => list.map(i => i.name).join(', ');
+const missing = k => images.filter(i => !i.error && !i.keys.includes(k.fingerprint));
+function keyElsewhere(k) {  // where else this key opens the receiver
+  const known = images.filter(i => !i.error), on = known.filter(i => i.keys.includes(k.fingerprint)), off = known.filter(i => !on.includes(i));
+  if (!known.length) return '';
+  return el('div', { class: 'msg' }, [on.length ? `Also on ${names(on)}.` : '', off.length ? `Not on ${names(off)}.` : ''].filter(Boolean).join(' '));
+}
 function renderKeys() {
   const keys = sec.ssh_keys, can = sec.root_password === 'set';
   document.getElementById('key-rows').replaceChildren(...(keys.length ? keys.map(k => el('tr', {},
     el('td', {}, el('b', {}, k.name || 'No name'), ' ', el('span', { class: 'tag' }, k.type.replace(/^ssh-|-sha2-.*/g, '')),
-      el('div', { class: 'msg', style: 'word-break:break-all' }, k.fingerprint)),
-    el('td', { style: 'text-align:right' }, can ? el('button', { class: 'danger', onclick: () => openKeyForm(k) }, 'Remove') : '')))
+      el('div', { class: 'msg', style: 'word-break:break-all' }, k.fingerprint), keyElsewhere(k)),
+    el('td', { style: 'text-align:right' }, can && missing(k).length
+      ? el('button', { class: 'secondary', onclick: () => openKeyForm({ what: 'install', key: k }) }, missing(k).length === 1 ? `Install on ${names(missing(k))}` : 'Install on the other systems') : '', ' ',
+      can ? el('button', { class: 'danger', onclick: () => openKeyForm({ what: 'remove', key: k }) }, 'Remove') : '')))
     : [el('tr', {}, el('td', { class: 'msg' }, can ? 'No key yet.' : 'No key yet. Adding one needs a root password first.'))]));
   document.getElementById('key-open-row').hidden = !can || !!keyForm;
   document.getElementById('key-form').hidden = !can || !keyForm;
 }
-function openKeyForm(what) {
-  keyForm = what;
-  const add = what === 'add', save = document.getElementById('key-save');
+function openKeyForm(form) {
+  keyForm = form;
+  const what = form && form.what, add = what === 'add', save = document.getElementById('key-save'), name = form && form.key && (form.key.name || form.key.fingerprint);
+  const usable = images.filter(i => !i.error), there = form && form.key ? usable.filter(i => i.keys.includes(form.key.fingerprint)) : usable;
   for (const id of ['key-text', 'key-pass']) document.getElementById(id).value = '';
   document.getElementById('key-msg').textContent = '';
   document.getElementById('key-add-part').hidden = !add;
   document.getElementById('key-remove-part').hidden = add || !what;
-  document.getElementById('key-remove-part').textContent = what && !add ? `Remove ${what.name || what.fingerprint}: that computer will need the password again.` : '';
-  save.textContent = add ? 'Add the key' : 'Remove the key';
-  save.className = add ? '' : 'danger';
+  document.getElementById('key-remove-part').textContent = what === 'remove' ? `Remove ${name}: that computer will need the password again.`
+    : what === 'install' ? `Install ${name} on ${names(missing(form.key))}: that computer will then open SSH there too, as root without the password.` : '';
+  document.getElementById('key-all-row').hidden = !(add || what === 'remove') || !there.length;
+  document.getElementById('key-all').checked = there.length > 0;
+  document.getElementById('key-all-text').textContent = `${add ? 'Also install it on' : 'Also remove it from'} the receiver's other systems: ${names(there)}`;
+  save.textContent = add ? 'Add the key' : what === 'install' ? 'Install the key' : 'Remove the key';
+  save.className = what === 'remove' ? 'danger' : '';
   renderKeys();
   if (what) document.getElementById(add ? 'key-text' : 'key-pass').focus();
 }
 async function saveKey(event) {
   event.preventDefault();
-  const add = keyForm === 'add', msg = document.getElementById('key-msg'), save = document.getElementById('key-save');
+  const what = keyForm.what, add = what === 'add', msg = document.getElementById('key-msg'), save = document.getElementById('key-save');
   const text = document.getElementById('key-text').value.trim(), password = document.getElementById('key-pass').value;
   const wrong = add && !text ? 'Paste the public key.'
     : add && /PRIVATE KEY|PuTTY-User-Key-File/.test(text) ? 'That is the private key: keep it to yourself, and paste the .pub file\'s line. Nothing was sent.'
@@ -1248,10 +1270,16 @@ async function saveKey(event) {
   if (wrong) { msg.className = 'msg bad'; msg.textContent = wrong; return; }
   save.disabled = true;
   try {
-    sec = await api('security/keys', add ? { add: text, password } : { remove: keyForm.fingerprint, password });
+    const everywhere = !document.getElementById('key-all-row').hidden && document.getElementById('key-all').checked;
+    const answer = await api('security/keys', add ? { add: text, images: everywhere, password } : { [what]: keyForm.key.fingerprint, images: everywhere, password });
+    sec = answer;
     openKeyForm(null);
-    msg.className = 'msg ok';
-    msg.textContent = add ? 'The key is added.' : 'The key is removed.';
+    await loadImages();
+    const done = answer.images.filter(i => i.done), failed = answer.images.filter(i => i.error), verb = what === 'remove' ? 'removed' : 'added';
+    msg.className = failed.length ? 'msg bad' : 'msg ok';
+    msg.textContent = (what === 'install' ? (done.length ? `The key is installed on ${names(done)}.` : 'Nothing to install.')
+      : `The key is ${verb}${done.length ? `, here and on ${names(done)}` : ''}.`)
+      + failed.map(i => ` ${i.name}: ${i.error}.`).join('');
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { save.disabled = false; }
 }

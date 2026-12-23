@@ -184,7 +184,8 @@ root's password with HTTP Basic (user `root`).
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
 | `POST security/password` | `{"current": "…", "new": "…"}` changes the box's root password (at least 10 characters). `current` is always needed, except on a box without a password, which takes its first one from inside the home network only |
-| `POST security/keys` | `{"add": "ssh-ed25519 AAAA… name", "password": "…"}` or `{"remove": "SHA256:…", "password": "…"}`: the SSH keys (`GET security`'s `ssh_keys`). The root password is always needed |
+| `POST security/keys` | `{"add": "ssh-ed25519 AAAA… name", "password": "…"}` or `{"remove": "SHA256:…", "password": "…"}`: the SSH keys (`GET security`'s `ssh_keys`). The root password is always needed. With `"images": true`, on the receiver's other systems too; `{"install": "SHA256:…", "password": "…"}` copies a key already here to them. `images` in the answer tells what was done on each |
+| `GET security/images` | The receiver's other systems (multiboot): `id`, `name`, and the fingerprints of their `keys` |
 | `POST security/certificate` | `{"name": "myhome.example.org", "check": "port"}` (or `"check": "duckdns", "token": "…"`) asks Let's Encrypt for a trusted certificate, in the background: `GET security`'s `certificate` tells how it goes (`busy`, `error`, `name`, `expires`). `{"name": ""}` stops using it. With `"test": true`, a rehearsal on Let's Encrypt's test service: nothing is kept (`tested`) |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 401 (log in first: `"login": true`),
@@ -237,6 +238,9 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
   as root without the password (`~root/.ssh/authorized_keys`: ed25519, ECDSA, RSA from 2048 bits).
   Adding or removing one always asks for the root password. Changing that password doesn't remove
   keys. SSH should still not be forwarded on the router.
+  On a receiver with several systems (images) in folders of one partition (`rootsubdir=linuxrootfsN` in
+  `/proc/cmdline`), a key can be installed on all of them, or removed from all: the partition is mounted
+  a second time for a moment. Systems with a partition each aren't offered.
 - Other sites' pages can't use the API through your browser: POSTs must be JSON (a form can't send
   that cross-site) and a foreign `Origin` is refused. Without a login, the box must be addressed by
   its IP or a local name (no dot, `.local`, `.lan`…): a public name needs the password, which

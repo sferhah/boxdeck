@@ -88,7 +88,7 @@ class Api(resource.Resource):
         """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
         if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate", "security/password",
-                        "security/keys"):
+                        "security/keys", "security/images"):
             from . import auth
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
@@ -109,16 +109,28 @@ class Api(resource.Resource):
                 return self.security(request)
             if route == ("POST", "security/password"):  # {"current", "new"}: the box's root password
                 return auth.change_password(request, str(body.get("current") or ""), str(body.get("new") or ""))
-            if route == ("POST", "security/keys"):  # {"add": public key} or {"remove": fingerprint}, "password"
+            if route == ("GET", "security/images"):  # the receiver's other systems, and their SSH keys
                 from . import sshkeys
+                return {"images": sshkeys.images()}
+            if route == ("POST", "security/keys"):
+                # {"add": public key}, {"remove": fingerprint} (with "images": true, on the other systems
+                # too) or {"install": fingerprint} (a key of this system, on the others); and "password"
+                from . import sshkeys
+                results: list[Json] = []
                 if body.get("add"):
                     sshkeys.parse(str(body["add"]))  # a mistake in the key shows before the password's
                 auth.confirm(request, str(body.get("password") or ""))
-                if body.get("add"):
+                if body.get("install"):
+                    results = sshkeys.install(str(body["install"]))
+                elif body.get("add"):
                     sshkeys.add(str(body["add"]))
+                    if body.get("images") is True:
+                        results = sshkeys.install(sshkeys.fingerprint_of(str(body["add"])))
                 else:
                     sshkeys.remove(str(body.get("remove") or ""))
-                return self.security(request)
+                    if body.get("images") is True:
+                        results = sshkeys.remove_elsewhere(str(body["remove"]))
+                return dict(self.security(request), images=results)
             if route == ("POST", "security/certificate"):  # {"name", "check": "port" or "duckdns", "token"}; name "" to stop
                 from . import acme
                 if not body.get("name"):

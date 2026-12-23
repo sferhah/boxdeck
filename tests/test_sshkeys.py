@@ -117,5 +117,121 @@ class Keys(unittest.TestCase):
         self.assertEqual(web.guard(b"api", req, "/").why, "login")
 
 
+class OtherSystems(Keys):
+    """A receiver with four systems on one partition, the second one running."""
+    def setUp(self):
+        super().setUp()
+        self.part = os.path.join(self.box.dir, "part")
+        for n, info in ((1, "displaydistro='OpenPLi'\nimageversion='9.2'\n"), (2, ""), (3, None), (4, "")):
+            root = self.root(n)
+            for d in ("usr/bin", "usr/lib", "etc", "home/root"):
+                os.makedirs(os.path.join(root, d))
+            self.put(n, "etc/passwd", "bin:x:1:1::/bin:\nroot:x:0:0:root:/home/root:/bin/sh\n")
+            self.put(n, "usr/bin/enigma2", "")
+            if info is None:
+                self.put(n, "etc/image-version", "distro=egami\nversion=10.5\n")
+            else:
+                self.put(n, "usr/lib/enigma.info", info)
+        os.makedirs(os.path.join(self.part, "linuxrootfs5"))  # an empty place
+        os.makedirs(os.path.join(self.part, "media"))
+        cmdline = os.path.join(self.box.dir, "cmdline")
+        with open(cmdline, "w") as f:
+            f.write("root=/dev/mmcblk0p23 rootsubdir=linuxrootfs2 rootfstype=ext4 console=ttyAMA0,115200 quiet")
+        self.where, self.mounts = None, []
+        real = os.listdir
+        for name, new in (("CMDLINE", cmdline), ("_mount", self.mount), ("_unmount", self.unmount)):
+            p = mock.patch.object(sshkeys, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.object(sshkeys.tempfile, "mkdtemp", lambda prefix: self.part)
+        p.start()
+        self.addCleanup(p.stop)
+        self.assertTrue(real(self.part))
+
+    def root(self, n):
+        return os.path.join(self.part, "linuxrootfs%d" % n)
+
+    def put(self, n, name, text):
+        with open(os.path.join(self.root(n), name), "w", newline="") as f:
+            f.write(text)
+
+    def mount(self, device, kind, where):
+        self.mounts.append((device, kind))
+
+    def unmount(self, where):
+        self.mounts.append("unmounted")
+
+    def on(self, n):
+        try:
+            with open(os.path.join(self.root(n), "home/root/.ssh/authorized_keys")) as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def test_which_systems(self):
+        got = web.Api().dispatch(None, "GET", "security/images", {})["images"]
+        self.assertEqual([(i["id"], i["name"], i["keys"], i["error"]) for i in got],
+                         [("linuxrootfs1", "OpenPLi 9.2", [], None), ("linuxrootfs3", "egami 10.5", [], None), ("linuxrootfs4", "linuxrootfs4", [], None)])
+        self.assertEqual(self.mounts, [("/dev/mmcblk0p23", "ext4"), "unmounted"])
+
+    def test_one_system_only(self):
+        for text in ("root=/dev/mmcblk0p5 rootfstype=ext4", "root=UUID=12 rootsubdir=linuxrootfs1", "root=/dev/sda1 rootsubdir=../x1", ""):
+            with open(sshkeys.CMDLINE, "w") as f:
+                f.write(text)
+            self.assertEqual(sshkeys.images(), [])
+        self.assertEqual(self.mounts, [])
+
+    def test_add_and_remove_everywhere(self):
+        code, data = self.post({"add": ED, "images": True, "password": ROOT_PASSWORD})
+        self.assertEqual((code, [(i["done"], i["error"]) for i in data["images"]]), (200, [(True, None)] * 3))
+        self.assertEqual([self.on(n) for n in (1, 2, 3, 4)], [ED + "\n", None, ED + "\n", ED + "\n"])  # 2: this one, in SSH_DIR
+        self.assertEqual(self.file(), ED + "\n")
+        mark = data["ssh_keys"][0]["fingerprint"]
+        self.assertEqual([i["keys"] for i in sshkeys.images()], [[mark]] * 3)
+        data = self.post({"remove": mark, "images": True, "password": ROOT_PASSWORD})[1]
+        self.assertEqual([i["done"] for i in data["images"]], [True] * 3)
+        self.assertEqual([self.on(n) for n in (1, 3, 4)], ["", "", ""])
+        self.assertEqual(self.mounts.count("unmounted"), len(self.mounts) / 2)
+
+    def test_here_only_unless_asked(self):
+        data = self.post({"add": ED, "password": ROOT_PASSWORD})[1]
+        self.assertEqual((data["images"], self.on(1), self.mounts), ([], None, []))
+
+    def test_install_a_key_already_here(self):
+        os.makedirs(sshkeys.SSH_DIR)
+        limited = 'command="ls -l" ' + ED
+        with open(sshkeys._path(), "w", newline="") as f:
+            f.write(limited + "\n")
+        os.makedirs(os.path.join(self.root(1), "home/root/.ssh"))
+        self.put(1, "home/root/.ssh/authorized_keys", ED + "\n")
+        self.put(3, "home/root/x", "")
+        mark = sshkeys.keys()[0]["fingerprint"]
+        self.assertEqual(self.post({"install": mark})[0], 403)
+        self.assertEqual(self.mounts, [])
+        data = self.post({"install": mark, "password": ROOT_PASSWORD})[1]
+        self.assertEqual([i["done"] for i in data["images"]], [False, True, True])
+        self.assertEqual((self.on(1), self.on(3)), (ED + "\n", limited + "\n"))  # the limits come along
+        self.assertEqual(self.post({"install": "SHA256:nope", "password": ROOT_PASSWORD})[0], 400)
+
+    def test_one_that_fails_does_not_stop_the_rest(self):
+        sshkeys.add(ED)
+        os.rmdir(os.path.join(self.root(3), "home/root"))
+        got = sshkeys.install(sshkeys.keys()[0]["fingerprint"])
+        self.assertEqual([(i["done"], i["error"]) for i in got], [(True, None), (False, "root's home folder is missing"), (True, None)])
+
+    def test_a_link_out_of_the_system_is_refused(self):
+        real, out = os.path.realpath, os.path.join(self.box.dir, "home")
+        with mock.patch.object(sshkeys.os.path, "realpath", lambda p: out if p.endswith(".ssh") and "linuxrootfs3" in p else real(p)):
+            sshkeys.add(ED)
+            got = sshkeys.install(sshkeys.keys()[0]["fingerprint"])
+        self.assertEqual([i["done"] for i in got], [True, False, True])
+        self.assertIn("link", got[1]["error"])
+
+    def test_let_go_after_an_error(self):
+        with self.assertRaises(RuntimeError), sshkeys._others():
+            raise RuntimeError()
+        self.assertEqual(self.mounts[-1], "unmounted")
+
+
 if __name__ == "__main__":
     unittest.main()
