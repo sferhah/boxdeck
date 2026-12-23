@@ -20,7 +20,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Test every change on the real box, confirming satellites by network ID (SDT/NIT), never by the
   signal reading alone.
 - The user doesn't want third-party Enigma2 plugins used or suggested; build on our own code.
-- Overlap with OpenWebif is intended: where both do the same thing (watching, channel lists and
+- Overlap with OpenWebif wasn't the aim (the user only wanted the tuners assigned without the remote; the
+  README says so) but it is welcome: where both do the same thing (watching, channel lists and
   EPG, export, softcam), the user finds the plugin's version much better (decided 2026-12-22).
   Don't argue against overlap; build what the user asks to the plugin's standard. Each new action
   falls under the login rule (see Security below). Editing bouquets stays in

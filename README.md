@@ -61,10 +61,22 @@ image.
 
 ## BoxDeck and OpenWebif
 
-Most Enigma2 images come with [OpenWebif](https://github.com/oe-alliance/OpenWebif), and some of what
-BoxDeck does is in both. They run side by side, each on its own port, and BoxDeck doesn't need
-OpenWebif. Compared here: BoxDeck as in this repository (the latest release can be a little behind) and
-OpenWebif 2.4.1 as openATV 8.1 installs it, from its files; other versions and images may differ.
+The overlap wasn't intended. I only wanted the tuners to be assigned automatically, without going
+through the receiver's menus with the remote. The rest was added bit by bit, partly because several things in
+[OpenWebif](https://github.com/oe-alliance/OpenWebif), the web interface most Enigma2 images come
+with, didn't work well on my receiver, a Novaler Multibox 4K PRO:
+
+- **Its on-screen remote** never worked for me.
+- **Its M3U links** play only channels a tuner can reach at that moment. On this receiver with one
+  dish cable and the TV on, only the TV's own channel played out of 6 tried; in standby all 6 did. BoxDeck
+  switches the receiver to the channel first, so all 6 played with the TV on (the TV changes channel too).
+- **Its TV guide** shows some accents wrongly (`ActualitÃ©s` for `Actualités`), when a broadcaster
+  doesn't say how its text is encoded. BoxDeck repairs these.
+
+Other receivers may not have these problems. The two run side by side, each on its own port, and
+BoxDeck doesn't need OpenWebif. Compared here: BoxDeck as in this repository (the latest release can be a little behind) and
+OpenWebif 2.4.1 as openATV 8.1 installs it, from its files; other versions and images may differ. For OpenWebif, ✅ means that it has the
+feature, not that it was tried on this receiver.
 
 ✅ yes · ➖ partly · ❌ no
 
@@ -74,12 +86,13 @@ OpenWebif 2.4.1 as openATV 8.1 installs it, from its files; other versions and i
 | Watch channels in the browser | ✅ | ✅ also recordings |
 | Channel lists with what's on now and next | ✅ TV | ✅ TV and radio |
 | TV guide: grid of all channels, search | ❌ | ✅ |
-| Remote control with the TV's picture | ✅ | ✅ |
+| Remote control with the TV's picture | ✅ | ➖ never worked here (see above) |
 | Timers, AutoTimer | ❌ | ✅ |
 | Recordings: play, rename, move, delete | ❌ | ✅ |
 | Message on the TV, sleep timer, media player | ❌ | ✅ |
 | **IPTV apps** | | |
-| Channels as an M3U list, guide as XMLTV | ✅ | ✅ |
+| Channels as an M3U list | ✅ | ➖ channels a tuner can reach (see above) |
+| TV guide as XMLTV | ✅ | ✅ |
 | Xtream Codes login | ✅ | ❌ |
 | A login for each app, with its own lists and quality | ✅ | ❌ |
 | **Dish and channels** | | |
