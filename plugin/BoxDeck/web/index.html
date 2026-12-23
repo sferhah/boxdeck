@@ -259,8 +259,8 @@
     <p class="hint" id="sec-https"></p>
     <p class="hint warn">On the router, forward only to BoxDeck's HTTPS port (8443). The box's other services aren't made for the internet: OpenWebif (port 80) and BoxDeck's plain port (8099) ask no password inside the home network; FTP (21) and telnet (23) send the root password unencrypted; SSH (22) is encrypted, but would let anyone try to guess the root password.</p>
     <h3 class="part">Trusted certificate</h3>
-    <p class="hint" id="cert-state"></p>
-    <div id="cert-form">
+    <p class="hint" id="cert-state">Loading…</p>
+    <div id="cert-form" hidden>
       <p class="hint">With a certificate from Let's Encrypt (free) for your home's internet name, browsers no longer warn. Let's Encrypt first checks that the name is yours, now and at each renewal. The name will be in public certificate lists, so expect strangers' login attempts. Asking for one accepts <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener">Let's Encrypt's terms</a>.</p>
       <div class="row"><label><input type="radio" name="cert-check" value="port" checked onchange="certCheckChanged()"> Check through port 443</label>
         <label><input type="radio" name="cert-check" value="duckdns" onchange="certCheckChanged()"> Check through DuckDNS (443 stays free)</label></div>
@@ -273,8 +273,8 @@
     <div class="row" id="cert-stop-row" hidden><button class="secondary" onclick="setCertificate(false)">Stop using it</button></div>
     <div class="msg" id="cert-msg" role="status"></div>
     <h3 class="part">Logins</h3>
-    <div class="row"><button class="secondary" id="sec-logout" onclick="logout(false)">Log out</button>
-      <button class="danger" id="sec-logout-all" onclick="logout(true)">Log out everywhere</button><span class="msg" id="sec-count"></span></div>
+    <div class="row"><button class="secondary" id="sec-logout" hidden onclick="logout(false)">Log out</button>
+      <button class="danger" id="sec-logout-all" hidden onclick="logout(true)">Log out everywhere</button><span class="msg" id="sec-count"></span></div>
   </section>
 </main>
 </div>
@@ -1103,7 +1103,7 @@ function closeRestart() { document.getElementById('restart-dialog').close(); }
 let sec = null;
 async function loadSecurity() {
   try { sec = await api('security'); renderSecurity(); }
-  catch (e) { document.getElementById('sec-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message))); }
+  catch (e) { document.getElementById('cert-state').textContent = ''; document.getElementById('sec-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message))); }
 }
 function renderSecurity() {
   const s = sec;
