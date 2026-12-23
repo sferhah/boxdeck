@@ -1,7 +1,8 @@
 # BoxDeck
 
-Tools for the Novaler Multibox 4K PRO receiver (openATV 8.1, 192.168.52.184, SSH as root with a
-password the user gives; never store it). Main piece: the BoxDeck Enigma2 plugin in
+Tools for the Novaler Multibox 4K PRO receiver (openATV 8.1, 192.168.52.184, SSH as root with the
+user's SSH key, which `sshrun.py` finds by itself since 2026-12-23; the root password was changed that
+day and isn't known here: don't ask for it). Main piece: the BoxDeck Enigma2 plugin in
 `plugin/BoxDeck/`, deployed with `deploy.ps1`. See README.md for what it does and the API. It was
 called TunerSetup until 2026-12-22, when the user chose the name BoxDeck (it does far more than
 tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of an old version.

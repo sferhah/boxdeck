@@ -1,5 +1,5 @@
 # Install or update the BoxDeck plugin on the receiver, then restart the Enigma2 GUI.
-# Usage: .\deploy.ps1            (asks for the root password unless $env:SSH_PASS is set)
+# Usage: .\deploy.ps1            (logs in with your SSH key if the box has it, else asks for the root password; see sshrun.py)
 param([switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
