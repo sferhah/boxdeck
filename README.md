@@ -47,7 +47,8 @@ To remove it: `opkg remove enigma2-plugin-extensions-boxdeck`, then restart the 
 settings stay in `/etc/enigma2/boxdeck-*`.
 
 **Tested only on the Novaler Multibox 4K PRO**, with openATV 8.1 (Python 3.14) and, from version 1.0.1,
-OpenPLi 9.2 (Python 3.9; switching the softcam and the trusted certificate not tried there). EGAMI 10.5
+OpenPLi 9.2 (Python 3.9; switching the softcam and the trusted certificate not tried there). It also works on OpenViX 6.9
+(Python 3.14; softcam and HTTPS not tried there). EGAMI 10.5
 (Python 3.12) and PurE2 7.3 (Python 3.11) mostly work: EGAMI starts its softcams its own way, so the
 softcam screen shows none there; on PurE2 the TV interface hung once, in the first start after
 installing (cause unknown, not seen in 6 more restarts); the trusted certificate, scans, softcams and
