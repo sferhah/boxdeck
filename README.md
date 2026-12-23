@@ -145,8 +145,10 @@ is needed, unless the Security screen's "Ask for the root password inside the ho
 ticked. IPTV addresses keep their profile logins either way; channel logos and icons stay open.
 
 - Outside access: on the router, forward TCP port 8443 (external) to 192.168.52.184 port 8443, then
-  open `https://<home's internet address or DDNS name>:8443/`. Only that port: OpenWebif (80),
-  BoxDeck's plain port (8099), SSH, telnet and FTP have no password or send it in clear. The
+  open `https://<home's internet address or DDNS name>:8443/`. Only that port: OpenWebif (80) and
+  BoxDeck's plain port (8099) ask no password inside the home network, FTP (21) and telnet (23)
+  send the root password unencrypted, and SSH (22), though encrypted, would let anyone try to
+  guess the root password. The
   certificate is BoxDeck's own (EC P-256, 10 years, made on first start in
   `/etc/enigma2/boxdeck-tls.*`): browsers warn on the first visit; the Security screen shows its
   SHA-256 fingerprint to check against.
