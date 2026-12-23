@@ -5,6 +5,36 @@ satellite is on each dish input, scans channels, checks favourites lists, logs t
 channels in the browser, works as a remote, serves IPTV apps, switches the softcam, removes plugins
 with backups, and can be opened safely from outside the home.
 
+![Watching a channel in the browser](docs/screenshots/watch.png)
+
+<details>
+<summary><b>More screenshots</b>: finding the dishes, the dish signal, IPTV profiles, the remote, on a phone</summary>
+
+**Which satellite is on each dish input**
+
+![The detection's result and the setup it proposes](docs/screenshots/tuners.png)
+
+**The dish signal over a day, with a shower around noon**
+
+![One signal chart per satellite](docs/screenshots/signal.png)
+
+**A login for each IPTV app**
+
+![The IPTV profiles](docs/screenshots/iptv.png)
+
+**The remote, with what the TV shows**
+
+![The remote control page](docs/screenshots/remote.png)
+
+**On a phone**
+
+<img src="docs/screenshots/phone.png" width="300" alt="The Watch page on a phone">
+
+</details>
+
+The screenshots show the real pages with made-up channels, names and readings, and a drawing as the
+TV picture.
+
 ## Install
 
 1. Download `enigma2-plugin-extensions-boxdeck_…_all.ipk` from the
@@ -356,6 +386,8 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
 - `tools/syntax_check.py`: used by `deploy.ps1` (the box's Python has no `py_compile`).
 - `tools/make_ipk.py`: builds the package, `dist/enigma2-plugin-extensions-boxdeck_VERSION_all.ipk`
   (the version is `VERSION` in `core.py`), with Python only.
+- `tools/make_screenshots.py`: makes this page's screenshots (`docs/screenshots/`) from the real pages
+  with made-up data, in headless Edge; no receiver needed.
 - `tools/make_icons.py`: draws the icons (SVG in the script) and renders the PNGs with headless
   Edge: `plugin.png` for the TV's Plugin Browser (150x60, the size the pDreamy-FHD skin's tiles
   show), and in `web/icons/` the page's, Watch's and Remote's icons for the browser tab (SVG) and
