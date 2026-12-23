@@ -79,14 +79,15 @@ class Api(resource.Resource):
     def security(request: Request) -> Json:
         """The Security screen: auth's facts, the HTTPS port, and the box's own address on the home
         network (where a router port forward must point; the browser may know it by another name)."""
-        from . import acme, auth
-        return dict(auth.status(request), tls=dict(TLS), certificate=dict(acme.STATE), own_port=dict(OWN_PORT),
+        from . import acme, auth, sshkeys
+        return dict(auth.status(request), ssh_keys=sshkeys.keys(), tls=dict(TLS), certificate=dict(acme.STATE), own_port=dict(OWN_PORT),
                     box_address=str(getattr(request.getHost(), "host", "") or ""))
 
     def dispatch(self, ctl: Controller, method: str, path: str, body: Json, request: Request = None) -> object:
         """The JSON answer for one API call; body: the POST body, or the query of a GET."""
         route = (method, path)
-        if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate", "security/password"):
+        if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate", "security/password",
+                        "security/keys"):
             from . import auth
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
@@ -107,6 +108,16 @@ class Api(resource.Resource):
                 return self.security(request)
             if route == ("POST", "security/password"):  # {"current", "new"}: the box's root password
                 return auth.change_password(request, str(body.get("current") or ""), str(body.get("new") or ""))
+            if route == ("POST", "security/keys"):  # {"add": public key} or {"remove": fingerprint}, "password"
+                from . import sshkeys
+                if body.get("add"):
+                    sshkeys.parse(str(body["add"]))  # a mistake in the key shows before the password's
+                auth.confirm(request, str(body.get("password") or ""))
+                if body.get("add"):
+                    sshkeys.add(str(body["add"]))
+                else:
+                    sshkeys.remove(str(body.get("remove") or ""))
+                return self.security(request)
             if route == ("POST", "security/certificate"):  # {"name", "check": "port" or "duckdns", "token"}; name "" to stop
                 from . import acme
                 if not body.get("name"):

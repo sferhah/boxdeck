@@ -219,6 +219,16 @@ def _write_root_hash(hashed: str) -> None:
         raise
 
 
+def confirm(request: Request, password: str) -> None:
+    """For what must need the root password every time, logged in or not (SSH keys)."""
+    state = root_password()
+    if state == "none":
+        raise ValueError("Choose a root password first")
+    if state == "unknown":
+        raise ValueError("BoxDeck can't check this box's root password")
+    try_password(client_ip(request), password)
+
+
 def change_password(request: Request, current: str, new: str) -> Json:
     """Changes the box's root password (SSH, FTP and telnet use it too). The current one is always
     needed, even where BoxDeck asks for no login; a box without one takes its first from inside the

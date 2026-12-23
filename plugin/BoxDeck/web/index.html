@@ -24,8 +24,11 @@
   #menu a.busy::after { content:''; margin-left:auto; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   #menu hr { border:0; border-top:1px solid var(--line); margin:10px 6px; width:auto; }
   #menu a.watch { color:var(--accent); font-weight:600; }
-  #pw-form label { display:grid; grid-template-columns:150px minmax(0, 380px); width:100%; }
-  @media (max-width: 500px) { #pw-form label { grid-template-columns:minmax(0, 1fr); } }
+  textarea { font:13px/1.4 ui-monospace, Consolas, monospace; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); resize:vertical; }
+  #pw-form label, #key-form label { display:grid; grid-template-columns:150px minmax(0, 380px); width:100%; }
+  #key-form { margin-top:14px; }
+  #key-form textarea { min-height:84px; }
+  @media (max-width: 500px) { #pw-form label, #key-form label { grid-template-columns:minmax(0, 1fr); } }
   #menu a.about { margin-top:auto; color:var(--muted); font-size:13px; }
   @keyframes pulse { 50% { opacity:.3; } }
   .content { flex:1; min-width:0; }
@@ -271,6 +274,21 @@
       <div class="row"><button id="pw-save">Save the password</button><button type="button" class="secondary" id="pw-cancel" onclick="openPassword(false)">Cancel</button></div>
     </form>
     <div class="msg" id="pw-msg" role="status"></div>
+    <h3 class="part">SSH keys</h3>
+    <p class="hint">A computer whose key is listed here opens SSH and SFTP as root without the password. Changing the root password doesn't remove keys. The password keeps working too.</p>
+    <table><tbody id="key-rows"><tr><td class="msg">Loading…</td></tr></tbody></table>
+    <div class="row" id="key-open-row" hidden><button class="secondary" onclick="openKeyForm('add')">Add a key</button></div>
+    <form id="key-form" onsubmit="saveKey(event)" hidden>
+      <input type="text" name="username" value="root" autocomplete="username" hidden>
+      <div id="key-add-part">
+        <p class="hint">On that computer, <code>ssh-keygen -t ed25519</code> makes a key. Paste here the one line of its <b>.pub</b> file, never the other file: that one is the private key.</p>
+        <div class="row"><label>Public key <textarea id="key-text" placeholder="ssh-ed25519 AAAA… name" spellcheck="false" autocapitalize="none"></textarea></label></div>
+      </div>
+      <p class="hint" id="key-remove-part"></p>
+      <div class="row"><label>Root password <input type="password" id="key-pass" autocomplete="current-password"></label></div>
+      <div class="row"><button id="key-save"></button><button type="button" class="secondary" onclick="openKeyForm(null)">Cancel</button></div>
+    </form>
+    <div class="msg" id="key-msg" role="status"></div>
     <h3 class="part">From outside</h3>
     <p class="hint" id="sec-https"></p>
     <p class="hint warn">On the router, forward only to BoxDeck's HTTPS port (8443). The box's other services aren't made for the internet: OpenWebif (port 80) and BoxDeck's plain port (8099) ask no password inside the home network; FTP (21) and telnet (23) send the root password unencrypted; SSH (22) is encrypted, but would let anyone try to guess the root password.</p>
@@ -1149,6 +1167,7 @@ function renderSecurity() {
     https.replaceChildren(el('span', { class: 'bad' }, t.error || 'The HTTPS port is not open.'));
   }
   renderPassword();
+  renderKeys();
   renderCertificate();
   document.getElementById('sec-logout').hidden = !s.logged_in;
   document.getElementById('sec-logout-all').hidden = !s.sessions;
@@ -1189,6 +1208,48 @@ async function changePassword(event) {
     await loadSecurity();
     msg.className = 'msg ok';
     msg.textContent = 'The root password is changed.';
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  finally { save.disabled = false; }
+}
+
+let keyForm = null;  // 'add', or the key to remove
+function renderKeys() {
+  const keys = sec.ssh_keys, can = sec.root_password === 'set';
+  document.getElementById('key-rows').replaceChildren(...(keys.length ? keys.map(k => el('tr', {},
+    el('td', {}, el('b', {}, k.name || 'No name'), ' ', el('span', { class: 'tag' }, k.type.replace(/^ssh-|-sha2-.*/g, '')),
+      el('div', { class: 'msg', style: 'word-break:break-all' }, k.fingerprint)),
+    el('td', { style: 'text-align:right' }, can ? el('button', { class: 'danger', onclick: () => openKeyForm(k) }, 'Remove') : '')))
+    : [el('tr', {}, el('td', { class: 'msg' }, can ? 'No key yet.' : 'No key yet. Adding one needs a root password first.'))]));
+  document.getElementById('key-open-row').hidden = !can || !!keyForm;
+  document.getElementById('key-form').hidden = !can || !keyForm;
+}
+function openKeyForm(what) {
+  keyForm = what;
+  const add = what === 'add', save = document.getElementById('key-save');
+  for (const id of ['key-text', 'key-pass']) document.getElementById(id).value = '';
+  document.getElementById('key-msg').textContent = '';
+  document.getElementById('key-add-part').hidden = !add;
+  document.getElementById('key-remove-part').hidden = add || !what;
+  document.getElementById('key-remove-part').textContent = what && !add ? `Remove ${what.name || what.fingerprint}: that computer will need the password again.` : '';
+  save.textContent = add ? 'Add the key' : 'Remove the key';
+  save.className = add ? '' : 'danger';
+  renderKeys();
+  if (what) document.getElementById(add ? 'key-text' : 'key-pass').focus();
+}
+async function saveKey(event) {
+  event.preventDefault();
+  const add = keyForm === 'add', msg = document.getElementById('key-msg'), save = document.getElementById('key-save');
+  const text = document.getElementById('key-text').value.trim(), password = document.getElementById('key-pass').value;
+  const wrong = add && !text ? 'Paste the public key.'
+    : add && /PRIVATE KEY|PuTTY-User-Key-File/.test(text) ? 'That is the private key: keep it to yourself, and paste the .pub file\'s line. Nothing was sent.'
+    : !password ? 'Enter the root password.' : '';
+  if (wrong) { msg.className = 'msg bad'; msg.textContent = wrong; return; }
+  save.disabled = true;
+  try {
+    sec = await api('security/keys', add ? { add: text, password } : { remove: keyForm.fingerprint, password });
+    openKeyForm(null);
+    msg.className = 'msg ok';
+    msg.textContent = add ? 'The key is added.' : 'The key is removed.';
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { save.disabled = false; }
 }
