@@ -70,6 +70,9 @@ with, didn't work well on my receiver, a Novaler Multibox 4K PRO:
 - **Its M3U lists** can't be read by most of the IPTV apps I tried; BoxDeck's lists work in them. A likely
   reason: OpenWebif puts a line meant for VLC (`#EXTVLCOPT`) between each channel's name and its
   address, where many apps expect the address.
+- **The addresses in those lists** ignore the port the list was asked on, and HTTPS in front of it (a reverse proxy):
+  the links always were `http://` with port 8001, and the logos `http://` without a port. From outside the home,
+  they fail unless those ports are open too. BoxDeck writes the address the app used: name, port and HTTPS.
 - **The links in those lists** play only channels a tuner can reach at that moment. On this receiver with one
   dish cable and the TV on, only the TV's own channel played out of 6 tried; in standby all 6 did. BoxDeck
   switches the receiver to the channel first, so all 6 played with the TV on (the TV changes channel too).
