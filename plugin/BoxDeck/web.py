@@ -147,6 +147,10 @@ class Api(resource.Resource):
                 return images.summary()
             if route == ("GET", "images/catalog"):  # images to download for this receiver
                 return images.catalog()
+            if route == ("GET", "images/page"):  # the images on the web page chosen
+                return images.page()
+            if route == ("POST", "images/page"):  # {"url"}: choose it; no password: it only lists
+                return images.page(str(body.get("url") or ""))
             if method == "POST":  # each with "password"
                 images.check(path, body)  # a mistake shows before the password's
                 auth.confirm(request, str(body.get("password") or ""))

@@ -98,7 +98,8 @@ class Systems(unittest.TestCase):
         self.patch(sshkeys, "SSH_DIR", os.path.join(d, "ssh"))
         self.patch(images, "_in_thread", lambda work: work())
         for state, start in ((images._sizes, {"busy": False, "of": {}, "wanted": True}), (images._upload, {"token": None, "size": 0, "done": 0}),
-                             (images._catalog, {"busy": False, "at": 0.0, "images": [], "error": None})):
+                             (images._catalog, {"busy": False, "at": 0.0, "images": [], "error": None}),
+                             (images._page, {"busy": False, "at": 0.0, "url": None, "images": [], "hidden": 0, "error": None})):
             state.update(start)
         images._active = None
 
@@ -222,14 +223,42 @@ class Listing(Systems):
             if "openpli" in url:
                 return []
             if url.endswith("maker4k"):
-                day = {str(i): {"link": "https://x.org/os-%d.zip" % i, "name": "os-%d.zip" % i, "size": 5, "date": i} for i in (3, 9, 5)}
-                return {"8.0 release": day, "8.1 BETA": {"a": {"link": "https://x.org/b.zip", "size": 6, "date": 20}, "b": {"link": "ftp://x/b.zip"}}}
+                day = {str(i): {"link": "https://x.org/os-%d.zip" % i, "name": "os-%d.zip" % i, "size": 5, "date": i} for i in (3, 9, 5)}  # the same day: the name decides
+                return {"7.6 EOL": {"z": {"link": "https://x.org/z-20261230.zip", "size": 1, "date": 1}}, "8.0 release": day, "8.1 BETA": {"a": {"link": "https://x.org/b.zip", "size": 6, "date": 9999999}, "b": {"link": "ftp://x/b.zip"}}}
             return []
         with mock.patch.object(images, "_fetch", fetch):
             self.api("GET", "images/catalog")
             d = self.api("GET", "images/catalog")[1]
-        self.assertEqual([(i["title"], i["name"]) for i in d["images"]], [("openATV 8.1 BETA", "b.zip"), ("openATV 8.0 release", "os-9.zip"), ("openATV 8.0 release", "os-5.zip")])
+        self.assertEqual([(i["title"], i["name"]) for i in d["images"]], [("openATV 8.1 BETA", "b.zip"), ("openATV 8.0 release", "os-9.zip"), ("openATV 7.6 EOL", "z-20261230.zip")])
+        self.assertEqual(d["images"][2]["date"], "2026-12-30")  # built, not put online
         self.assertEqual((d["busy"], d["error"]), (False, None))
+
+    PAGE = """<a href="/up/openatv/atv-8-maker4k-20261101_multi.zip">get</a> <a href='/up/openatv/atv-8-maker4k-20261220_multi.zip'>get</a>
+        <a href="/up/openatv/atv-maker4k-backup-20261222.zip"><b>get</b></a> <a href="/up/pli/my%20pli-boxpro&amp;x.zip">get</a><a href="/up/pli/my pli-boxpro&x.zip">again</a>
+        <a href="/up/pli/pli-otherbox.zip">get</a> <a href="/about">about</a> <a href="javascript:x.zip">no</a> <a>none</a>"""
+
+    def test_a_web_page_with_images(self):
+        self.assertEqual(self.api("GET", "images/page")[1], {"url": None, "busy": False, "images": [], "hidden": 0, "error": None})
+        self.assertEqual(self.api("POST", "images/page", {"url": "file:///etc"})[0], 400)
+        with mock.patch.object(images, "_get_page", lambda url: ("https://x.org/new/page", self.PAGE)):
+            d = self.api("POST", "images/page", {"url": " https://x.org/page "})[1]
+        self.assertEqual(d["url"], "https://x.org/page")
+        d = self.api("GET", "images/page")[1]
+        self.assertEqual([(i["maker"], i["name"], i["date"], i["backup"]) for i in d["images"]],
+                         [("openatv", "atv-8-maker4k-20261220_multi.zip", "2026-12-20", False), ("openatv", "atv-8-maker4k-20261101_multi.zip", "2026-11-01", False),
+                          ("openatv", "atv-maker4k-backup-20261222.zip", "2026-12-22", True), ("pli", "my pli-boxpro&x.zip", None, False)])
+        self.assertEqual((d["images"][3]["url"], d["hidden"], d["error"]), ("https://x.org/up/pli/my%20pli-boxpro&x.zip", 1, None))
+        self.assertEqual(images._source({"url": d["images"][3]["url"]}), d["images"][3]["url"])
+        images._page.update(url=None, at=0.0, images=[])  # after a restart: remembered
+        with mock.patch.object(images, "_get_page", lambda url: (url, self.PAGE)):
+            self.assertEqual(self.api("GET", "images/page")[1]["url"], "https://x.org/page")
+
+    def test_a_page_without_images_is_not_remembered(self):
+        with mock.patch.object(images, "_get_page", lambda url: (url, "<p>hello")):
+            self.assertIn("No image file", self.api("POST", "images/page", {"url": "https://x.org/"})[1]["error"])
+        with mock.patch.object(images, "_get_page", side_effect=OSError("down")):
+            self.assertIn("could not be read: down", self.api("POST", "images/page", {"url": "https://x.org/"})[1]["error"])
+        self.assertFalse(os.path.exists(images._page_file()))
 
     def test_catalog_without_network(self):
         with mock.patch.object(images, "_fetch", side_effect=OSError("down")):

@@ -269,8 +269,14 @@
       <p class="hint" id="img-help"></p>
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="img-install-part">
-        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
+        <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">The makers' images for this receiver</option><option value="page">A web page with images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
         <div class="row" id="img-list-row"><label>Image <select id="img-list"></select></label></div>
+        <div id="img-page-row">
+          <div class="row"><label>Page <span style="display:flex; gap:8px"><input type="text" id="img-page-url" placeholder="https://… your receiver maker's downloads, say" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadPage(true); }"><button type="button" class="secondary" onclick="loadPage(true)">Show</button></span></label></div>
+          <div class="row"><label>Image <select id="img-page" onchange="pageImageChanged()"></select></label></div>
+          <p class="hint" id="img-page-note"></p>
+          <p class="hint warn" id="img-page-warn" hidden>This is a backup: a copy of somebody's configured receiver, with their settings and plugins, and perhaps a password or programs you don't know about. A clean image is safer.</p>
+        </div>
         <div class="row" id="img-file-row"><label>File (.zip) <input type="file" id="img-file" accept=".zip"></label></div>
         <div class="row" id="img-url-row"><label>Address <input type="text" id="img-url" placeholder="https://…/image.zip" autocapitalize="none" spellcheck="false"></label></div>
         <div class="row"><label class="tick"><input type="checkbox" id="img-boxdeck" checked> Put BoxDeck in it, to come back from there</label></div>
@@ -1241,7 +1247,37 @@ function openImageForm(form) {
 }
 function imageFromChanged() {
   const from = document.getElementById('img-from').value;
-  for (const x of ['list', 'file', 'url']) document.getElementById(`img-${x}-row`).hidden = x !== from;
+  for (const x of ['list', 'page', 'file', 'url']) document.getElementById(`img-${x}-row`).hidden = x !== from;
+  if (from === 'page') loadPage(false);
+}
+const dayOf = d => new Date(d + 'T12:00').toLocaleDateString();
+// The images a web page links to; the receiver remembers the page. show: read the address typed
+async function loadPage(show) {
+  const $ = id => document.getElementById(id), list = $('img-page'), note = $('img-page-note');
+  if (img.reading) return;
+  img.reading = true;
+  let p;
+  try {
+    note.textContent = 'Reading the page…'; note.className = 'hint';
+    p = show ? await api('images/page', { url: $('img-page-url').value.trim() }) : await api('images/page');
+    while (p.busy) { await new Promise(r => setTimeout(r, 1000)); p = await api('images/page'); }
+  } catch (e) { p = { images: [], error: e.message }; }
+  finally { img.reading = false; }
+  if (!show && p.url) $('img-page-url').value = p.url;
+  const before = list.value, groups = new Map();
+  for (const i of p.images) groups.set(i.maker, [...(groups.get(i.maker) || []), i]);
+  list.replaceChildren(...[...groups].map(([maker, items]) => el('optgroup', { label: maker },
+    items.map(i => el('option', Object.assign({ value: i.url }, i.backup ? { 'data-backup': '' } : {}), (i.backup ? 'BACKUP: ' : '') + i.name)))));
+  if (!p.images.length) list.append(el('option', { value: '' }, 'None'));
+  if (p.images.some(i => i.url === before)) list.value = before;
+  note.className = p.error ? 'hint bad' : 'hint';
+  note.textContent = p.error ? p.error.replace(/\.$/, '') + '.' : !p.url ? 'Paste the address of a page that links to image files (.zip), then Show.'
+    : `${p.images.length} images on this page` + (p.hidden ? `, and ${p.hidden} more whose name doesn't say it is for this receiver.` : '.');
+  pageImageChanged();
+}
+function pageImageChanged() {
+  const o = document.getElementById('img-page').selectedOptions[0];
+  document.getElementById('img-page-warn').hidden = !o || !('backup' in o.dataset);
 }
 async function loadCatalog() {
   const list = document.getElementById('img-list');
@@ -1251,7 +1287,7 @@ async function loadCatalog() {
   catch (e) { c = { images: [], error: e.message }; }
   const before = list.value;
   img.catalog = c.images;
-  list.replaceChildren(...(c.images.length ? c.images.map(i => el('option', { value: i.url }, `${i.title}, ${new Date(i.date * 1000).toLocaleDateString()} (${fmtSize(i.size)})`))
+  list.replaceChildren(...(c.images.length ? c.images.map(i => el('option', { value: i.url }, `${i.title}, ${dayOf(i.date)} (${fmtSize(i.size)})`))
     : [el('option', { value: '' }, c.error || 'None found for this receiver')]));
   if (c.images.some(i => i.url === before)) list.value = before;
 }
@@ -1275,7 +1311,7 @@ async function saveImage(event) {
   const v = id => document.getElementById(id).value.trim(), msg = document.getElementById('img-msg'), { what, slot: s } = img.form;
   const password = document.getElementById('img-pass').value, from = v('img-from'), file = document.getElementById('img-file').files[0];
   const wrong = what === 'install' && from === 'file' && !file ? 'Choose the image file.'
-    : what === 'install' && from !== 'file' && !v('img-' + from) ? (from === 'list' ? 'No image is chosen.' : 'Enter the image\'s address.')
+    : what === 'install' && from !== 'file' && !v('img-' + from) ? (from !== 'url' ? 'No image is chosen.' : 'Enter the image\'s address.')
     : what !== 'start' && s.state === 'system' && v('img-confirm').toLowerCase() !== s.name.toLowerCase() ? `Type ${s.name} to confirm that it will be deleted.`
     : !password ? 'Enter the root password.' : '';
   msg.className = 'msg bad'; msg.textContent = wrong;

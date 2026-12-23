@@ -11,6 +11,8 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
+from html.parser import HTMLParser
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from enigma import eConsoleAppContainer, eTimer
 
@@ -21,13 +23,14 @@ from .slots import Failed
 # Where image makers list their images for a receiver, by the name they give it: {title: {file: facts}}
 SOURCES = [("openATV", "https://images.mynonpublic.com/openatv/json/%s"),
            ("OpenPLi", "https://downloads.openpli.org/json/%s")]
-NEWEST = 2  # images shown of each version
 CATALOG_AGE = 3600.0  # seconds a list is kept
 PIECE = 8 * slots.MB  # the largest piece of an upload
+PAGE_FILE = "boxdeck-image-page.json"  # the web page of images the user chose
 MODELS_FILE = "boxdeck-models.json"  # the names images gave this receiver: kept when an image is removed
 
 _sizes: Json = {"busy": False, "of": {}, "wanted": True}
 _catalog: Json = {"busy": False, "at": 0.0, "images": [], "error": None}
+_page: Json = {"busy": False, "at": 0.0, "url": None, "images": [], "hidden": 0, "error": None}
 _upload: Json = {"token": None, "size": 0, "done": 0}
 
 
@@ -117,19 +120,119 @@ def _read_catalog(models: list[str]) -> None:
 
 
 def listed(maker: str, answer: object) -> list[Json]:
-    """The newest images of each version in a maker's list, the newest version first."""
-    versions: list[list[Json]] = []
+    """The newest image of each version in a maker's list: the newest version first, and last those the
+    maker no longer updates (EOL, end of life)."""
+    versions: list[Json] = []
     for title, files in answer.items() if isinstance(answer, dict) else []:
         images = []
         for f in files.values() if isinstance(files, dict) else []:
-            url, date, size = str(f.get("link") or ""), int(f.get("date") or 0), int(f.get("size") or 0)
+            url, size = str(f.get("link") or ""), int(f.get("size") or 0)
+            name = str(f.get("name") or os.path.basename(url))
+            date = built(name) or time.strftime("%Y-%m-%d", time.localtime(int(f.get("date") or 0)))  # else: put online
             if url.startswith("https://") and url.endswith(".zip"):
                 title = str(title)
                 images.append({"title": title if maker.lower() in title.lower() else "%s %s" % (maker, title),
-                               "name": str(f.get("name") or os.path.basename(url)), "url": url, "size": size, "date": date})
+                               "name": name, "url": url, "size": size, "date": date})
         if images:
-            versions.append(sorted(images, key=lambda i: (i["date"], i["name"]), reverse=True)[:NEWEST])
-    return [i for v in sorted(versions, key=lambda v: v[0]["date"], reverse=True) for i in v]
+            versions.append(max(images, key=lambda i: (i["date"], i["name"])))
+    versions.sort(key=lambda i: str(i["date"]), reverse=True)
+    return sorted(versions, key=lambda i: re.search(r"\bEOL\b", i["title"]) is not None)
+
+
+def built(name: str) -> str | None:
+    """The day in an image's file name, as "2026-12-23"."""
+    found = re.search(r"(?<!\d)(20\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)", name)
+    return "-".join(found.groups()) if found else None
+
+
+# ---------------------------------------------------------------- images on a web page
+
+class _Links(HTMLParser):
+    def __init__(self) -> None:
+        HTMLParser.__init__(self)
+        self.found: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.found += [v for k, v in attrs if tag == "a" and k == "href" and v]
+
+
+def _page_file() -> str:
+    return os.path.join(core.E2DIR, PAGE_FILE)
+
+
+def page(url: object = None) -> Json:
+    """{"url", "busy", "images": [{"maker", "name", "url", "date", "backup"}], "hidden", "error"} of the
+    web page chosen; url: choose this one. Asked again until not busy."""
+    if url is None:
+        if _page["url"] is None:
+            try:
+                with open(_page_file(), encoding="utf-8") as f:
+                    _page["url"] = str(json.load(f)["url"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        if _page["url"] and not _page["busy"] and time.time() - _page["at"] > CATALOG_AGE:
+            _begin_page(_page["url"])
+    else:
+        if not isinstance(url, str) or not re.match(r"^https?://[^\s/]+\S*$", url.strip(), re.I):
+            raise ValueError("Give the page's address: https://...")
+        if _page["busy"]:
+            raise Busy("Another page is being read: try again shortly")
+        _begin_page(url.strip())
+    return {k: _page[k] for k in ("url", "busy", "images", "hidden", "error")}
+
+
+def _begin_page(url: str) -> None:
+    try:
+        models = _models(slots.summary()["models"])
+    except (Failed, OSError) as e:
+        raise ValueError(str(e)) from None
+    _page.update(busy=True, error=None, at=time.time(), url=url, images=[], hidden=0)
+    _in_thread(lambda: _read_page(url, models))
+
+
+def _get_page(url: str) -> tuple[str, str]:
+    """(its address after any redirection, its HTML)"""
+    ask = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; BoxDeck)"})
+    with urllib.request.urlopen(ask, timeout=20) as answer:
+        return str(answer.geturl()), answer.read(8 * slots.MB).decode("utf-8", "replace")
+
+
+def _read_page(url: str, models: list[str]) -> None:
+    try:
+        address, text = _get_page(url)
+        images, hidden = on_page(address, text, models)
+        _page.update(images=images, hidden=hidden, error=None if images else "No image file (.zip) on that page")
+        if images:  # remembered for next time
+            with open(_page_file(), "w", encoding="utf-8") as f:
+                json.dump({"url": url}, f)
+    except Exception as e:
+        log("images: page: %s" % e)
+        _page.update(error="The page could not be read: %s" % (getattr(e, "reason", None) or e))
+    finally:
+        _page["busy"] = False
+
+
+def on_page(address: str, text: str, models: list[str]) -> tuple[list[Json], int]:
+    """The image files a page links to, and how many more name no model of this receiver (none are left
+    out if that is all of them: the check before installing decides). By maker (the file's folder), in
+    the page's order; in each the clean images first, the newest first."""
+    links = _Links()
+    links.feed(text)
+    found: dict[str, Json] = {}
+    for href in links.found:
+        url = quote(urljoin(address, href.strip()), safe="%/:=&?~+!$,;'@()*[]")
+        parts = urlsplit(url)
+        path = unquote(parts.path).split("/")
+        if parts.scheme not in ("http", "https") or not path[-1].lower().endswith(".zip"):
+            continue
+        found.setdefault(url, {"maker": path[-2] if len(path) > 2 else parts.netloc, "name": path[-1], "url": url,
+                               "date": built(path[-1]), "backup": "backup" in path[-1].lower()})
+    every = list(found.values())
+    ours = [i for i in every if any(m in i["name"].lower() for m in models)] or every
+    makers = list(dict.fromkeys(i["maker"] for i in ours))
+    ours.sort(key=lambda i: str(i["date"] or ""), reverse=True)
+    ours.sort(key=lambda i: (makers.index(i["maker"]), i["backup"]))
+    return ours, len(every) - len(ours)
 
 
 # ---------------------------------------------------------------- an image file from the browser

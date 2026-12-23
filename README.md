@@ -190,8 +190,9 @@ root's password with HTTP Basic (user `root`).
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
 | `POST security/password` | `{"current": "…", "new": "…"}` changes the box's root password (at least 10 characters). `current` is always needed, except on a box without a password, which takes its first one from inside the home network only |
 | `POST security/keys` | `{"add": "ssh-ed25519 AAAA… name", "password": "…"}` or `{"remove": "SHA256:…", "password": "…"}`: the SSH keys (`GET security`'s `ssh_keys`). The root password is always needed. With `"images": true`, on the receiver's other systems too; `{"install": "SHA256:…", "password": "…"}` copies a key already here to them. `images` in the answer tells what was done on each |
-| `GET images` | The systems the receiver holds: `supported`, `slots` (`id`, `name`, `state`, `size`, `running`, `next`, `locked`: why it can't be changed), `free`. The next ones all need `"password"` (root's) |
+| `GET images` | The systems the receiver holds: `supported`, `slots` (`id`, `name`, `state`, `size`, `running`, `next`, `locked`: why it can't be changed), `free`. Those that change something need `"password"` (root's) |
 | `GET images/catalog` | Images to download for this receiver; ask again while `busy` |
+| `GET images/page`, `POST images/page` | The images a web page links to (`url`, `images` with `maker`, `name`, `backup`, `hidden`: how many more name no model of this receiver); `{"url":"https://..."}` chooses the page. Ask again while `busy`; needs no root password |
 | `POST images/start` | `{"id":"linuxrootfs1","back":true}` restarts the receiver into it; `back`: return at its next restart, or without network |
 | `POST images/remove` | `{"id":...,"confirm":"its name"}` deletes it; starts a job |
 | `POST images/install` | `{"id":...,"confirm":"name of the one replaced","url":"https://...","keys":true,"boxdeck":true}`, or `"upload":token` for `url`; starts a job |
@@ -273,7 +274,9 @@ asks for the root password; deleting a system also asks for its name.
   stops the automatic restart.
 - **Remove**: deletes its folder. Its kernel stays in its partition, unused.
 - **Install** or **Replace**: an image from the makers' lists (openATV and OpenPLi, by the names the
-  installed images give the receiver), a `.zip` of your computer, or an address. The whole file is read
+  installed images give the receiver: the newest build of each version), a web page that links to images
+  (your receiver maker's downloads, say: its address is remembered on the receiver, and backups of
+  somebody's configured receiver are marked), a `.zip` of your computer, or an address. The whole file is read
   first: checksums, the receiver it is made for, its kernel, that no file would land outside its folder,
   and the room it needs. If there is room for both, the new system is unpacked beside the old one, which
   is deleted only then. The kernel is written last and read back. The page can put BoxDeck and this
