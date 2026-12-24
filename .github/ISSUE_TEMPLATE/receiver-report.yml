@@ -1,0 +1,60 @@
+name: Receiver report
+description: How BoxDeck works on your receiver, good or bad (Deutsch und français also welcome)
+title: "[Receiver] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! BoxDeck has been tested on one receiver model only, so every report helps, also when everything works.
+        This page is public: please leave out passwords, your home's internet address and IPTV logins, also in pictures.
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiver
+      placeholder: brand and model
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: Image and its version
+      placeholder: openATV 8.1
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BoxDeck's version
+      description: At the bottom of the menu
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works
+      description: Tick what you tried and works. Leave the rest, and say below what doesn't.
+      options:
+        - label: The page opens
+        - label: Detect dishes finds the right satellites
+        - label: Scanning channels
+        - label: Channels play on the Watch page
+        - label: The remote
+        - label: The softcam screen
+        - label: The plugins screen
+        - label: IPTV profiles, in an app
+  - type: textarea
+    id: dish
+    attributes:
+      label: Your dishes
+      description: Which satellites, and through what (DiSEqC switch, Unicable, one cable per tuner...)
+  - type: textarea
+    id: problems
+    attributes:
+      label: What doesn't work
+      description: What you did, what you expected, what happened. For channels that don't play, also the browser.
+  - type: textarea
+    id: log
+    attributes:
+      label: The log, if there is one
+      description: The text under "Log" on the page. Take out anything private.
+      render: text

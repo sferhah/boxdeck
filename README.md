@@ -37,6 +37,17 @@ TV picture.
 
 ## Install
 
+On the receiver, over SSH or telnet, as root:
+
+```
+wget -qO- https://raw.githubusercontent.com/sferhah/boxdeck/main/install.sh | sh
+```
+
+[install.sh](install.sh) downloads the latest release, checks it and installs it with `opkg`; the same line updates BoxDeck
+later. Then restart the TV interface and open `http://<the receiver's address>:8099/`.
+
+Or by hand, without running a script from the internet:
+
 1. Download `enigma2-plugin-extensions-boxdeck_…_all.ipk` from the
    [latest release](https://github.com/sferhah/boxdeck/releases) to the receiver's `/tmp`.
 2. On the receiver (SSH or telnet): `opkg update; opkg install /tmp/enigma2-plugin-extensions-boxdeck_*.ipk`

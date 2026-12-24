@@ -68,6 +68,16 @@ class Package(unittest.TestCase):
         self.assertTrue(all(m.uid == 0 and m.mode == 0o644 for m, _ in files.values()))
         self.assertNotIn(b"\r\n", files["web.py"][1])
 
+    def test_the_installer(self):
+        with open(os.path.join(ROOT, "install.sh"), "rb") as f:
+            script = f.read()
+        self.assertNotIn(b"\r", script)
+        self.assertTrue(script.startswith(b"#!/bin/sh\n"))
+        self.assertTrue(script.endswith(b"\n}\n\nmain\n"))  # a download cut short must run nothing
+        self.assertIn(b"_all\\.ipk", script)
+        self.assertTrue(self.name.endswith("_all.ipk"))
+        self.assertIn(make_ipk.PACKAGE.encode(), script)
+
     def test_deploy_sends_the_same_python_files(self):
         with open(os.path.join(ROOT, "deploy.ps1"), encoding="utf-8") as f:
             deploy = f.read()

@@ -33,6 +33,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - BoxDeck is meant to be shared (decided 2026-12-23, MIT licence): nothing in `plugin/` may name this
   receiver or its address (a test checks it). `python tools/make_ipk.py` builds the package for a
   GitHub release; raise `VERSION` in `core.py` for each one.
+- `install.sh` (2026-12-24, README "Install"): people run it from `main` as root, so a push publishes it at once; try it on
+  the box before. It takes the `.ipk` of GitHub's latest release and its checksum: attach exactly one file to a release.
 - The images' own lists (2026-12-24): `packaging/oe-alliance/` has the recipe for oe-alliance-core (openATV, OpenViX,
   OpenHDF, OpenBH, OpenSPA, OpenDroid, teamBlue). It builds the branch `release`: after publishing a version, move it with
   `git push origin "vX.Y.Z^{commit}:refs/heads/release"`, and never push anything else there. A new import may need a package in the
