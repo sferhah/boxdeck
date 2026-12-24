@@ -15,6 +15,7 @@ from Screens.Screen import Screen
 
 from . import qr
 from .core import VERSION, Busy, Session, controller, get_controller, log, tuner_letter
+from .i18n import _, tr
 
 
 def _ip() -> str:
@@ -26,7 +27,7 @@ def _ip() -> str:
                 return ".".join(str(x) for x in ip)
     except Exception:
         pass
-    return "<receiver IP>"
+    return "<%s>" % _("receiver IP")
 
 
 def page_url() -> str:
@@ -43,8 +44,8 @@ def url_line() -> str:
     from . import web
     own = web.OWN_PORT
     if own["listening"]:
-        return "Web page and API: %s" % page_url()
-    return "Web page: %s  (%s)" % (page_url(), own["error"] or "port %d is not open" % own["port"])
+        return _("Web page and API: %s") % page_url()
+    return _("Web page: %s  (%s)") % (page_url(), tr(own["error"] or "") or _("port %d is not open") % own["port"])
 
 
 QR_FILE = "/tmp/boxdeck-qr.png"
@@ -90,12 +91,12 @@ class BoxDeckScreen(Screen):
         self["info"] = Label("")
         self["url"] = Label(url_line())
         self["qr"] = Pixmap()
-        self["qr_hint"] = Label("Scan to open the page\non a phone or tablet")
+        self["qr_hint"] = Label(_("Scan to open the page on a phone or tablet"))
         self.onLayoutFinish.append(self.show_qr)
-        self["key_red"] = StaticText("Close / Cancel job")
-        self["key_green"] = StaticText("Detect dishes")
-        self["key_yellow"] = StaticText("Apply detected")
-        self["key_blue"] = StaticText("Scan satellites")
+        self["key_red"] = StaticText(_("Close / Cancel job"))
+        self["key_green"] = StaticText(_("Detect dishes"))
+        self["key_yellow"] = StaticText(_("Apply detected"))
+        self["key_blue"] = StaticText(_("Scan satellites"))
         self["actions"] = ActionMap(["ColorActions", "OkCancelActions"], {
             "cancel": self.close,
             "ok": self.refresh,
@@ -126,19 +127,19 @@ class BoxDeckScreen(Screen):
         for t in self.ctl.tuners():
             if not t.get("dvbs"):
                 continue
-            mode = self.ctl.mode_label(t.get("configMode"), t.get("diseqcMode"))
+            mode = tr(self.ctl.mode_label(t.get("configMode"), t.get("diseqcMode")))
             if t.get("configMode") == "simple":
-                ports = ", ".join("%s=%s" % (k, v["label"]) for k, v in sorted(t["ports"].items()) if v) or "no satellites"
-                lines.append("%s: %s  (%s)" % (t["name"], ports, mode))
+                ports = ", ".join("%s=%s" % (k, v["label"]) for k, v in sorted(t["ports"].items()) if v) or _("no satellites")
+                lines.append("%s: %s  (%s)" % (tr(t["name"]), ports, mode))
             else:
-                lines.append("%s: %s" % (t["name"], mode))
+                lines.append("%s: %s" % (tr(t["name"]), mode))
         job = self.ctl.job
         if job:
-            lines += ["", "Last job: %s - %s (%d%%)" % (job.kind, job.state, job.progress), job.message]
+            lines += ["", "%s (%d%%)" % (_("Last job: %s - %s") % (tr(job.kind), tr(job.state)), job.progress), tr(job.message)]
             if job.kind == "detect" and self.ctl.last_detect and job.state == "done":
-                lines.append("Detected setup (yellow to apply):")
+                lines.append(_("Detected setup (yellow to apply):"))
                 for slot, p in sorted(self.ctl.last_detect.items()):
-                    lines.append("  Tuner %s: %s" % (tuner_letter(int(slot)), p.get("summary")))
+                    lines.append("  " + tr("Tuner %s: %s" % (tuner_letter(int(slot)), p.get("summary"))))
             lines += job.log[-6:]
         self["info"].setText("\n".join(lines))
 
@@ -146,7 +147,7 @@ class BoxDeckScreen(Screen):
         try:
             fn()
         except (Busy, ValueError) as e:
-            self.session.open(MessageBox, str(e), MessageBox.TYPE_ERROR, timeout=8)
+            self.session.open(MessageBox, tr(str(e)), MessageBox.TYPE_ERROR, timeout=8)
         self.refresh()
 
     def red(self) -> None:
@@ -162,8 +163,8 @@ class BoxDeckScreen(Screen):
     def apply(self) -> None:
         def done() -> None:
             r = self.ctl.apply()
-            self.session.open(MessageBox, "Tuner setup applied.\n" + "\n".join(
-                "Tuner %s: %s" % (tuner_letter(int(s)), q["summary"]) for s, q in sorted(r["tuners"].items())),
+            self.session.open(MessageBox, _("Tuner setup applied.") + "\n" + "\n".join(
+                tr("Tuner %s: %s" % (tuner_letter(int(s)), q["summary"])) for s, q in sorted(r["tuners"].items())),
                 MessageBox.TYPE_INFO, timeout=10)
         self._run(done)
 
@@ -193,7 +194,7 @@ def sessionstart(reason: int, session: Session = None, **kwargs: Any) -> None:
 def Plugins(**kwargs: Any) -> list[Any]:
     import os
     icon = "plugin.png" if os.path.exists(os.path.join(os.path.dirname(__file__), "plugin.png")) else None
-    menu: dict[str, Any] = dict(name="BoxDeck", description="Tuners, channels, IPTV, softcam, plugins, watch and remote",
+    menu: dict[str, Any] = dict(name="BoxDeck", description=_("Tuners, channels, IPTV, softcam, plugins, watch and remote"),
                 where=PluginDescriptor.WHERE_PLUGINMENU, fnc=main)
     if icon:
         menu["icon"] = icon

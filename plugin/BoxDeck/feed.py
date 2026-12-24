@@ -226,7 +226,7 @@ def install(package: object) -> Job:
         else:
             others = [n for n in job.result["installed"] if n != offer["package"]]
             job.end("error", "Installing %s failed (exit %s)%s" % (
-                name, retval, "; installed before that: " + ", ".join(others) if others else ": nothing was installed"))
+                name, retval, "; installed before that: %s" % ", ".join(others) if others else ": nothing was installed"))
         log("feed: %s" % job.message)
 
     return plugins._start(job, "(echo @check 0; %s) </dev/null 2>&1" % _opkg("--noaction install " + quoted), 2,

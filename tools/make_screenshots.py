@@ -140,6 +140,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             code, kind, body = 200 if data is not None else 404, "application/json", json.dumps(data or {"error": "not in the demo"}).encode()
         elif path in ("screen", "picture.svg"):
             kind, body = "image/svg+xml", PICTURE.encode()
+        elif path == "lang/list":
+            kind, body = "text/javascript", b"LANG_NAMES = {}"
+        elif path.startswith("lang/") and re.fullmatch(r"[a-z]+", path[5:]):
+            with open(os.path.join(WEB, "..", "lang", path[5:] + ".json"), "rb") as f:
+                kind, body = "text/javascript", b"TEXTS = " + f.read()
         else:
             name = {"": "index.html", "watch": "watch.html", "remote": "remote.html", "mpegts.js": "vendor/mpegts.js"}.get(path, path)
             file = os.path.normpath(os.path.join(WEB, name))

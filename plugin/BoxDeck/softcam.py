@@ -309,9 +309,9 @@ class _Switch(object):
                 "link": "Pointing the softcam link to %s" % _label(self.name),
                 "start": "Starting %s" % _label(self.name)}[self.step]
         if self.rollback:
-            text = "Aborted, going back: " + text[0].lower() + text[1:]
+            text = "Aborted, going back: %s" % (text[0].lower() + text[1:])
         elif self.aborting:
-            text += " (abort asked: going back to %s once this step ends)" % _label(job.params["from"])
+            text = "%s (abort asked: going back to %s once this step ends)" % (text, _label(job.params["from"]))
         job.message = text
         job.result = {"step": self.step, "rollback": self.rollback,
                       "abortable": not self.rollback and not self.aborting}

@@ -471,7 +471,7 @@ def remove(ids: object) -> Job:
         else:
             job.end("error", "Removing %s failed (exit %s)%s" % (
                 units[removing[-1]]["label"], retval,
-                "; removed before it: " + ", ".join(job.result["removed"]) if done else ": nothing was removed"))
+                "; removed before it: %s" % ", ".join(job.result["removed"]) if done else ": nothing was removed"))
         log("plugins: %s" % job.message)
 
     return _start(job, command(units, stamp), 2 * len(units), describe, ended)

@@ -15,7 +15,7 @@ from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceMan
 from Components.config import config, configfile
 from Components.NimManager import nimmanager
 
-VERSION = "1.0.4"  # the package's too (tools/make_ipk.py)
+VERSION = "1.1.0"  # the package's too (tools/make_ipk.py)
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(PLUGIN_DIR, "worker.py")
 E2DIR = "/etc/enigma2"
@@ -388,7 +388,7 @@ class Controller(object):
         self._container = eConsoleAppContainer()
         self._container.dataAvail.append(self._detect_data)
         self._container.appClosed.append(self._detect_closed)
-        job.add("Tuner %s: probing port%s %s" % (tuner_letter(slot), "s" if len(self._ports) > 1 else "", ", ".join(self._ports)))
+        job.add("Tuner %s: probing ports %s" % (tuner_letter(slot), ", ".join(self._ports)))
         self._container.execute("python3 %s %s" % (WORKER, jobfile))
 
     def _detect_data(self, data: bytes | str) -> None:
@@ -511,7 +511,7 @@ class Controller(object):
         if p.get("diseqcMode") == "single":
             return "single LNB: %s" % pos_label(p["diseqcA"])
         parts = ["%s=%s" % (x, pos_label(p["diseqc" + x])) for x in PORTS if int(p.get("diseqc" + x, NOTHING)) < 3600]
-        return "DiSEqC A/B/C/D: " + ", ".join(parts)
+        return "DiSEqC A/B/C/D: %s" % ", ".join(parts)
 
     def _detect_finish(self) -> None:
         job = self.current_job()

@@ -6,6 +6,8 @@
 <title>Log in — BoxDeck</title>
 <link rel="icon" href="icons/app.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/app.png">
+<script src="lang/list"></script>
+<script src="i18n.js"></script>
 <script>
 // Light or dark: as chosen on the page (index.html), else as the system
 (() => {
@@ -31,6 +33,7 @@
   input:focus { outline:2px solid var(--accent); outline-offset:1px; }
   button { font:inherit; padding:9px 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:var(--on); cursor:pointer; }
   button:disabled { opacity:.45; cursor:wait; }
+  #password { direction:ltr; }
   #msg { color:var(--bad); min-height:1.4em; margin:0; font-size:14px; }
 </style>
 </head>
@@ -44,6 +47,8 @@
   <p id="msg" role="alert"></p>
 </form>
 <script>
+translatePage();
+document.title = T`Log in` + ' — BoxDeck';
 // Where to go after logging in: an address on this server only (never another site's)
 function nextUrl() {
   const n = new URLSearchParams(location.search).get('next') || '';
@@ -62,10 +67,10 @@ document.getElementById('form').addEventListener('submit', async e => {
                                          body: JSON.stringify({ password: document.getElementById('password').value }) });
     const data = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
     if (r.ok) { location.replace(nextUrl()); return; }
-    msg.textContent = data.error || ('HTTP ' + r.status);
+    msg.textContent = tr(data.error) || ('HTTP ' + r.status);
     document.getElementById('password').select();
   } catch (err) {
-    msg.textContent = 'The box is not answering: ' + err.message;
+    msg.textContent = T`The box is not answering: ${err.message}`;
   } finally {
     go.disabled = false;
   }

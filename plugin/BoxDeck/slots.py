@@ -854,7 +854,7 @@ def _install(folder: str, package: Package, keys: bool, boxdeck: bool, password:
                 else ", and that system won't start until it is installed again", e)) from None
         finally:
             _drop_stage(l)
-        return "%s is installed%s" % (package.name, ", with %s" % " and ".join(filter(None, [", ".join(added[:-1]), added[-1]])) if added else "")
+        return "%s is installed%s" % (package.name, ", with %s" % ", ".join(added) if added else "")
 
 
 def _drop_stage(l: Layout) -> None:

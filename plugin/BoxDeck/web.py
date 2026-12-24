@@ -11,6 +11,7 @@ from typing import Any
 
 from twisted.web import resource, server
 
+from . import i18n
 from .core import VERSION, Busy, Controller, Json, PLUGIN_DIR, box_name, get_controller, log
 
 WEB_DIR = os.path.join(PLUGIN_DIR, "web")
@@ -492,6 +493,23 @@ class Icons(resource.Resource):
         return StaticFile(os.path.join(ICON_DIR, name), cache=True).render_GET(request)
 
 
+class Lang(resource.Resource):
+    """/lang/fr: a language's texts, and /lang/list: the names of those there are, as scripts for web/i18n.js.
+    Only files of the lang folder."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> bytes:
+        name = "/".join(p.decode("utf-8", "replace") for p in request.postpath)
+        if name != "list" and name not in i18n.codes():
+            return _text(request, 404, "No such language")
+        request.setHeader(b"Content-Type", b"application/javascript; charset=utf-8")
+        request.setHeader(b"Cache-Control", b"no-store")
+        if name == "list":
+            return b"LANG_NAMES = " + json.dumps(i18n.names()).encode()
+        data = i18n.read(name)
+        return b"TEXTS = " + json.dumps({part: data.get(part, {}) for part in ("page", "box")}).encode()
+
+
 class Root(resource.Resource):
     def __init__(self) -> None:
         resource.Resource.__init__(self)
@@ -503,6 +521,8 @@ class Root(resource.Resource):
         self.putChild(b"screen", TvPicture())
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
         self.putChild(b"icons", Icons())
+        self.putChild(b"i18n.js", StaticFile(os.path.join(WEB_DIR, "i18n.js")))
+        self.putChild(b"lang", Lang())
         self.putChild(b"login", StaticFile(os.path.join(WEB_DIR, "login.html")))
 
     def getChild(self, path: bytes, request: Request) -> Any:
@@ -522,7 +542,7 @@ class Root(resource.Resource):
 
 # Who may use what (auth.py has the rule): these check their own login (an IPTV profile's) or show
 # nothing private, so they stay open; everything else is the page and its API.
-OPEN_PATHS = {b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon", b"icons"}
+OPEN_PATHS = {b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon", b"icons", b"i18n.js", b"lang"}
 PAGES = {b"", b"index.html", b"watch", b"remote"}  # sent to the login page; the rest answers 401
 
 

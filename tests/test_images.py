@@ -412,7 +412,7 @@ class Installing(Systems):
         self.write(sshkeys._path(), KEY + "\n")
         self.put("linuxrootfs3/etc/old", "")
         code, line = self.install(3, image(), keys=True, boxdeck=True, root_password=True)
-        self.assertEqual((code, line), (0, "@done NewOS 1.0 is installed, with BoxDeck, your root password and your SSH keys"), self.out)
+        self.assertEqual((code, line), (0, "@done NewOS 1.0 is installed, with BoxDeck, your root password, your SSH keys"), self.out)
         self.assertFalse(self.there("linuxrootfs3/etc/old"))
         self.assertEqual(self.read("linuxrootfs3/home/root/.ssh/authorized_keys"), KEY + "\n")
         self.assertTrue(self.there("linuxrootfs3/%s/web/index.html" % slots.PLUGIN_PLACE))

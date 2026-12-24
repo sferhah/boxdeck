@@ -8,6 +8,8 @@
 <link rel="apple-touch-icon" href="icons/remote.png">
 <link rel="manifest" href="icons/remote.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Remote">
+<script src="lang/list"></script>
+<script src="i18n.js"></script>
 <style>
   :root { --bg:#101317; --panel:#181c22; --ink:#e8ebf0; --muted:#8e97a6; --line:#272d36; --accent:#5b9bff; --key:#232932; --keyhi:#2d3540; --bad:#ff7b72; }
   * { box-sizing:border-box; }
@@ -24,8 +26,8 @@
   .bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--line); color:var(--muted); }
   .bar label { display:flex; gap:6px; align-items:center; cursor:pointer; color:var(--ink); }
   #status.err { color:var(--bad); }
-  aside { border-left:1px solid var(--line); background:var(--panel); overflow-y:auto; padding:14px 16px 20px; }
-  .rc { display:grid; gap:10px; max-width:288px; margin:0 auto; }
+  aside { border-inline-start:1px solid var(--line); background:var(--panel); overflow-y:auto; padding:14px 16px 20px; }
+  .rc { direction:ltr; display:grid; gap:10px; max-width:288px; margin:0 auto; }
   .row { display:grid; gap:8px; }
   .r3 { grid-template-columns:repeat(3,1fr); } .r4 { grid-template-columns:repeat(4,1fr); } .r5 { grid-template-columns:repeat(5,1fr); }
   button.k { font:inherit; font-size:14px; color:var(--ink); background:var(--key); border:1px solid var(--line); border-radius:10px;
@@ -48,7 +50,7 @@
     html, body { height:auto; }
     .layout { display:block; }
     .stage { flex:none; aspect-ratio:16/9; }
-    aside { border-left:0; border-top:1px solid var(--line); overflow:visible; }
+    aside { border-inline-start:0; border-top:1px solid var(--line); overflow:visible; }
     .hint { display:none; }
   }
 </style>
@@ -127,11 +129,11 @@ async function press(key, long) {
     const d = await r.json().catch(() => ({}));
     if (r.status === 401 && d.login)  // logged out meanwhile: log in, then back here
       location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search);
-    if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+    if (!r.ok) throw new Error(tr(d.error) || 'HTTP ' + r.status);
     say('');
     // the TV shows the result a moment later (menus open with an animation)
     setTimeout(refresh, 500); setTimeout(refresh, 1600);
-  } catch (e) { say('Not sent: ' + e.message, true); }
+  } catch (e) { say(T`Not sent: ${e.message}`, true); }
 }
 
 // The TV picture: one request at a time; a refresh asked meanwhile runs when it ends
@@ -144,8 +146,8 @@ function refresh() {
 function loaded(ok) {
   loading = false;
   tvMsg.style.display = ok ? 'none' : '';
-  if (!ok) tvMsg.textContent = 'No picture from the receiver.';
-  else if (statusEl.className !== 'err') say('Picture at ' + new Date().toLocaleTimeString());  // an error stays until the next press
+  if (!ok) tvMsg.textContent = T`No picture from the receiver.`;
+  else if (statusEl.className !== 'err') say(T`Picture at ${new Date().toLocaleTimeString(LOCALE)}`);  // an error stays until the next press
   if (again) { again = false; refresh(); }
 }
 tv.addEventListener('load', () => loaded(true));
@@ -193,6 +195,8 @@ document.addEventListener('keydown', e => {
   press(key, false);
 });
 
+translatePage();
+document.title = T`Remote` + ' — BoxDeck';
 setLive();
 </script>
 </body>

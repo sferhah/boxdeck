@@ -62,6 +62,16 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Installing plugins (`feed.py`, 2026-12-23): from the image's own opkg lists only. Never weaken `plan()`: real
   plugins there would have brought a kernel, a boot manager, or a newer `libc6`. The dry run's wording was
   checked with opkg 0.4.4 (OpenPLi), 0.6.3 (EGAMI), 0.9.0 (teamBlue) and 0.10.0 (openATV). No "update everything".
+- Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
+  (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
+  an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic). In `plugin.py`: `_()`.
+  After changing any text, run `python tools/i18n.py` and complete fr, de, ar and kab: a test fails otherwise. French, German
+  and Arabic are written by Claude and checked by the user; Kabyle (`kab`) comes from the user (first version
+  2026-12-24, made with Gemini), never from Claude: give them the new texts to translate.
+  The menu lists the files of `lang/` whose `"name"` is filled in (`i18n.names()`, `/lang/list`): an unfinished one stays out.
+  `--export`/`--import` give the user a CSV for Excel; the JSON files stay the source (one per
+  language, so contributors don't clash). Never edit a language while a sheet of it is out: importing puts the old texts back.
+  Logs, developer errors and the Watch page's debug panel stay in English.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

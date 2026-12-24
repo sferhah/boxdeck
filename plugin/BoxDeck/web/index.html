@@ -8,6 +8,8 @@
 <link rel="apple-touch-icon" href="icons/app.png">
 <link rel="manifest" href="icons/app.webmanifest">
 <meta name="apple-mobile-web-app-title" content="BoxDeck">
+<script src="lang/list"></script>
+<script src="i18n.js"></script>
 <script>
 // Light or dark: the choice kept in this browser (login.html reads it too), else as the system. Before anything is drawn.
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -31,7 +33,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .layout { display:flex; min-height:100vh; }
   /* the menu is fixed to the window, and its links scroll on their own between its head and foot; the page scrolls as any page, so it keeps the
      browser's bounce at its ends, which doesn't move what is fixed */
-  #menu { position:fixed; inset:0 auto 0 0; width:230px; background:var(--card); border-right:1px solid var(--line); display:flex; flex-direction:column; }
+  #menu { position:fixed; inset-block:0; inset-inline-start:0; width:230px; background:var(--card); border-inline-end:1px solid var(--line); display:flex; flex-direction:column; }
   #menu .head { padding:18px 10px 12px; border-bottom:1px solid var(--line); }
   #menu .links { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:none; padding:10px; display:flex; flex-direction:column; gap:2px; }
   #menu .links > * { flex:none; }
@@ -41,7 +43,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   #menu a { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; color:var(--ink); text-decoration:none; }
   #menu a:hover { background:var(--bg); }
   #menu a[aria-current=page] { background:color-mix(in srgb, var(--accent) 15%, transparent); color:var(--accent); font-weight:600; }
-  #menu a.busy::after { content:''; margin-left:auto; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
+  #menu a.busy::after { content:''; margin-inline-start:auto; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   #menu hr { border:0; border-top:1px solid var(--line); margin:10px 6px; width:auto; }
   #menu a.watch { color:var(--accent); font-weight:600; }
   textarea { font:13px/1.4 ui-monospace, Consolas, monospace; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); resize:vertical; }
@@ -61,15 +63,16 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   #menu .foot .seg button[aria-pressed=true] { background:color-mix(in srgb, var(--accent) 15%, transparent); color:var(--accent); }
   #menu .foot .seg svg { width:17px; height:17px; }
   @keyframes pulse { 50% { opacity:.3; } }
-  .content { flex:1; min-width:0; margin-left:230px; }
+  .content { flex:1; min-width:0; margin-inline-start:230px; }
   .topbar { display:none; }
   #menu-backdrop { display:none; }
   main { max-width:1100px; padding:20px 24px 40px; display:grid; gap:16px; }
   @media (max-width: 800px) {
-    .content { margin-left:0; }
+    .content { margin-inline-start:0; }
     #menu { z-index:20; transform:translateX(-100%); transition:transform .2s ease, visibility .2s; box-shadow:0 0 24px rgba(0,0,0,.25); visibility:hidden; }
+    [dir=rtl] #menu { transform:translateX(100%); }
     body.menu-open { overflow:hidden; }
-    body.menu-open #menu { transform:none; visibility:visible; }
+    html body.menu-open #menu { transform:none; visibility:visible; }
     body.menu-open #menu-backdrop { display:block; position:fixed; inset:0; z-index:19; background:rgba(0,0,0,.4); }
     .topbar { display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:10; background:var(--card); border-bottom:1px solid var(--line); padding:8px 12px; }
     .topbar b { font-size:17px; }
@@ -84,9 +87,9 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   section h3.part { font-size:15px; margin:18px 0 4px; padding-top:14px; border-top:1px solid var(--line); }
   .hint { color:var(--muted); margin:0 0 12px; font-size:14px; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th, td { text-align:start; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   th { color:var(--muted); font-weight:600; }
-  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.num, th.num { text-align:end; font-variant-numeric:tabular-nums; }
   button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:var(--on); cursor:pointer; }
   button.secondary { background:transparent; color:var(--accent); }
   button.danger { border-color:var(--bad); background:transparent; color:var(--bad); }
@@ -110,15 +113,20 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .sig-tip { position:absolute; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.15); white-space:nowrap; z-index:2; }
   .sig-tip .v { font-weight:700; color:var(--ink); }
   .sig-tip div { display:flex; align-items:center; gap:6px; }
-  button.icon { padding:6px 8px; line-height:0; margin-left:6px; }
+  button.icon { padding:6px 8px; line-height:0; margin-inline-start:6px; }
   button.icon svg { width:18px; height:18px; }
   tr.gone b { color:var(--muted); }
   #plug-list td:nth-child(2) { overflow-wrap:anywhere; }
-  #plug-list .tag { margin-left:6px; }
-  @media (max-width: 600px) { #plug-table .wide { display:none; } #plug-table th, #plug-table td { padding:7px 4px; } #plug-table button.icon { margin-left:2px; } #plug-filter button { padding:7px 9px; } }
+  #plug-list .tag { margin-inline-start:6px; }
+  @media (max-width: 600px) { #plug-table .wide { display:none; } #plug-table th, #plug-table td { padding:7px 4px; } #plug-table button.icon { margin-inline-start:2px; } #plug-filter button { padding:7px 9px; } }
   .seg button[aria-pressed=true] { background:var(--accent); color:var(--on); }
-  .seg button { border-radius:0; margin-left:-1px; }
-  .seg button:first-child { border-radius:7px 0 0 7px; } .seg button:last-child { border-radius:0 7px 7px 0; }
+  .seg button { border-radius:0; margin-inline-start:-1px; }
+  .seg button:first-child { border-start-start-radius:7px; border-end-start-radius:7px; } .seg button:last-child { border-start-end-radius:7px; border-end-end-radius:7px; }
+  /* right to left (Arabic): addresses, keys, logs and charts keep their own direction */
+  code, pre, .sig-fig svg, input[type=password], #xt-user, #xt-pass, #img-url, #img-page-url, #cert-name, #key-text { direction:ltr; }
+  code { unicode-bidi:isolate; }
+  [dir=rtl] :is(input[type=password], #xt-user, #xt-pass, #img-url, #img-page-url, #cert-name) { text-align:right; }
+  #menu .foot select { width:calc(100% - 20px); margin:0 10px 6px; font-size:13px; }
   .off { display:none !important; }
   select, input[type=search], input[type=text], input[type=password] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
@@ -163,6 +171,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <a href="remote" class="watch" target="boxdeck-remote">◎ Remote</a>
   </div>
   <div class="foot"><div class="seg" role="group" aria-label="Theme"><button class="secondary" data-theme-choice="system" title="Theme: as the system" aria-label="Theme: as the system" onclick="chooseTheme('system')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button><button class="secondary" data-theme-choice="light" title="Theme: light" aria-label="Theme: light" onclick="chooseTheme('light')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button class="secondary" data-theme-choice="dark" title="Theme: dark" aria-label="Theme: dark" onclick="chooseTheme('dark')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button></div>
+    <select id="lang" aria-label="Language" onchange="chooseLanguage(this.value)"></select>
     <a href="https://github.com/sferhah/boxdeck" target="_blank" rel="noopener noreferrer">BoxDeck on GitHub ↗</a><div id="version" hidden></div></div>
 </nav>
 <div id="menu-backdrop" onclick="openMenu(false)"></div>
@@ -325,7 +334,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
         <div class="row"><label class="tick"><input type="checkbox" id="img-keys" checked> Put this system's SSH keys in it</label></div>
       </div>
       <div class="row" id="img-back-row"><label class="tick"><input type="checkbox" id="img-back" checked> <span id="img-back-text"></span></label></div>
-      <div class="row" id="img-confirm-row"><label><span>Type <b id="img-confirm-name"></b></span> <input type="text" id="img-confirm" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
+      <div class="row" id="img-confirm-row"><label><span data-t>Type <b id="img-confirm-name"></b></span> <input type="text" id="img-confirm" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
       <div class="row"><label>Root password <input type="password" id="img-pass" autocomplete="current-password"></label></div>
       <div class="row"><button id="img-save"></button><button type="button" class="secondary" id="img-cancel" onclick="openImageForm(null)">Cancel</button></div>
     </form>
@@ -361,7 +370,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <form id="key-form" onsubmit="saveKey(event)" hidden>
       <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="key-add-part">
-        <p class="hint">On that computer, <code>ssh-keygen -t ed25519</code> makes a key. Paste here the one line of its <b>.pub</b> file, never the other file: that one is the private key.</p>
+        <p class="hint" data-t>On that computer, <code>ssh-keygen -t ed25519</code> makes a key. Paste here the one line of its <b>.pub</b> file, never the other file: that one is the private key.</p>
         <div class="row"><label>Public key <textarea id="key-text" placeholder="ssh-ed25519 AAAA… name" spellcheck="false" autocapitalize="none"></textarea></label></div>
       </div>
       <p class="hint" id="key-remove-part"></p>
@@ -376,10 +385,10 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <h3 class="part">Trusted certificate</h3>
     <p class="hint" id="cert-state">Loading…</p>
     <div id="cert-form" hidden>
-      <p class="hint">With a certificate from Let's Encrypt (free) for your home's internet name, browsers no longer warn. Let's Encrypt first checks that the name is yours, now and at each renewal. The name will be in public certificate lists, so expect strangers' login attempts. Asking for one accepts <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener">Let's Encrypt's terms</a>.</p>
+      <p class="hint" data-t>With a certificate from Let's Encrypt (free) for your home's internet name, browsers no longer warn. Let's Encrypt first checks that the name is yours, now and at each renewal. The name will be in public certificate lists, so expect strangers' login attempts. Asking for one accepts <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener">Let's Encrypt's terms</a>.</p>
       <div class="row"><label><input type="radio" name="cert-check" value="port" checked onchange="certCheckChanged()"> Check through port 443</label>
         <label><input type="radio" name="cert-check" value="duckdns" onchange="certCheckChanged()"> Check through DuckDNS (443 stays free)</label></div>
-      <p class="hint" id="cert-port-help">On the router, forward external TCP port 443 to <span id="cert-target"></span>, and keep it. Let's Encrypt allows no other port for this check: if 443 is used for something else, choose DuckDNS.</p>
+      <p class="hint" id="cert-port-help" data-t>On the router, forward external TCP port 443 to <span id="cert-target"></span>, and keep it. Let's Encrypt allows no other port for this check: if 443 is used for something else, choose DuckDNS.</p>
       <p class="hint" id="cert-duck-help" hidden>For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.</p>
       <div class="row" id="cert-token-row" hidden><label>DuckDNS token <input type="password" id="cert-token" autocomplete="off"></label></div>
       <div class="row"><label>Internet name <input type="text" id="cert-name" placeholder="myhome.example.org" autocapitalize="none" spellcheck="false"></label>
@@ -436,7 +445,7 @@ async function api(path, body) {
   const r = await fetch(API + path, opts);
   let data; try { data = await r.json(); } catch { data = { error: 'HTTP ' + r.status }; }
   if (r.status === 401 && data.login) toLogin();  // logged out meanwhile (elsewhere, or the password changed)
-  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  if (!r.ok) throw new Error(tr(data.error) || ('HTTP ' + r.status));
   return data;
 }
 function toLogin() {
@@ -451,8 +460,8 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
-const SCREENS = { tuners: 'Tuners and channels', signal: 'Dish signal', favourites: 'Favourites lists',
-                  iptv: 'IPTV profiles', softcam: 'Softcam', plugins: 'Plugins', images: 'Images', security: 'Security' };
+const SCREENS = { tuners: T`Tuners and channels`, signal: T`Dish signal`, favourites: T`Favourites lists`,
+                  iptv: T`IPTV profiles`, softcam: T`Softcam`, plugins: T`Plugins`, images: T`Images`, security: T`Security` };
 const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins', images: 'images' };
 let currentScreen = 'tuners';
 function showScreen() {
@@ -477,7 +486,7 @@ function showJobCard() {
   for (const a of document.querySelectorAll('#menu a[data-screen]')) {
     const busy = running && JOB_SCREEN[job.kind] === a.dataset.screen;
     a.classList.toggle('busy', busy);
-    a.title = busy ? 'Running now' : '';
+    a.title = busy ? T`Running now` : '';
   }
 }
 // The burger's menu, on a narrow screen: it slides in over the page; a link, the backdrop or Escape closes it
@@ -506,16 +515,16 @@ function renderTuners() {
       const p = t.ports && t.ports[x];
       return el('td', {}, p ? el('span', { title: p.name }, p.label, ' ', el('span', { class: 'tag' }, p.name.replace(/^[\d.]+[EW]\s*/, '').slice(0, 26))) : '—');
     });
-    const mode = t.configMode === 'simple' ? (t.diseqcMode === 'single' ? 'single LNB' : 'DiSEqC ' + (t.diseqcMode || '').replace('diseqc_', '').replace(/_/g, '/').toUpperCase())
-               : t.configMode === 'nothing' ? 'not connected' : t.configMode;
-    tb.append(el('tr', {}, el('td', {}, el('b', {}, t.name), ' ', el('span', { class: 'tag' }, t.description || '')), el('td', {}, mode), cells));
-    dt.append(el('label', {}, el('input', { type: 'checkbox', value: t.slot, checked: '' }), t.name));
+    const mode = t.configMode === 'simple' ? (t.diseqcMode === 'single' ? T`single LNB` : 'DiSEqC ' + (t.diseqcMode || '').replace('diseqc_', '').replace(/_/g, '/').toUpperCase())
+               : t.configMode === 'nothing' ? T`not connected` : t.configMode;
+    tb.append(el('tr', {}, el('td', {}, el('b', {}, tr(t.name)), ' ', el('span', { class: 'tag' }, t.description || '')), el('td', {}, mode), cells));
+    dt.append(el('label', {}, el('input', { type: 'checkbox', value: t.slot, checked: '' }), tr(t.name)));
     for (const p of t.satellites || []) {
       if (seen.has(p)) continue; seen.add(p);
       ss.append(el('label', {}, el('input', { type: 'checkbox', value: p, checked: '' }), posLabel(p) + ' ' + satName(p).replace(/^[\d.]+[EW]\s*/, '')));
     }
   }
-  if (!seen.size) ss.append(el('span', { class: 'hint' }, 'No satellites set up yet: run the detection first.'));
+  if (!seen.size) ss.append(el('span', { class: 'hint' }, T`No satellites set up yet: run the detection first.`));
 }
 
 function renderJob(job) {
@@ -523,13 +532,13 @@ function renderJob(job) {
   showJobCard();
   if (!job) return;
   const running = job.state === 'running';
-  const titles = { detect: 'Detecting dishes', scan: 'Scanning channels', softcam: 'Switching softcam',
-                   plugins: { restore: 'Restoring a plugin', install: 'Installing a plugin' }[(job.params || {}).action] || 'Removing plugins',
-                   images: (job.params || {}).action === 'install' ? 'Installing an image' : 'Removing an image' };
-  document.getElementById('job-title').textContent = (titles[job.kind] || job.kind) + ' — ' + job.state;
+  const titles = { detect: T`Detecting dishes`, scan: T`Scanning channels`, softcam: T`Switching softcam`,
+                   plugins: { restore: T`Restoring a plugin`, install: T`Installing a plugin` }[(job.params || {}).action] || T`Removing plugins`,
+                   images: (job.params || {}).action === 'install' ? T`Installing an image` : T`Removing an image` };
+  document.getElementById('job-title').textContent = (titles[job.kind] || job.kind) + ' — ' + tr(job.state);
   document.getElementById('job-bar').style.width = job.progress + '%';
   document.getElementById('job-pct').textContent = Math.round(job.progress) + '%';
-  document.getElementById('job-msg').textContent = job.message || '';
+  document.getElementById('job-msg').textContent = tr(job.message || '');
   // a softcam switch is not stopped halfway: Cancel aborts it (goes back) while that is still possible
   document.getElementById('cancel').hidden = !running || job.kind === 'plugins' || (['softcam', 'images'].includes(job.kind) && !(job.result || {}).abortable);
   if (job.log) document.getElementById('job-log').textContent = job.log.join('\n');
@@ -549,24 +558,24 @@ function renderDetect(job) {
   const box = document.getElementById('detect-result'); box.replaceChildren();
   const tuners = (job.result || {}).tuners || {};
   if (!Object.keys(tuners).length) return;
-  const tbl = el('table', {}, el('thead', {}, el('tr', {}, ['Tuner', 'Port', 'Satellite', 'Confidence', 'Seen on it', 'Signal'].map(h => el('th', {}, h)))));
+  const tbl = el('table', {}, el('thead', {}, el('tr', {}, [T`Tuner`, T`Port`, T`Satellite`, T`Confidence`, T`Seen on it`, T`Signal`].map(h => el('th', {}, h)))));
   const tb = el('tbody'); tbl.append(tb);
   const proposals = {};
   for (const [slot, r] of Object.entries(tuners)) {
-    const name = 'Tuner ' + String.fromCharCode(65 + +slot);
-    if (r.error) tb.append(el('tr', {}, el('td', {}, name), el('td', { colspan: 5, class: 'bad' }, r.error)));
+    const name = T`Tuner ${String.fromCharCode(65 + +slot)}`;
+    if (r.error) tb.append(el('tr', {}, el('td', {}, name), el('td', { colspan: 5, class: 'bad' }, tr(r.error))));
     for (const x of ['A', 'B', 'C', 'D']) {
       if (!(x in (r.ports || {}))) continue;
       const f = r.ports[x];
-      if (!f) { tb.append(el('tr', {}, el('td', {}, name), el('td', {}, x), el('td', { colspan: 4, class: 'msg' }, 'nothing found'))); continue; }
+      if (!f) { tb.append(el('tr', {}, el('td', {}, name), el('td', {}, x), el('td', { colspan: 4, class: 'msg' }, T`nothing found`))); continue; }
       const best = (f.candidates || []).find(c => c.orbital === f.orbital);
       const others = (f.candidates || []).filter(c => c.orbital !== f.orbital && c.confirmed > 0);
       const short = n => (n || '').replace(/^[\d.]+[EW]\s*/, '');
       tb.append(el('tr', {}, el('td', { class: 'nowrap' }, name), el('td', {}, x),
-        el('td', {}, f.orbital != null ? el('b', {}, posLabel(f.orbital)) : el('span', { class: 'warn' }, 'not confirmed'), ' ',
-          f.orbital != null ? short(f.name) : `(network ${f.network || f.onid} announces ${f.nit_orbital != null ? posLabel(f.nit_orbital) : 'no position'})`),
-        el('td', {}, best ? `${best.hits}/${best.tried} transponders` : '—', others.length ? el('div', { class: 'msg' }, 'also sees ' + others.map(c => `${posLabel(c.orbital)} (${c.hits}/${c.tried})`).join(', ')) : null),
-        el('td', {}, (f.services || []).slice(0, 4).join(', '), f.network ? el('div', { class: 'msg' }, 'network: ' + f.network) : null),
+        el('td', {}, f.orbital != null ? el('b', {}, posLabel(f.orbital)) : el('span', { class: 'warn' }, T`not confirmed`), ' ',
+          f.orbital != null ? short(f.name) : T`(network ${f.network || f.onid} announces ${f.nit_orbital != null ? posLabel(f.nit_orbital) : T`no position`})`),
+        el('td', {}, best ? T`${best.hits}/${best.tried} transponders` : '—', others.length ? el('div', { class: 'msg' }, T`also sees ${others.map(c => `${posLabel(c.orbital)} (${c.hits}/${c.tried})`).join(', ')}`) : null),
+        el('td', {}, (f.services || []).slice(0, 4).join(', '), f.network ? el('div', { class: 'msg' }, T`network: ${f.network}`) : null),
         el('td', { class: 'num' }, f.snr != null ? `SNR ${f.snr}%` : '')));
     }
     if (r.proposal) proposals[slot] = r.proposal;
@@ -575,12 +584,12 @@ function renderDetect(job) {
   if (job.state === 'done' && Object.keys(proposals).length) {
     const list = el('ul');
     for (const [slot, p] of Object.entries(proposals)) {
-      list.append(el('li', {}, el('b', {}, 'Tuner ' + String.fromCharCode(65 + +slot)), ': ', p.summary,
-        ...(p.warnings || []).map(w => el('div', { class: 'warn' }, w))));
+      list.append(el('li', {}, el('b', {}, T`Tuner ${String.fromCharCode(65 + +slot)}`), ': ', tr(p.summary),
+        ...(p.warnings || []).map(w => el('div', { class: 'warn' }, tr(w)))));
     }
-    const btn = el('button', { onclick: () => applySetup(proposals, btn) }, 'Apply this setup');
-    box.append(el('h3', {}, 'Proposed setup'), list, el('div', { class: 'row' }, btn,
-      el('span', { class: 'msg' }, 'The current settings are backed up first.')));
+    const btn = el('button', { onclick: () => applySetup(proposals, btn) }, T`Apply this setup`);
+    box.append(el('h3', {}, T`Proposed setup`), list, el('div', { class: 'row' }, btn,
+      el('span', { class: 'msg' }, T`The current settings are backed up first.`)));
   }
 }
 
@@ -588,7 +597,7 @@ function renderScan(job) {
   const box = document.getElementById('scan-result'); box.replaceChildren();
   const passes = (job.result || {}).passes || [];
   if (!passes.length) return;
-  box.append(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Satellite'), el('th', { class: 'num' }, 'Channels found'), el('th', {}, 'Examples'))),
+  box.append(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, T`Satellite`), el('th', { class: 'num' }, T`Channels found`), el('th', {}, T`Examples`))),
     el('tbody', {}, passes.map(p => el('tr', {}, el('td', {}, el('b', {}, p.label), ' ', satName(p.orbital).replace(/^[\d.]+[EW]\s*/, '')),
       el('td', { class: 'num' }, p.services), el('td', { class: 'msg' }, (p.names || []).slice(0, 8).join(', ')))))));
 }
@@ -598,7 +607,7 @@ function renderScan(job) {
 function showPortWarning(p) {
   const w = document.getElementById('port-warning');
   w.hidden = !p || p.listening;
-  if (!w.hidden) w.textContent = `${p.error || 'Port ' + p.port + ' is not open'}: the plugin works only through OpenWebif's port (this address) until that program stops using it and the TV interface restarts. IPTV apps don't work meanwhile (their addresses are on port ${p.port} only).`;
+  if (!w.hidden) w.textContent = T`${tr(p.error) || T`Port ${p.port} is not open`}: the plugin works only through OpenWebif's port (this address) until that program stops using it and the TV interface restarts. IPTV apps don't work meanwhile (their addresses are on port ${p.port} only).`;
 }
 
 async function refresh() {
@@ -607,7 +616,7 @@ async function refresh() {
     showPortWarning(s.own_port);
     document.getElementById('box-name').textContent = s.box;
     const version = document.getElementById('version');
-    version.textContent = 'Version ' + s.version; version.hidden = !s.version;
+    version.textContent = T`Version ${s.version}`; version.hidden = !s.version;
     state.tuners = s.tuners;
     renderTuners();
     if (s.job) {
@@ -637,7 +646,7 @@ async function poll() {
 
 async function startDetect() {
   const tuners = [...document.querySelectorAll('#detect-tuners input:checked')].map(i => +i.value);
-  if (!tuners.length) return showError('Choose at least one tuner.');
+  if (!tuners.length) return showError(T`Choose at least one tuner.`);
   try { document.getElementById('detect-result').replaceChildren(); renderJob((await api('detect', { tuners })).job); poll(); }
   catch (e) { showError(e); }
 }
@@ -645,16 +654,16 @@ async function applySetup(proposals, btn) {
   btn.disabled = true;
   try {
     const r = await api('apply', { tuners: proposals });
-    btn.replaceWith(el('span', { class: 'ok' }, 'Applied. Backup: ' + r.backup));
+    btn.replaceWith(el('span', { class: 'ok' }, T`Applied. Backup: ${r.backup}`));
     refresh();
   } catch (e) { btn.disabled = false; showError(e); }
 }
 async function startScan() {
   const positions = [...document.querySelectorAll('#scan-sats input:checked')].map(i => +i.value);
-  if (!positions.length) return showError('Choose at least one satellite.');
+  if (!positions.length) return showError(T`Choose at least one satellite.`);
   const body = { positions, network: document.getElementById('scan-network').checked,
                  clear: document.getElementById('scan-clear').checked, onlyfree: document.getElementById('scan-free').checked };
-  if (body.clear && !confirm('Remove the existing channels of the selected satellites before scanning?')) return;
+  if (body.clear && !confirm(T`Remove the existing channels of the selected satellites before scanning?`)) return;
   try { document.getElementById('scan-result').replaceChildren(); renderJob((await api('scan', body)).job); poll(); }
   catch (e) { showError(e); }
 }
@@ -662,27 +671,27 @@ async function cancelJob() { try { await api('cancel', {}); } catch (e) { showEr
 
 async function loadFavourites() {
   const box = document.getElementById('fav-result');
-  box.replaceChildren(el('span', { class: 'msg' }, 'Checking…'));
+  box.replaceChildren(el('span', { class: 'msg' }, T`Checking…`));
   try {
     const f = await api('favourites');
     const rows = f.bouquets.map(b => {
-      const dead = b.dead ? el('details', {}, el('summary', {}, b.dead + ' dead'),
+      const dead = b.dead ? el('details', {}, el('summary', {}, T`${b.dead} dead`),
         el('pre', {}, b.dead_entries.map(d => (d.name ? d.name + '  ' : '') + d.ref).join('\n'))) : el('span', { class: 'ok' }, '0');
-      const btn = b.dead ? el('button', { class: 'danger', onclick: () => cleanFav(b, btn) }, 'Remove dead') : '';
-      const other = b.elsewhere ? el('span', { class: 'msg', title: 'Channels on satellites this receiver is not set up for' },
-        Object.entries(b.elsewhere_satellites).map(([s, n]) => `${n} on ${s}`).join(', ')) : '';
-      return el('tr', {}, el('td', {}, b.name, el('div', { class: 'msg' }, b.file)),
+      const btn = b.dead ? el('button', { class: 'danger', onclick: () => cleanFav(b, btn) }, T`Remove dead`) : '';
+      const other = b.elsewhere ? el('span', { class: 'msg', title: T`Channels on satellites this receiver is not set up for` },
+        Object.entries(b.elsewhere_satellites).map(([s, n]) => T`${n} on ${s}`).join(', ')) : '';
+      return el('tr', {}, el('td', {}, isolate(b.name), el('div', { class: 'msg' }, b.file)),
         el('td', { class: 'num' }, b.playable), el('td', {}, dead), el('td', {}, other), el('td', { class: 'num' }, b.iptv || ''), el('td', {}, btn));
     });
     const sorted = rows.map((r, i) => [f.bouquets[i], r]).sort((a, b) => (b[0].playable + b[0].dead > 0) - (a[0].playable + a[0].dead > 0)).map(x => x[1]);
-    box.replaceChildren(el('p', { class: 'hint' }, `${f.services_in_db} channels in the channel list. Satellites received: ${f.satellites_received.join(', ') || 'none'}. ` +
-        '"Dead" entries are on these satellites but no longer broadcast; entries for other satellites are left alone.'),
-      el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Favourites list'), el('th', { class: 'num' }, 'Playable'), el('th', {}, 'Dead'), el('th', {}, 'Other satellites'), el('th', { class: 'num' }, 'IPTV'), el('th', {}, ''))),
+    box.replaceChildren(el('p', { class: 'hint' }, T`${f.services_in_db} channels in the channel list. Satellites received: ${f.satellites_received.join(', ') || T`none`}. ` +
+        T`"Dead" entries are on these satellites but no longer broadcast; entries for other satellites are left alone.`),
+      el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, T`Favourites list`), el('th', { class: 'num' }, T`Playable`), el('th', {}, T`Dead`), el('th', {}, T`Other satellites`), el('th', { class: 'num' }, 'IPTV'), el('th', {}, ''))),
         el('tbody', {}, sorted)));
   } catch (e) { box.replaceChildren(); showError(e); }
 }
 async function cleanFav(b, btn) {
-  if (!confirm(`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`)) return;
+  if (!confirm(T`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`)) return;
   btn.disabled = true;
   try { await api('favourites/clean', { files: [b.file] }); loadFavourites(); }
   catch (e) { btn.disabled = false; showError(e); }
@@ -693,12 +702,12 @@ async function cleanFav(b, btn) {
 // No lock is drawn as a red tick on the baseline. Loaded when the screen opens, then every minute.
 const SIG = { hours: 24, data: null, timer: null };
 const SIG_GAP = { probe: 1500, watch: 180 };  // seconds: a longer gap between readings breaks the line
-const SIG_NAME = { probe: 'Standby reading', watch: 'While watching' };
+const SIG_NAME = { probe: T`Standby reading`, watch: T`While watching` };
 const SIG_COLOR = { probe: 'var(--s1)', watch: 'var(--s2)' };
 const SVGNS = 'http://www.w3.org/2000/svg';
 function svgEl(tag, attrs = {}) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
-const hhmm = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const dayTime = t => new Date(t * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const hhmm = t => new Date(t * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+const dayTime = t => new Date(t * 1000).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 async function loadSignal() {
   try { SIG.data = await api('signal?hours=' + SIG.hours); renderSignal(); showError(null); } catch (e) { showError(e); }
 }
@@ -709,7 +718,7 @@ function signalScreen(on) {
 function signalRange(h) { SIG.hours = h; loadSignal(); }
 async function measureSignal() {
   const d = SIG.data;
-  if (d && !d.standby && !confirm('Measure both dishes now? The TV picture stops for about 10 to 20 seconds, then comes back.')) return;
+  if (d && !d.standby && !confirm(T`Measure both dishes now? The TV picture stops for about 10 to 20 seconds, then comes back.`)) return;
   const btn = document.getElementById('sig-measure'); btn.disabled = true;
   try { await api('signal/probe', {}); setTimeout(loadSignal, 12000); setTimeout(loadSignal, 25000); loadSignal(); }
   catch (e) { showError(e); }
@@ -719,11 +728,11 @@ function renderSignal() {
   const d = SIG.data;
   for (const b of document.querySelectorAll('button[data-hours]')) b.setAttribute('aria-pressed', String(+b.dataset.hours === SIG.hours));
   const st = document.getElementById('sig-state');
-  st.textContent = d.probing ? 'Measuring now…'
-    : d.standby ? (d.blocked ? `In standby, but no reading now: ${d.blocked}.` : `In standby: next reading at about ${hhmm(d.next_probe)}.`)
-    : 'The TV is on: the channel being watched is read every minute.';
+  st.textContent = d.probing ? T`Measuring now…`
+    : d.standby ? (d.blocked ? T`In standby, but no reading now: ${tr(d.blocked)}.` : T`In standby: next reading at about ${hhmm(d.next_probe)}.`)
+    : T`The TV is on: the channel being watched is read every minute.`;
   const box = document.getElementById('sig-charts');
-  if (!d.satellites.length) { box.replaceChildren(el('p', { class: 'msg' }, 'No satellite with channels is set up on a tuner.')); return; }
+  if (!d.satellites.length) { box.replaceChildren(el('p', { class: 'msg' }, T`No satellite with channels is set up on a tuner.`)); return; }
   box.replaceChildren(...d.satellites.map(s => signalChart(s, d.samples.filter(x => x.orbital === s.orbital), d.now)));
   // the table view: a summary per satellite and source, then every reading
   const rows = [];
@@ -732,28 +741,28 @@ function renderSignal() {
     if (!xs.length) continue;
     const q = xs.filter(x => x.lock && x.q != null && (src === 'watch' || x.ok)).map(x => x.q).sort((a, b) => a - b);
     const last = xs[xs.length - 1];
-    rows.push(el('tr', {}, el('td', {}, s.name), el('td', {}, SIG_NAME[src]), el('td', { class: 'num' }, xs.length),
-      el('td', { class: 'num' }, last.lock && last.q != null ? last.q + '%' : 'no signal'), el('td', { class: 'num' }, q.length ? q[0] + '%' : '—'),
+    rows.push(el('tr', {}, el('td', {}, isolate(s.name)), el('td', {}, SIG_NAME[src]), el('td', { class: 'num' }, xs.length),
+      el('td', { class: 'num' }, last.lock && last.q != null ? last.q + '%' : T`no signal`), el('td', { class: 'num' }, q.length ? q[0] + '%' : '—'),
       el('td', { class: 'num' }, q.length ? q[q.length >> 1] + '%' : '—'), el('td', { class: 'num' }, xs.filter(x => !x.lock).length)));
   }
   document.getElementById('sig-summary').replaceChildren(rows.length
-    ? el('table', {}, el('thead', {}, el('tr', {}, ['Satellite', 'Reading', 'Readings', 'Latest', 'Lowest', 'Median', 'No signal'].map((h, i) => el('th', i > 1 ? { class: 'num' } : {}, h)))), el('tbody', {}, rows))
-    : el('p', { class: 'msg' }, 'No readings in this range yet.'));
+    ? el('table', {}, el('thead', {}, el('tr', {}, [T`Satellite`, T`Reading`, T`Readings`, T`Latest`, T`Lowest`, T`Median`, T`No signal`].map((h, i) => el('th', i > 1 ? { class: 'num' } : {}, h)))), el('tbody', {}, rows))
+    : el('p', { class: 'msg' }, T`No readings in this range yet.`));
   const label = o => (d.satellites.find(s => s.orbital === o) || { label: o }).label;
   const all = d.samples.slice(-400).reverse();
-  document.getElementById('sig-table').replaceChildren(all.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Time', 'Satellite', 'Reading', 'Signal', 'SNR', 'Network'].map(h => el('th', {}, h)))),
-    el('tbody', {}, all.map(x => el('tr', {}, el('td', { class: 'nowrap' }, dayTime(x.t)), el('td', {}, label(x.orbital) + (x.port ? ' (port ' + x.port + ')' : '')),
-      el('td', {}, SIG_NAME[x.src] || x.src), el('td', { class: 'num' }, x.lock ? (x.q != null ? x.q + '%' : '—') : el('span', { class: 'bad' }, 'no signal')),
+  document.getElementById('sig-table').replaceChildren(all.length ? el('table', {}, el('thead', {}, el('tr', {}, [T`Time`, T`Satellite`, T`Reading`, T`Signal`, 'SNR', T`Network`].map(h => el('th', {}, h)))),
+    el('tbody', {}, all.map(x => el('tr', {}, el('td', { class: 'nowrap' }, dayTime(x.t)), el('td', {}, label(x.orbital) + (x.port ? T` (port ${x.port})` : '')),
+      el('td', {}, SIG_NAME[x.src] || x.src), el('td', { class: 'num' }, x.lock ? (x.q != null ? x.q + '%' : '—') : el('span', { class: 'bad' }, T`no signal`)),
       el('td', { class: 'num' }, x.db != null ? x.db + ' dB' : ''),
-      el('td', {}, x.src === 'probe' && x.lock ? (x.ok ? el('span', { class: 'ok' }, 'confirmed') : el('span', { class: 'warn' }, 'other network: not counted')) : ''))))) : '');
-  if (d.samples.length > 400) document.getElementById('sig-table').prepend(el('p', { class: 'msg' }, 'The newest 400 readings.'));
+      el('td', {}, x.src === 'probe' && x.lock ? (x.ok ? el('span', { class: 'ok' }, T`confirmed`) : el('span', { class: 'warn' }, T`other network: not counted`)) : ''))))) : '');
+  if (d.samples.length > 400) document.getElementById('sig-table').prepend(el('p', { class: 'msg' }, T`The newest 400 readings.`));
 }
 function signalChart(sat, xs, now) {
-  const W = Math.max(320, document.getElementById('sig-charts').clientWidth || 700), H = 200, L = 40, R = 10, T = 8, B = 24;
+  const W = Math.max(320, document.getElementById('sig-charts').clientWidth || 700), H = 200, L = 40, R = 10, TOP = 8, B = 24;
   const t1 = now, t0 = now - SIG.hours * 3600;
-  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = q => T + (1 - q / 100) * (H - T - B);
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = q => TOP + (1 - q / 100) * (H - TOP - B);
   const g = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: '0',
-    'aria-label': `Signal of ${sat.label} ${sat.name} over the last ${SIG.hours} hours; the table below has the values` });
+    'aria-label': T`Signal of ${sat.label} ${sat.name} over the last ${SIG.hours} hours; the table below has the values` });
   for (const q of [0, 25, 50, 75, 100]) {
     g.append(svgEl('line', { x1: L, x2: W - R, y1: Y(q), y2: Y(q), stroke: q ? 'var(--grid)' : 'var(--axis)', 'stroke-width': 1 }));
     const tx = svgEl('text', { x: L - 6, y: Y(q) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }); tx.textContent = q + '%'; g.append(tx);
@@ -762,7 +771,7 @@ function signalChart(sat, xs, now) {
   const offset = new Date().getTimezoneOffset() * 60;  // ticks on local hours
   for (let t = Math.ceil((t0 - offset) / step) * step + offset; t <= t1; t += step) {
     const tx = svgEl('text', { x: X(t), y: H - 6, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' });
-    tx.textContent = SIG.hours <= 24 ? hhmm(t) : new Date(t * 1000).toLocaleDateString([], { weekday: 'short', day: 'numeric' }) + (SIG.hours <= 72 ? ' ' + hhmm(t) : '');
+    tx.textContent = SIG.hours <= 24 ? hhmm(t) : new Date(t * 1000).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric' }) + (SIG.hours <= 72 ? ' ' + hhmm(t) : '');
     g.append(tx);
   }
   for (const src of ['watch', 'probe']) {  // the standby line on top: it's the comparable one
@@ -775,7 +784,7 @@ function signalChart(sat, xs, now) {
   for (const p of xs.filter(x => !x.lock))  // no signal: a red tick on the baseline
     g.append(svgEl('line', { x1: X(p.t), x2: X(p.t), y1: Y(0) - 9, y2: Y(0), stroke: 'var(--crit)', 'stroke-width': 2 }));
   // hover and keyboard: a crosshair on the nearest reading, the values of both readings there
-  const cross = svgEl('line', { y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
+  const cross = svgEl('line', { y1: TOP, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
   g.append(cross);
   const fig = el('div', { class: 'sig-fig' });
   const tip = el('div', { class: 'sig-tip', hidden: '' });
@@ -788,9 +797,9 @@ function signalChart(sat, xs, now) {
     for (const src of ['probe', 'watch']) {
       const near = xs.filter(x => x.src === src && Math.abs(x.t - t) <= SIG_GAP[src] / 2).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
       if (!near) continue;
-      const v = !near.lock ? 'no signal' : near.q == null ? '—' : near.q + '%' + (near.db != null ? ` (${near.db} dB)` : '');
+      const v = !near.lock ? T`no signal` : near.q == null ? '—' : near.q + '%' + (near.db != null ? T` (${near.db} dB)` : '');
       lines.push(el('div', {}, el('span', { class: 'sig-key', style: `border-color:${SIG_COLOR[src]}` }), el('span', { class: 'v' }, v), ' ',
-        el('span', { class: 'msg' }, SIG_NAME[src] + (src === 'probe' && near.lock && !near.ok ? ' (other network: not counted)' : ''))));
+        el('span', { class: 'msg' }, SIG_NAME[src] + (src === 'probe' && near.lock && !near.ok ? T` (other network: not counted)` : ''))));
     }
     tip.replaceChildren(...lines);
     tip.hidden = false;
@@ -815,22 +824,22 @@ function signalChart(sat, xs, now) {
     show(times[at]);
   });
   const legend = el('div', { class: 'sig-legend' },
-    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--s1)' }), 'Standby reading (same transponder each time)'),
-    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--s2)' }), 'While watching (the channel on)'),
-    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--crit); width:2px; height:9px; border-top:0; border-left:2px solid var(--crit)' }), 'No signal'));
-  fig.append(el('h3', {}, sat.name),
-    el('div', { class: 'msg' }, `Port ${sat.port} · measured in standby on ${sat.freq} MHz ${sat.pol} (${sat.channels} channels, network ${sat.onid}/${sat.tsid})`),
+    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--s1)' }), T`Standby reading (same transponder each time)`),
+    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--s2)' }), T`While watching (the channel on)`),
+    el('span', {}, el('span', { class: 'sig-key', style: 'border-color:var(--crit); width:2px; height:9px; border-top:0; border-left:2px solid var(--crit)' }), T`No signal`));
+  fig.append(el('h3', {}, isolate(sat.name)),
+    el('div', { class: 'msg' }, T`Port ${sat.port} · measured in standby on ${sat.freq} MHz ${sat.pol} (${sat.channels} channels, network ${sat.onid}/${sat.tsid})`),
     legend, g, tip);
   return fig;
 }
 
 // IPTV profiles: logins for IPTV apps' Xtream option (xtream.py on the receiver). The form edits
 // one profile at a time; Save sends it whole, the receiver checks it and answers with every profile.
-const QUALITY_LABELS = { raw: 'Original (as broadcast, best quality)', hd: 'Transcoded HD 720p', sd: 'Transcoded SD 576p', low: 'Transcoded low 360p' };
-const QUALITY_SHORT = { raw: 'Original', hd: 'HD', sd: 'SD', low: 'Low' };
+const QUALITY_LABELS = { raw: T`Original (as broadcast, best quality)`, hd: T`Transcoded HD 720p`, sd: T`Transcoded SD 576p`, low: T`Transcoded low 360p` };
+const QUALITY_SHORT = { raw: T`Original`, hd: 'HD', sd: 'SD', low: T`Low` };
 let xt = { profiles: [], bouquets: [], qualities: [], server: '', editing: undefined, open: new Set() };
-function copyButton(id, label) {
-  const b = el('button', { class: 'copy', title: 'Copy', 'aria-label': 'Copy the ' + label });
+function copyButton(id) {
+  const b = el('button', { class: 'copy', title: T`Copy`, 'aria-label': T`Copy` });
   b.onclick = () => copyAddress(id, b);
   b.innerHTML = COPY_ICON;
   return b;
@@ -840,42 +849,42 @@ async function loadProfiles() {
 }
 function renderProfiles() {
   document.getElementById('xt-server').textContent = xt.server;
-  document.getElementById('xt-server-copy').replaceChildren(copyButton('xt-server', 'server address'));
+  document.getElementById('xt-server-copy').replaceChildren(copyButton('xt-server'));
   const names = Object.fromEntries(xt.bouquets.map(b => [b.file, b.name]));
   const tb = document.getElementById('xt-list');
   if (!xt.profiles.length) {
-    tb.replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'msg' }, 'No profile yet: add one for each device or person.')));
+    tb.replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'msg' }, T`No profile yet: add one for each device or person.`)));
     return;
   }
   tb.replaceChildren(...xt.profiles.flatMap((p, i) => {
-    const lists = p.bouquets.map(f => names[f] || f);
+    const lists = p.bouquets.map(f => isolate(names[f] || f));
     const open = xt.open.has(p.username);
     const row = el('tr', {}, el('td', {}, el('b', {}, p.username)), el('td', {}, el('code', {}, p.password)),
-      el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : `${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`),
+      el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : T`${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`),
       el('td', {}, p.qualities.map(q => QUALITY_SHORT[q] || q).join(', ')),
-      el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => editProfile(p) }, 'Edit'), ' ',
-        el('button', { class: 'secondary', 'aria-expanded': String(open), title: 'For apps without the Xtream login', onclick: () => toggleAddresses(p.username) }, 'M3U'), ' ',
-        el('button', { class: 'danger', onclick: () => deleteProfile(p) }, 'Delete')));
+      el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => editProfile(p) }, T`Edit`), ' ',
+        el('button', { class: 'secondary', 'aria-expanded': String(open), title: T`For apps without the Xtream login`, onclick: () => toggleAddresses(p.username) }, 'M3U'), ' ',
+        el('button', { class: 'danger', onclick: () => deleteProfile(p) }, T`Delete`)));
     if (!open) return [row];
     const auth = `username=${encodeURIComponent(p.username)}&password=${encodeURIComponent(p.password)}`;
     const line = (label, id, url) => el('div', { class: 'row', style: 'margin:2px 0' },
-      el('span', { style: 'min-width:90px' }, label), el('code', { id }, url), copyButton(id, label + ' address'));
+      el('span', { style: 'min-width:90px' }, label), el('code', { id }, url), copyButton(id));
     return [row, el('tr', {}, el('td', { colspan: 5 },
-      el('div', { class: 'msg' }, 'For apps without the Xtream login: the same channels as a playlist, and the guide.'),
-      line('Playlist', 'xt-m3u-' + i, `${xt.server}/get.php?${auth}&type=m3u_plus&output=ts`),
-      line('TV guide', 'xt-epg-' + i, `${xt.server}/xmltv.php?${auth}`)))];
+      el('div', { class: 'msg' }, T`For apps without the Xtream login: the same channels as a playlist, and the guide.`),
+      line(T`Playlist`, 'xt-m3u-' + i, `${xt.server}/get.php?${auth}&type=m3u_plus&output=ts`),
+      line(T`TV guide`, 'xt-epg-' + i, `${xt.server}/xmltv.php?${auth}`)))];
   }));
 }
 function toggleAddresses(name) { if (!xt.open.delete(name)) xt.open.add(name); renderProfiles(); }
 function editProfile(p) {
   xt.editing = p ? p.username : null;  // null: a new one
-  document.getElementById('xt-form-title').textContent = p ? 'Edit profile ' + p.username : 'New profile';
+  document.getElementById('xt-form-title').textContent = p ? T`Edit profile ${p.username}` : T`New profile`;
   document.getElementById('xt-user').value = p ? p.username : '';
   document.getElementById('xt-pass').value = p ? p.password : '';
   const chosen = new Set(p ? p.bouquets : []);
   document.getElementById('xt-lists').replaceChildren(...xt.bouquets.map(b =>
     el('label', {}, el('input', Object.assign({ type: 'checkbox', value: b.file, onchange: profileCount }, chosen.has(b.file) ? { checked: '' } : {})),
-      b.name, el('span', { class: 'tag', 'data-n': b.channels }, b.channels))));
+      isolate(b.name), el('span', { class: 'tag', 'data-n': b.channels }, b.channels))));
   const qs = new Set(p ? p.qualities : ['raw']);
   document.getElementById('xt-quality').replaceChildren(...xt.qualities.map(q =>
     el('label', {}, el('input', Object.assign({ type: 'checkbox', value: q, onchange: profileCount }, qs.has(q) ? { checked: '' } : {})), QUALITY_LABELS[q] || q)));
@@ -895,7 +904,7 @@ function profileAll(on) { for (const i of document.querySelectorAll('#xt-lists i
 function profileCount() {
   const n = [...document.querySelectorAll('#xt-lists input:checked')].reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0);
   const nq = document.querySelectorAll('#xt-quality input:checked').length;
-  document.getElementById('xt-count').textContent = nq > 1 ? `${n} channels × ${nq} streams = ${n * nq} entries` : `${n} channels`;
+  document.getElementById('xt-count').textContent = nq > 1 ? T`${n} channels × ${nq} streams = ${n * nq} entries` : T`${n} channels`;
 }
 async function saveProfile() {
   const ticked = sel => [...document.querySelectorAll(sel + ' input:checked')].map(i => i.value);
@@ -911,7 +920,7 @@ async function saveProfile() {
 }
 function closeProfile() { document.getElementById('xt-form').classList.add('off'); xt.editing = undefined; }
 async function deleteProfile(p) {
-  if (!confirm(`Delete the profile ${p.username}? Apps logged in with it stop getting channels.`)) return;
+  if (!confirm(T`Delete the profile ${p.username}? Apps logged in with it stop getting channels.`)) return;
   try {
     xt.profiles = (await api('profiles/delete', { username: p.username })).profiles;
     if (xt.editing === p.username) closeProfile();
@@ -936,9 +945,9 @@ async function copyAddress(id, btn) {
     t.remove();
   }
   btn.innerHTML = ok ? DONE_ICON : COPY_ICON;
-  btn.title = ok ? 'Copied' : 'Copy failed: select the address and copy it by hand';
+  btn.title = ok ? T`Copied` : T`Copy failed: select the address and copy it by hand`;
   clearTimeout(btn.reset);
-  btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = 'Copy'; }, 1500);
+  btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = T`Copy`; }, 1500);
 }
 
 // Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
@@ -951,18 +960,18 @@ async function loadSoftcam() {
     cam.current = s.current;
     const show = picked && s.softcams.includes(picked) ? picked : s.current;
     sel.replaceChildren(...s.softcams.map(n =>
-      el('option', Object.assign({ value: n }, n === show ? { selected: '' } : {}), n === 'None' ? 'None (no softcam)' : n)));
+      el('option', Object.assign({ value: n }, n === show ? { selected: '' } : {}), n === 'None' ? T`None (no softcam)` : n)));
     // what the box is set to, and what actually runs (read from its processes)
     const mine = s.running.filter(p => p.chosen), others = s.running.filter(p => !p.chosen);
-    const pids = p => `${p.program} (${p.pids.length > 1 ? 'processes' : 'process'} ${p.pids.join(', ')})`;
+    const pids = p => T`${p.program} (process ${p.pids.join(', ')})`;
     const st = document.getElementById('cam-state');
-    if (s.current === 'None') { st.textContent = 'Active: none'; st.className = 'msg'; }
+    if (s.current === 'None') { st.textContent = T`Active: none`; st.className = 'msg'; }
     else if (s.missing.length) {
-      st.textContent = `Active: ${s.current}, but not running` + (mine.length ? ` (missing: ${s.missing.join(', ')})` : '');
+      st.textContent = mine.length ? T`Active: ${s.current}, but not running (missing: ${s.missing.join(', ')})` : T`Active: ${s.current}, but not running`;
       st.className = 'bad';
-    } else { st.textContent = `Active: ${s.current}, running: ` + mine.map(pids).join(', '); st.className = 'ok'; }
+    } else { st.textContent = T`Active: ${s.current}, running: ${mine.map(pids).join(', ')}`; st.className = 'ok'; }
     document.getElementById('cam-warn').textContent = others.length
-      ? `Also running: ${others.map(pids).join(', ')}, not part of ${s.current === 'None' ? 'the choice (none)' : s.current}. Two softcams at once can black out channels.`
+      ? T`Also running: ${others.map(pids).join(', ')}, not part of the choice (${s.current === 'None' ? T`none` : s.current}). Two softcams at once can black out channels.`
       : '';
     cam.running = s.running; cam.missing = s.missing;
     camChanged();
@@ -973,19 +982,19 @@ function camChanged() {
   const same = document.getElementById('cam-list').value === cam.current;
   const restart = same && cam.current !== 'None' && cam.missing.length > 0;  // chosen, but not running: start it
   const btn = document.getElementById('cam-btn');
-  btn.textContent = restart ? 'Start' : 'Switch';
+  btn.textContent = restart ? T`Start` : T`Switch`;
   btn.disabled = busy || cam.current === null || (same && !restart);
   document.getElementById('cam-stop').disabled = busy || !cam.running.length;
 }
 async function stopAllCams() {
   const names = cam.running.map(p => p.program).join(', ');
-  const keep = cam.current === 'None' ? '' : ` The choice (${cam.current}) is kept: it starts again at the next restart, or with Start.`;
-  if (!confirm(`Stop every softcam program running now (${names})? Encrypted channels go black until a softcam runs again.${keep}`)) return;
+  const keep = cam.current === 'None' ? '' : T` The choice (${cam.current}) is kept: it starts again at the next restart, or with Start.`;
+  if (!confirm(T`Stop every softcam program running now (${names})? Encrypted channels go black until a softcam runs again.${keep}`)) return;
   const btn = document.getElementById('cam-stop'); btn.disabled = true;
   try {
     const r = await api('softcam/stop', {});
     await loadSoftcam();
-    document.getElementById('cam-warn').textContent = r.stopped.length ? 'Stopped: ' + r.stopped.join(', ') : 'Nothing was running.';
+    document.getElementById('cam-warn').textContent = r.stopped.length ? T`Stopped: ${r.stopped.join(', ')}` : T`Nothing was running.`;
   } catch (e) { showError(e); camChanged(); }
 }
 async function switchCam() {
@@ -999,7 +1008,7 @@ async function switchCam() {
 
 // The popup: the three steps, progress, the scripts' output, Abort while it can still go back.
 // It opens for a switch started here, or for one already running when the page loads.
-const camLabel = n => n === 'None' ? 'no softcam' : n;
+const camLabel = n => n === 'None' ? T`no softcam` : n;
 function renderCamDialog(job) {
   const d = document.getElementById('cam-dialog');
   const running = job.state === 'running';
@@ -1008,22 +1017,22 @@ function renderCamDialog(job) {
   if (!d.open) d.showModal();
   const r = job.result || {}, from = job.params.from, to = job.params.to;
   const back = r.rollback || job.state === 'cancelled';
-  document.getElementById('cam-d-title').textContent = back ? `Aborted: back to ${camLabel(from)}` : `Switching softcam: ${camLabel(from)} → ${camLabel(to)}`;
+  document.getElementById('cam-d-title').textContent = back ? T`Aborted: back to ${camLabel(from)}` : T`Switching softcam: ${camLabel(from)} → ${camLabel(to)}`;
   const target = back ? from : to;
-  const steps = [['stop', 'Stop the running softcam'], ['link', `Choose ${camLabel(target)} (also after a restart)`], ['start', `Start ${camLabel(target)}`]];
+  const steps = [['stop', T`Stop the running softcam`], ['link', T`Choose ${camLabel(target)} (also after a restart)`], ['start', T`Start ${camLabel(target)}`]];
   const at = steps.findIndex(s => s[0] === r.step);
   document.getElementById('cam-d-steps').replaceChildren(...steps.map(([, text], i) =>
     el('li', { class: !running ? (job.state === 'error' && i >= at ? '' : 'done') : i < at ? 'done' : i === at ? 'now' : '' }, text)));
   document.getElementById('cam-d-bar').style.width = job.progress + '%';
   document.getElementById('cam-d-pct').textContent = Math.round(job.progress) + '%';
   const msg = document.getElementById('cam-d-msg');
-  msg.textContent = job.message || '';
+  msg.textContent = tr(job.message || '');
   msg.className = 'msg' + (job.state === 'done' ? ' ok' : job.state === 'error' ? ' bad' : job.state === 'cancelled' ? ' warn' : '');
   document.getElementById('cam-d-log').textContent = (job.log || []).join('\n');
   const abort = document.getElementById('cam-d-abort');
   abort.hidden = !running;
   abort.disabled = !r.abortable;
-  document.getElementById('cam-d-close').textContent = running ? 'Hide' : 'Close';
+  document.getElementById('cam-d-close').textContent = running ? T`Hide` : T`Close`;
 }
 async function abortCam() {
   document.getElementById('cam-d-abort').disabled = true;
@@ -1038,7 +1047,7 @@ document.getElementById('cam-dialog').addEventListener('close', () => {
 
 // Plugins: the installed ones, ticked ones removed as a job (each backed up first), backups restorable.
 let plug = { show: 'all', list: [], byId: {}, ticked: new Set(), backups: [], dir: '', restart: false, shownJob: null };
-const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B';
+const fmtSize = b => isolate(b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 async function loadPlugins() {
   try {
     const s = await api('plugins');
@@ -1095,8 +1104,8 @@ function sortBackups() {
   }
   return { of, gone: [...gone.values()] };
 }
-const backupButtons = b => el('div', { class: 'nowrap' }, plugIcon('restore', `Restore ${backupTitle(b)} (backup of ${b.created || b.file})`, () => restorePlugin(b)),
-  plugIcon('drop', `Delete the backup of ${backupTitle(b)} for good (${b.created || b.file})`, () => deleteBackup(b)));
+const backupButtons = b => el('div', { class: 'nowrap' }, plugIcon('restore', T`Restore ${backupTitle(b)} (backup of ${b.created || b.file})`, () => restorePlugin(b)),
+  plugIcon('drop', T`Delete the backup of ${backupTitle(b)} for good (${b.created || b.file})`, () => deleteBackup(b)));
 function renderPlugins() {
   const $ = id => document.getElementById(id), show = plug.show, count = $('plug-count');
   const q = $('plug-search').value.trim().toLowerCase(), system = $('plug-system').checked;
@@ -1105,13 +1114,13 @@ function renderPlugins() {
   $('plug-new-help').hidden = show !== 'new';
   $('plug-remove').hidden = !['all', 'installed'].includes(show);
   const along = pluginsAlong(), { of, gone } = sortBackups();
-  $('plug-filter').children[2].textContent = `Removed (${gone.length})`;
+  $('plug-filter').children[2].textContent = T`Removed (${gone.length})`;
   count.className = 'msg';
   let rows = [];
   if (show === 'new') {
     const list = plug.feed || [], shown = list.filter(p => (system || p.kind !== 'SystemPlugins') && has(p.package, p.description));
     rows = shown.map(newRow);
-    count.textContent = plug.feed ? `${list.length} not installed` + (shown.length < list.length ? ` (${shown.length} shown)` : '') : plug.feedError || 'Reading the package lists…';
+    count.textContent = plug.feed ? T`${list.length} not installed` + (shown.length < list.length ? T` (${shown.length} shown)` : '') : plug.feedError || T`Reading the package lists…`;
     if (plug.feedError && !plug.feed) count.className = 'bad';
   } else {
     const installed = show === 'removed' ? [] : plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id) || along.has(p.id)) &&
@@ -1120,10 +1129,10 @@ function renderPlugins() {
     rows = [...installed.map(p => [p.title, installedRow(p, along, of.get(p.id) || [])]), ...removed.map(bs => [backupTitle(bs[0]), removedRow(bs)])]
       .sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })).map(r => r[1]);
     const total = plug.list.reduce((n, p) => n + p.size, 0);
-    count.textContent = show === 'removed' ? (gone.length ? `${removed.length} that can be restored, kept in ${plug.dir}` : '')
-      : plug.list.length ? `${plug.list.length} installed, ${fmtSize(total)}` + (installed.length < plug.list.length ? ` (${installed.length} shown)` : '') : '';
+    count.textContent = show === 'removed' ? (gone.length ? T`${removed.length} that can be restored, kept in ${plug.dir}` : '')
+      : plug.list.length ? T`${plug.list.length} installed, ${fmtSize(total)}` + (installed.length < plug.list.length ? T` (${installed.length} shown)` : '') : '';
   }
-  if (!rows.length && !(show === 'new' && !plug.feed)) rows = [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, q ? 'None found.' : show === 'removed' ? 'No removed plugin to restore.' : 'None.'))];
+  if (!rows.length && !(show === 'new' && !plug.feed)) rows = [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, q ? T`None found.` : show === 'removed' ? T`No removed plugin to restore.` : T`None.`))];
   $('plug-list').replaceChildren(...rows);
   pluginsChanged();
 }
@@ -1132,41 +1141,41 @@ function installedRow(p, along, backups) {
   // another plugin, named so it can be found in the list (some titles are just "Plugin")
   const name = id => { const x = plug.byId[id]; return !x ? id : x.title === x.name ? x.title : `${x.title} (${x.name})`; };
   const brought = along.get(p.id);
-  const box = p.needed ? '' : el('input', Object.assign({ type: 'checkbox', 'aria-label': 'Remove ' + p.title,
+  const box = p.needed ? '' : el('input', Object.assign({ type: 'checkbox', 'aria-label': T`Remove ${p.title}`,
     onchange: e => tickPlugin(p.id, e.target.checked) },
     plug.ticked.has(p.id) || brought ? { checked: '' } : {},
-    brought ? { disabled: '', title: 'Removed with ' + brought.map(name).join(', ') + ': untick that to keep it' } : {}));
+    brought ? { disabled: '', title: T`Removed with ${brought.map(name).join(', ')}: untick that to keep it` } : {}));
   const notes = [];
-  if (brought) notes.push(el('div', { class: 'warn' }, 'Removed with ' + brought.map(name).join(', ') + ': it needs it or shares its package'));
-  if (p.needed) notes.push(el('div', { class: 'ok' }, 'Needed: ' + p.needed));
-  if (p.caution) notes.push(el('div', { class: 'warn' }, 'Careful: ' + p.caution));
-  if (p.needed_by.length) notes.push(el('div', {}, 'Needed by ' + p.needed_by.map(name).join(', ') + ' (removed with it)'));
-  if (p.same_package.length) notes.push(el('div', {}, 'Same package as ' + p.same_package.map(name).join(', ') + ' (removed with it)'));
-  if (p.groups.length && !p.needed) notes.push(el('div', { class: 'msg', title: p.groups.join(', ') }, 'Part of the image: an image update may install it again'));
-  if (p.also_removes.length) notes.push(el('div', { class: 'msg' }, 'Also removes the package' + (p.also_removes.length > 1 ? 's ' : ' ') + p.also_removes.join(', ')));
-  for (const b of backups) notes.push(el('div', { class: 'msg' }, `Older backup: ${b.created || b.file} (${fmtSize(b.size)})`));
+  if (brought) notes.push(el('div', { class: 'warn' }, T`Removed with ${brought.map(name).join(', ')}: it needs it or shares its package`));
+  if (p.needed) notes.push(el('div', { class: 'ok' }, T`Needed: ${tr(p.needed)}`));
+  if (p.caution) notes.push(el('div', { class: 'warn' }, T`Careful: ${tr(p.caution)}`));
+  if (p.needed_by.length) notes.push(el('div', {}, T`Needed by ${p.needed_by.map(name).join(', ')} (removed with it)`));
+  if (p.same_package.length) notes.push(el('div', {}, T`Same package as ${p.same_package.map(name).join(', ')} (removed with it)`));
+  if (p.groups.length && !p.needed) notes.push(el('div', { class: 'msg', title: p.groups.join(', ') }, T`Part of the image: an image update may install it again`));
+  if (p.also_removes.length) notes.push(el('div', { class: 'msg' }, T`Also removes these packages: ${p.also_removes.join(', ')}`));
+  for (const b of backups) notes.push(el('div', { class: 'msg' }, T`Older backup: ${b.created || b.file} (${fmtSize(b.size)})`));
   return el('tr', {}, el('td', {}, box),
-    el('td', {}, el('b', {}, p.title), p.title !== p.name ? el('span', { class: 'tag' }, p.name) : null,
-      p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg' }, p.description || ''), notes),
-    el('td', { class: 'wide' }, p.packages.length ? [p.packages.join(', '), shortVersion(p.version)] : el('span', { class: 'msg' }, 'no package')),
+    el('td', {}, el('b', {}, isolate(p.title)), p.title !== p.name ? el('span', { class: 'tag' }, p.name) : null,
+      p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, T`system`) : null, el('div', { class: 'msg' }, p.description || ''), notes),
+    el('td', { class: 'wide' }, p.packages.length ? [p.packages.join(', '), shortVersion(p.version)] : el('span', { class: 'msg' }, T`no package`)),
     el('td', { class: 'num nowrap' }, fmtSize(p.size)), el('td', { class: 'num' }, backups.map(backupButtons)));
 }
 function removedRow(backups) {  // of one plugin, newest first
   const b = backups[0];
   return el('tr', { class: 'gone' }, el('td', {}),
-    el('td', {}, el('b', {}, backupTitle(b)), el('span', { class: 'tag' }, 'removed'),
-      backups.map(x => el('div', { class: 'msg', title: x.file }, `Removed ${x.created || ''}` + (backups.length > 1 ? ` (${fmtSize(x.size)})` : '')))),
-    el('td', { class: 'wide' }, b.package ? [b.package, shortVersion(b.version)] : el('span', { class: 'msg' }, 'no package')),
+    el('td', {}, el('b', {}, backupTitle(b)), el('span', { class: 'tag' }, T`removed`),
+      backups.map(x => el('div', { class: 'msg', title: x.file }, T`Removed ${x.created || ''}` + (backups.length > 1 ? ` (${fmtSize(x.size)})` : '')))),
+    el('td', { class: 'wide' }, b.package ? [b.package, shortVersion(b.version)] : el('span', { class: 'msg' }, T`no package`)),
     el('td', { class: 'num nowrap' }, fmtSize(b.size)), el('td', { class: 'num' }, backups.map(backupButtons)));
 }
 function newRow(p) {
   const about = p.description.length > 160 ? p.description.slice(0, 150).replace(/\s+\S*$/, '') + '…' : p.description;
   return el('tr', {}, el('td', {}),
-    el('td', {}, el('b', {}, p.name), p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, 'system') : null, el('div', { class: 'msg', title: p.description }, about),
-      p.present ? el('div', { class: 'warn' }, 'A plugin of this name is already there, from elsewhere: installing may replace its files') : null),
+    el('td', {}, el('b', {}, p.name), p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, T`system`) : null, el('div', { class: 'msg', title: p.description }, about),
+      p.present ? el('div', { class: 'warn' }, T`A plugin of this name is already there, from elsewhere: installing may replace its files`) : null),
     el('td', { class: 'wide' }, shortVersion(p.version)),
     el('td', { class: 'num nowrap' }, fmtSize(p.size)),
-    el('td', { class: 'num' }, el('button', { class: 'secondary', onclick: () => installPlugin(p) }, 'Install')));
+    el('td', { class: 'num' }, el('button', { class: 'secondary', onclick: () => installPlugin(p) }, T`Install`)));
 }
 function pluginsChanged() {
   if (!plug) return;
@@ -1174,23 +1183,23 @@ function pluginsChanged() {
   const ticked = pluginsToRemove();
   const btn = document.getElementById('plug-remove');
   btn.disabled = busy || !ticked.length;
-  btn.textContent = ticked.length ? `Remove ticked (${ticked.length}, ${fmtSize(ticked.reduce((s, p) => s + p.size, 0))})` : 'Remove ticked';
+  btn.textContent = ticked.length ? T`Remove ticked (${ticked.length}, ${fmtSize(ticked.reduce((s, p) => s + p.size, 0))})` : T`Remove ticked`;
   const restart = document.getElementById('plug-restart');
   restart.hidden = !plug.restart; restart.disabled = busy;
   const st = document.getElementById('plug-state');
-  if (plug.restart && !st.dataset.sticky) { st.textContent = 'Restart the TV interface to update its menus.'; st.className = 'warn'; }
+  if (plug.restart && !st.dataset.sticky) { st.textContent = T`Restart the TV interface to update its menus.`; st.className = 'warn'; }
   for (const b of document.querySelectorAll('#plug-list button')) b.disabled = busy;
 }
 async function removePlugins() {
   const ticked = pluginsToRemove();
   const extra = [...new Set(ticked.flatMap(p => p.also_removes))];
-  const careful = ticked.filter(p => p.caution).map(p => `${p.title}: ${p.caution}`);
+  const careful = ticked.filter(p => p.caution).map(p => `${p.title}: ${tr(p.caution)}`);
   const along = pluginsAlong(), own = ticked.filter(p => !along.has(p.id)), with_ = ticked.filter(p => along.has(p.id));
-  if (!confirm(`Remove ${ticked.length} plugin${ticked.length > 1 ? 's' : ''}: ${own.map(p => p.title).join(', ')}?` +
-      (with_.length ? `\n\nAlso removed, since they need them or share their package: ${with_.map(p => p.title).join(', ')}.` : '') +
-      (extra.length ? `\n\nAlso removes the package${extra.length > 1 ? 's' : ''} ${extra.join(', ')} (needed by them only).` : '') +
-      (careful.length ? '\n\nCareful:\n' + careful.join('\n') : '') +
-      `\n\nEach is backed up first in ${plug.dir}; Restore puts it back. The TV's menus change once the TV interface restarts.`)) return;
+  if (!confirm(T`Remove these plugins (${ticked.length}): ${own.map(p => p.title).join(', ')}?` +
+      (with_.length ? T`\n\nAlso removed, since they need them or share their package: ${with_.map(p => p.title).join(', ')}.` : '') +
+      (extra.length ? T`\n\nAlso removes these packages, needed by them only: ${extra.join(', ')}.` : '') +
+      (careful.length ? T`\n\nCareful:` + '\n' + careful.join('\n') : '') +
+      T`\n\nEach is backed up first in ${plug.dir}; Restore puts it back. The TV's menus change once the TV interface restarts.`)) return;
   try {
     const job = (await api('plugins/remove', { ids: ticked.map(p => p.id) })).job;
     plug.ticked.clear();
@@ -1199,12 +1208,12 @@ async function removePlugins() {
   } catch (e) { showError(e); }
 }
 async function restorePlugin(b) {
-  if (!confirm(`Restore ${backupTitle(b)}, as it was on ${b.created || b.file}? It works again once the TV interface restarts.` +
-      (b.package ? ` opkg won't list the package ${b.package} any more: it comes back as files.` : ''))) return;
+  if (!confirm(T`Restore ${backupTitle(b)}, as it was on ${b.created || b.file}? It works again once the TV interface restarts.` +
+      (b.package ? T` opkg won't list the package ${b.package} any more: it comes back as files.` : ''))) return;
   try { renderJob((await api('plugins/restore', { backup: b.file })).job); poll(); } catch (e) { showError(e); }
 }
 async function deleteBackup(b) {
-  if (!confirm(`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`)) return;
+  if (!confirm(T`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`)) return;
   try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderPlugins(); } catch (e) { showError(e); }
 }
 // The plugins of the image's package lists: read when asked for, since that takes a few seconds
@@ -1214,16 +1223,16 @@ async function loadFeed() {
   try {
     let d;
     do { d = await api('plugins/available'); if (d.busy) await new Promise(r => setTimeout(r, 1000)); } while (d.busy);
-    if (d.error) throw new Error(d.error);
+    if (d.error) throw new Error(tr(d.error));
     plug.feed = d.plugins;
   } catch (e) { plug.feedError = e.message; }
   finally { plug.reading = false; }
   renderPlugins();
 }
 async function installPlugin(p) {
-  if (!confirm(`Install ${p.name} (a download of ${fmtSize(p.size)}, plus what it needs)?` +
-      (p.present ? '\n\nA plugin of this name is already there, from elsewhere: its files may be replaced, without a backup.' : '') +
-      '\n\nIt is checked first: nothing already installed is upgraded or removed. It works once the TV interface restarts.')) return;
+  if (!confirm(T`Install ${p.name} (a download of ${fmtSize(p.size)}, plus what it needs)?` +
+      (p.present ? T`\n\nA plugin of this name is already there, from elsewhere: its files may be replaced, without a backup.` : '') +
+      T`\n\nIt is checked first: nothing already installed is upgraded or removed. It works once the TV interface restarts.`)) return;
   try {
     renderJob((await api('plugins/install', { package: p.package })).job); poll();
     document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1234,7 +1243,7 @@ async function installPlugin(p) {
 // sessionStorage, so the popup carries on after a reload of the page.
 const RESTART_KEY = 'ts.restart', RESTART_TYPICAL = 35, RESTART_GIVE_UP = 180;
 async function restartGui() {
-  if (!confirm('Restart the TV interface now? The TV picture goes off for about 30 seconds.')) return;
+  if (!confirm(T`Restart the TV interface now? The TV picture goes off for about 30 seconds.`)) return;
   let before;
   try { before = (await api('status')).gui_started; } catch (e) { showError(e); return; }
   sessionStorage.setItem(RESTART_KEY, JSON.stringify({ before, at: Date.now() }));
@@ -1256,9 +1265,9 @@ async function followRestart() {
   let step = 0, wentDown = false;  // 0 asked, 1 stopping, 2 starting again, 3 back
   const show = (msg, cls) => {
     const secs = Math.round((Date.now() - pending.at) / 1000);
-    document.getElementById('rs-title').textContent = pending.whole ? 'Restarting the receiver' : 'Restarting the TV interface';
-    const steps = pending.whole ? ['Ask the receiver to restart', 'It stops (the TV picture goes off)', `It starts ${pending.into || 'again'}`, 'Back: the TV picture returns']
-      : ['Ask the TV interface to restart', 'The TV interface stops (the TV picture goes off)', 'It starts again', 'Back: the TV picture returns'];
+    document.getElementById('rs-title').textContent = pending.whole ? T`Restarting the receiver` : T`Restarting the TV interface`;
+    const steps = pending.whole ? [T`Ask the receiver to restart`, T`It stops (the TV picture goes off)`, pending.into ? T`It starts ${pending.into}` : T`It starts again`, T`Back: the TV picture returns`]
+      : [T`Ask the TV interface to restart`, T`The TV interface stops (the TV picture goes off)`, T`It starts again`, T`Back: the TV picture returns`];
     document.getElementById('rs-steps').replaceChildren(...steps.map((t, i) =>
       el('li', { class: i < step || step === 3 ? 'done' : i === step && !cls ? 'now' : '' }, t)));
     document.getElementById('rs-bar').style.width = (step === 3 ? 100 : Math.min(95, 100 * secs / (pending.whole ? 100 : RESTART_TYPICAL))) + '%';
@@ -1266,7 +1275,7 @@ async function followRestart() {
     const m = document.getElementById('rs-msg');
     m.textContent = msg; m.className = 'msg' + (cls ? ' ' + cls : '');
   };
-  show('Asked. Waiting for it to stop…');
+  show(T`Asked. Waiting for it to stop…`);
   try {
     while (true) {
       const secs = (Date.now() - pending.at) / 1000;
@@ -1280,18 +1289,18 @@ async function followRestart() {
       } catch (e) {}  // not answering: stopped, or starting again
       if (s && s.gui_started !== pending.before) {
         step = 3;
-        show(`The ${pending.whole ? 'receiver' : 'TV interface'} restarted in ${Math.round(secs)} s.`, 'ok');
+        show(pending.whole ? T`The receiver restarted in ${Math.round(secs)} s.` : T`The TV interface restarted in ${Math.round(secs)} s.`, 'ok');
         sessionStorage.removeItem(RESTART_KEY);
         plug.restart = false; showError(null); loadPlugins(); loadSystems(); refresh();
         break;
       }
-      if (!s) { wentDown = true; step = 2; show('Not answering yet: starting again…'); }
-      else if (wentDown) { step = 2; show('Starting again…'); }
-      else if (secs > 20) { step = 1; show('Still running after ' + Math.round(secs) + ' s: the TV may be asking for confirmation (a recording or timer, for example). Check the TV.', 'warn'); }
-      else { step = 1; show('Waiting for it to stop…'); }
+      if (!s) { wentDown = true; step = 2; show(T`Not answering yet: starting again…`); }
+      else if (wentDown) { step = 2; show(T`Starting again…`); }
+      else if (secs > 20) { step = 1; show(T`Still running after ${Math.round(secs)} s: the TV may be asking for confirmation (a recording or timer, for example). Check the TV.`, 'warn'); }
+      else { step = 1; show(T`Waiting for it to stop…`); }
       const giveUp = pending.whole ? 420 : RESTART_GIVE_UP;  // an image without network comes back after 5 minutes
       if (secs > giveUp) {
-        show(`Not back after ${giveUp / 60} minutes: check the TV.`, 'bad');
+        show(T`Not back after ${giveUp / 60} minutes: check the TV.`, 'bad');
         sessionStorage.removeItem(RESTART_KEY);
         break;
       }
@@ -1299,7 +1308,7 @@ async function followRestart() {
     }
   } finally {
     restartFollowing = false;
-    document.getElementById('rs-close').textContent = 'Close';
+    document.getElementById('rs-close').textContent = T`Close`;
   }
 }
 function closeRestart() { document.getElementById('restart-dialog').close(); }
@@ -1319,39 +1328,39 @@ const placeOf = s => s.id.replace(/^\D+/, '');
 function renderSystems() {
   const d = img && img.data;
   if (!d) return;
-  if (!d.supported) { document.getElementById('img-rows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'msg' }, d.why + '.'))); return; }
+  if (!d.supported) { document.getElementById('img-rows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'msg' }, tr(d.why) + '.'))); return; }
   const busy = img.sending || !!(state.job && state.job.state === 'running');
   document.getElementById('img-rows').replaceChildren(...d.slots.map(s => {
     const there = s.state === 'system', notes = [];
-    if (s.running) notes.push(img.standby ? 'Running now, in standby' : 'Running now');
-    if (s.next && !s.running) notes.push('Next to start');
-    if (s.returns_to) notes.push(s.running ? `The next restart goes back to ${s.returns_to}` : `For a try: once started, its next restart goes back to ${s.returns_to}`);
-    if (there && !s.running && !s.boxdeck) notes.push('BoxDeck is not in it');
-    if (s.state === 'unfinished') notes.push('An installation or removal did not end: it won\'t start');
-    if (s.state === 'unknown') notes.push('Its folder holds something BoxDeck doesn\'t know');
-    if (s.locked && !s.running && !s.next && s.state !== 'unknown') notes.push('Can\'t be changed here: ' + s.locked);
+    if (s.running) notes.push(img.standby ? T`Running now, in standby` : T`Running now`);
+    if (s.next && !s.running) notes.push(T`Next to start`);
+    if (s.returns_to) notes.push(s.running ? T`The next restart goes back to ${s.returns_to}` : T`For a try: once started, its next restart goes back to ${s.returns_to}`);
+    if (there && !s.running && !s.boxdeck) notes.push(T`BoxDeck is not in it`);
+    if (s.state === 'unfinished') notes.push(T`An installation or removal did not end: it won't start`);
+    if (s.state === 'unknown') notes.push(T`Its folder holds something BoxDeck doesn't know`);
+    if (s.locked && !s.running && !s.next && s.state !== 'unknown') notes.push(T`Can\'t be changed here: ${tr(s.locked)}`);
     const button = (what, text, cls) => el('button', Object.assign({ class: cls, onclick: () => openImageForm({ what, slot: s }) }, busy ? { disabled: '' } : {}), text);
     const buttons = [];
     if (s.running) {
       const power = (what, text, title) => el('button', Object.assign({ class: 'secondary', title, onclick: () => setPower(what) }, busy ? { disabled: '' } : {}), text);
-      buttons.push(power('restart', 'Restart', 'Restart the whole receiver'),
-        img.standby ? power('wake', 'Wake up', 'Turn the TV picture on') : power('standby', 'Standby', 'Turn the TV picture off; BoxDeck keeps working'));
+      buttons.push(power('restart', T`Restart`, T`Restart the whole receiver`),
+        img.standby ? power('wake', T`Wake up`, T`Turn the TV picture on`) : power('standby', T`Standby`, T`Turn the TV picture off; BoxDeck keeps working`));
     }
-    if (there && !s.running) buttons.push(button('start', 'Restart into it', 'secondary'));
-    if (!s.locked) buttons.push(button('install', there ? 'Replace' : 'Install', 'secondary'));
-    if (!s.locked && s.state !== 'empty') buttons.push(button('remove', 'Remove', 'danger'));
-    return el('tr', {}, el('td', { class: 'num', style: 'text-align:left' }, placeOf(s)),
-      el('td', {}, there ? el('b', {}, s.name) : el('span', { class: 'msg' }, { empty: 'Empty', unfinished: 'Unfinished', unknown: 'Unknown' }[s.state]),
+    if (there && !s.running) buttons.push(button('start', T`Restart into it`, 'secondary'));
+    if (!s.locked) buttons.push(button('install', there ? T`Replace` : T`Install`, 'secondary'));
+    if (!s.locked && s.state !== 'empty') buttons.push(button('remove', T`Remove`, 'danger'));
+    return el('tr', {}, el('td', { class: 'num', style: 'text-align:start' }, placeOf(s)),
+      el('td', {}, there ? el('b', {}, s.name) : el('span', { class: 'msg' }, { empty: T`Empty`, unfinished: T`Unfinished`, unknown: T`Unknown` }[s.state]),
         notes.length ? el('div', { class: s.running ? 'ok' : s.state === 'unfinished' ? 'warn' : 'msg' }, notes.join('. ')) : null),
       el('td', { class: 'num nowrap' }, s.size ? fmtSize(s.size) : there && d.sizes_busy ? '…' : ''),
       el('td', {}, el('div', { class: 'row', style: 'margin:0; justify-content:flex-end; gap:6px' }, buttons)));
   }));
-  document.getElementById('img-room').textContent = `${fmtSize(d.free)} free of ${fmtSize(d.total)}. The running image and the next to start can't be removed or replaced.`;
+  document.getElementById('img-room').textContent = T`${fmtSize(d.free)} free of ${fmtSize(d.total)}. The running image and the next to start can't be removed or replaced.`;
   document.getElementById('img-save').disabled = busy;
 }
 async function setPower(what) {
   const next = img.data.slots.find(s => s.next);
-  if (what === 'restart' && !confirm(`Restart the receiver${next && next.name ? `? It starts ${next.name}` : ''}. The TV goes off for one or two minutes.`)) return;
+  if (what === 'restart' && !confirm(next && next.name ? T`Restart the receiver? It starts ${next.name}. The TV goes off for one or two minutes.` : T`Restart the receiver? The TV goes off for one or two minutes.`)) return;
   try {
     if (what === 'restart') { await restartAndFollow(() => api('power', { do: what }), next && next.name); return; }
     img.standby = (await api('power', { do: what })).standby;
@@ -1370,24 +1379,24 @@ async function restartAndFollow(ask, into) {
 function openImageForm(form) {
   img.form = form;
   const $ = id => document.getElementById(id), what = form && form.what, s = form && form.slot, there = s && s.state === 'system';
-  const here = (img.data.slots.find(x => x.running) || {}).name || 'the running image';
+  const here = (img.data.slots.find(x => x.running) || {}).name || T`the running image`;
   $('img-form').hidden = !form;
   $('img-msg').textContent = '';
   if (!form) return;
   for (const id of ['img-pass', 'img-confirm', 'img-url', 'img-file']) $(id).value = '';
-  $('img-title').textContent = what === 'start' ? `Restart into ${s.name}` : what === 'remove' ? `Remove ${there ? s.name : 'the unfinished image'}`
-    : there ? `Replace ${s.name}` : `Install an image in place ${placeOf(s)}`;
-  $('img-help').textContent = what === 'start' ? `The receiver restarts: the TV goes off for one or two minutes.${s.boxdeck ? '' : ' BoxDeck is not in that image: this page stops working until the receiver is back.'}`
-    : (there ? `${s.name} is deleted with everything in it: settings, channels, plugins. This can't be undone.` : '') +
-      (what === 'install' ? `${there ? ' ' : ''}The new image is checked first, then unpacked: about 5 minutes, and TV keeps working. It starts with its own first settings, without a channel list${there ? '' : ', and nothing changes for the other images'}.` : '');
+  $('img-title').textContent = what === 'start' ? T`Restart into ${s.name}` : what === 'remove' ? there ? T`Remove ${s.name}` : T`Remove the unfinished image`
+    : there ? T`Replace ${s.name}` : T`Install an image in place ${placeOf(s)}`;
+  $('img-help').textContent = what === 'start' ? T`The receiver restarts: the TV goes off for one or two minutes.` + (s.boxdeck ? '' : T` BoxDeck is not in that image: this page stops working until the receiver is back.`)
+    : (there ? T`${s.name} is deleted with everything in it: settings, channels, plugins. This can't be undone.` : '') +
+      (what === 'install' ? (there ? ' ' : '') + T`The new image is checked first, then unpacked: about 5 minutes, and TV keeps working. It starts with its own first settings, without a channel list. Nothing changes for the other images.` : '');
   $('img-install-part').hidden = what !== 'install';
   $('img-back-row').hidden = what !== 'start';
   $('img-back').checked = true;
-  $('img-back-text').textContent = `Just a try: the restart after this one goes back to ${here}. It also goes back by itself if ${what === 'start' ? s.name : ''} has no network for 5 minutes. Untick to keep ${what === 'start' ? s.name : ''}.`;
+  $('img-back-text').textContent = what === 'start' ? T`Just a try: the restart after this one goes back to ${here}. It also goes back by itself if ${s.name} has no network for 5 minutes. Untick to keep ${s.name}.` : '';
   $('img-confirm-row').hidden = what === 'start' || !there;
   $('img-confirm-name').textContent = there ? s.name : '';
   const save = $('img-save');
-  save.textContent = what === 'start' ? 'Restart now' : what === 'remove' ? 'Remove it' : there ? 'Delete it and install' : 'Install';
+  save.textContent = what === 'start' ? T`Restart now` : what === 'remove' ? T`Remove it` : there ? T`Delete it and install` : T`Install`;
   save.className = what !== 'start' && there ? 'danger' : '';
   if (what === 'install') { imageFromChanged(); loadCatalog(); }
   renderSystems();
@@ -1408,7 +1417,7 @@ function fillImages(from, images) {
   shownImages[from] = images.map(i => ({ ...i, system: SYSTEM_NAMES[i.system.toLowerCase()] || i.system }));
   for (const i of shownImages[from]) count.set(i.system, (count.get(i.system) || 0) + 1);
   const names = [...count.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-  pick.replaceChildren(el('option', { value: '' }, `All (${images.length})`), ...names.map(n => el('option', { value: n }, `${n} (${count.get(n)})`)));
+  pick.replaceChildren(el('option', { value: '' }, T`All (${images.length})`), ...names.map(n => el('option', { value: n }, `${n} (${count.get(n)})`)));
   pick.value = count.has(before) ? before : '';
   document.getElementById(`img-${from}-system-row`).hidden = names.length < 2;
   showImages(from);
@@ -1421,7 +1430,7 @@ function showImages(from) {
   if (images.some(i => i.url === before)) list.value = before;
   if (from === 'page') pageImageChanged();
 }
-const dayOf = d => new Date(d + 'T12:00').toLocaleDateString();
+const dayOf = d => new Date(d + 'T12:00').toLocaleDateString(LOCALE);
 // The images a web page links to; the receiver remembers the page. show: read the address typed
 async function loadPage(show) {
   const $ = id => document.getElementById(id), note = $('img-page-note');
@@ -1429,17 +1438,17 @@ async function loadPage(show) {
   img.reading = true;
   let p;
   try {
-    note.textContent = 'Reading the page…'; note.className = 'hint';
+    note.textContent = T`Reading the page…`; note.className = 'hint';
     p = show ? await api('images/page', { url: $('img-page-url').value.trim() }) : await api('images/page');
     while (p.busy) { await new Promise(r => setTimeout(r, 1000)); p = await api('images/page'); }
   } catch (e) { p = { images: [], error: e.message }; }
   finally { img.reading = false; }
   if (!show && p.url) $('img-page-url').value = p.url;
-  fillImages('page', p.images.map(i => ({ url: i.url, system: i.maker, backup: i.backup, text: (i.backup ? 'BACKUP: ' : '') + i.name })));
-  if (!p.images.length) $('img-page').append(el('option', { value: '' }, 'None'));
+  fillImages('page', p.images.map(i => ({ url: i.url, system: i.maker, backup: i.backup, text: (i.backup ? T`BACKUP: ` : '') + i.name })));
+  if (!p.images.length) $('img-page').append(el('option', { value: '' }, T`None`));
   note.className = p.error ? 'hint bad' : 'hint';
-  note.textContent = p.error ? p.error.replace(/\.$/, '') + '.' : !p.url ? 'Paste the address of a page that links to image files (.zip), then Show.'
-    : `${p.images.length} images on this page` + (p.hidden ? `, and ${p.hidden} more whose name doesn't say it is for this receiver.` : '.');
+  note.textContent = p.error ? tr(p.error).replace(/\.$/, '') + '.' : !p.url ? T`Paste the address of a page that links to image files (.zip), then Show.`
+    : p.hidden ? T`${p.images.length} images on this page, and ${p.hidden} more whose name doesn't say it is for this receiver.` : T`${p.images.length} images on this page.`;
 }
 function pageImageChanged() {
   const o = document.getElementById('img-page').selectedOptions[0];
@@ -1447,24 +1456,24 @@ function pageImageChanged() {
 }
 async function loadCatalog() {
   const list = document.getElementById('img-list');
-  if (!img.catalog.length) list.replaceChildren(el('option', { value: '' }, 'Looking for the official images…'));
+  if (!img.catalog.length) list.replaceChildren(el('option', { value: '' }, T`Looking for the official images…`));
   let c;
   try { do { c = await api('images/catalog'); if (c.busy) await new Promise(r => setTimeout(r, 1000)); } while (c.busy); }
   catch (e) { c = { images: [], error: e.message }; }
   img.catalog = c.images;
   fillImages('list', c.images.map(i => ({ url: i.url, system: i.title.split(' ')[0], text: `${i.title}, ${dayOf(i.date)} (${fmtSize(i.size)})` })));
-  if (!c.images.length) list.append(el('option', { value: '' }, c.error || 'None found for this receiver'));
+  if (!c.images.length) list.append(el('option', { value: '' }, tr(c.error) || T`None found for this receiver`));
 }
 async function sendImage(file, password, msg) {  // in pieces: the receiver keeps the file in memory
   const { token, piece } = await api('images/upload', { size: file.size, password });
   for (let at = 0; at < file.size; at += piece) {
-    msg.textContent = `Sending the file: ${Math.floor(100 * at / file.size)}%`;
+    msg.textContent = T`Sending the file: ${Math.floor(100 * at / file.size)}%`;
     const body = await file.slice(at, at + piece).arrayBuffer();
     for (let tries = 1; ; tries++) {
       let r;
       try { r = await fetch(`${API.replace(/api\/$/, '')}upload?token=${token}&at=${at}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body }); }
       catch (e) { if (tries >= 4) throw e; await new Promise(x => setTimeout(x, 2000)); continue; }
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+      if (!r.ok) throw new Error(tr((await r.json().catch(() => ({}))).error) || 'HTTP ' + r.status);
       break;
     }
   }
@@ -1474,10 +1483,10 @@ async function saveImage(event) {
   event.preventDefault();
   const v = id => document.getElementById(id).value.trim(), msg = document.getElementById('img-msg'), { what, slot: s } = img.form;
   const password = document.getElementById('img-pass').value, from = v('img-from'), file = document.getElementById('img-file').files[0];
-  const wrong = what === 'install' && from === 'file' && !file ? 'Choose the image file.'
-    : what === 'install' && from !== 'file' && !v('img-' + from) ? (from !== 'url' ? 'No image is chosen.' : 'Enter the image\'s address.')
-    : what !== 'start' && s.state === 'system' && v('img-confirm').toLowerCase() !== s.name.toLowerCase() ? `Type ${s.name} to confirm that it will be deleted.`
-    : !password ? 'Enter the root password.' : '';
+  const wrong = what === 'install' && from === 'file' && !file ? T`Choose the image file.`
+    : what === 'install' && from !== 'file' && !v('img-' + from) ? (from !== 'url' ? T`No image is chosen.` : T`Enter the image's address.`)
+    : what !== 'start' && s.state === 'system' && v('img-confirm').toLowerCase() !== s.name.toLowerCase() ? T`Type ${s.name} to confirm that it will be deleted.`
+    : !password ? T`Enter the root password.` : '';
   msg.className = 'msg bad'; msg.textContent = wrong;
   if (wrong) return;
   const body = { id: s.id, confirm: v('img-confirm'), password };
@@ -1490,7 +1499,7 @@ async function saveImage(event) {
       const r = s.boxdeck ? await restartAndFollow(start, s.name) : await start();
       openImageForm(null);
       msg.className = 'msg ok';
-      msg.textContent = `The receiver restarts into ${r.name}.${s.boxdeck ? '' : ' Reload this page once the receiver is back in this image.'}`;
+      msg.textContent = T`The receiver restarts into ${r.name}.` + (s.boxdeck ? '' : T` Reload this page once the receiver is back in this image.`);
       return;
     }
     if (what === 'install') {
@@ -1514,14 +1523,14 @@ async function loadSecurity() {
 function renderSecurity() {
   const s = sec;
   if (!s) return;
-  const where = s.inside ? 'inside the home network' : 'outside the home network';
-  const need = !s.login_needed ? 'not needed here'
-    : !s.inside ? 'needed: this browser is outside the home network'
-    : s.lan_login ? 'needed: asked for inside the home network too'
-    : 'needed: the box was opened by a name that isn\'t local (use its address, ' + location.hostname + ' isn\'t one)';
-  const rows = [['This browser', `${s.client}, ${where}, over ${s.https ? 'HTTPS' : 'HTTP'}`],
-                ['Root password', need + (s.login_needed ? (s.logged_in ? '; logged in' : '; not logged in') : '')],
-                ['Logged in', s.sessions === 1 ? '1 browser' : s.sessions + ' browsers']];
+  const where = s.inside ? T`inside the home network` : T`outside the home network`;
+  const need = !s.login_needed ? T`not needed here`
+    : !s.inside ? T`needed: this browser is outside the home network`
+    : s.lan_login ? T`needed: asked for inside the home network too`
+    : T`needed: the box was opened by a name that isn't local (use its address, ${location.hostname} isn't one)`;
+  const rows = [[T`This browser`, `${s.client}, ${where} (${s.https ? 'HTTPS' : 'HTTP'})`],
+                [T`Root password`, need + (s.login_needed ? (s.logged_in ? T`; logged in` : T`; not logged in`) : '')],
+                [T`Logged in`, T`${s.sessions} (browsers)`]];
   document.getElementById('sec-facts').replaceChildren(...rows.map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v))));
   document.getElementById('sec-lan').checked = s.lan_login;
   document.getElementById('sec-pass').value = '';
@@ -1529,30 +1538,30 @@ function renderSecurity() {
   const t = s.tls, https = document.getElementById('sec-https');
   if (t.listening) {
     const trusted = s.certificate.name && s.certificate.expires;
-    const fp = [...(trusted ? ['Opened by any name or address other than ', el('span', { class: 'tag' }, s.certificate.name), ', it uses BoxDeck\'s own certificate, so a browser warns: check that its SHA-256 fingerprint is ']
-                        : ['The certificate is BoxDeck\'s own, so a browser warns on its first visit: check that its SHA-256 fingerprint is ']),
+    const fp = [...(trusted ? [T`Opened by any name or address other than ${s.certificate.name}, it uses BoxDeck's own certificate, so a browser warns: check that its SHA-256 fingerprint is `]
+                        : [T`The certificate is BoxDeck's own, so a browser warns on its first visit: check that its SHA-256 fingerprint is `]),
                 el('code', { style: 'word-break:break-all' }, t.fingerprint), '.'];
     https.replaceChildren(...(!s.inside
-      ? [`This browser is outside the home network and reaches BoxDeck at `, el('b', {}, `https://${location.host}/`), '. ', ...fp]
-      : [`To reach BoxDeck from outside, forward a TCP port on the internet box (router) to ${s.box_address || 'the receiver'}, port ${t.port}, then open https://<your home's internet address or name>:<that port>/. `, ...fp]));
+      ? [T`This browser is outside the home network and reaches BoxDeck at `, el('b', {}, `https://${location.host}/`), '. ', ...fp]
+      : [T`To reach BoxDeck from outside, forward a TCP port on the internet box (router) to ${s.box_address || T`the receiver`}, port ${t.port}, then open https://<your home's internet address or name>:<that port>/. `, ...fp]));
   } else {
-    https.replaceChildren(el('span', { class: 'bad' }, t.error || 'The HTTPS port is not open.'));
+    https.replaceChildren(el('span', { class: 'bad' }, tr(t.error) || T`The HTTPS port is not open.`));
   }
   renderPassword();
   renderKeys();
   renderCertificate();
   document.getElementById('sec-logout').hidden = !s.logged_in;
   document.getElementById('sec-logout-all').hidden = !s.sessions;
-  document.getElementById('sec-count').textContent = s.logged_in ? '' : (s.sessions ? '' : 'No browser is logged in.');
+  document.getElementById('sec-count').textContent = s.logged_in ? '' : (s.sessions ? '' : T`No browser is logged in.`);
 }
 let pwOpen = false;
 function renderPassword() {
   const s = sec, none = s.root_password === 'none', state = document.getElementById('pw-state');
   state.className = none || s.weak_password ? 'hint warn' : 'hint';
-  state.textContent = none ? 'This box has no root password: anyone on the home network can take it over, and BoxDeck can\'t be used from outside. Choose one.'
-    : s.root_password === 'unknown' ? 'BoxDeck can\'t check this box\'s root password, so it can only be changed over SSH, with passwd.'
-    : s.weak_password ? `The root password is shorter than ${s.min_password} characters. It is what protects the box from the internet: choose a longer one.`
-    : 'The box\'s own password, also used for SSH, FTP and telnet.';
+  state.textContent = none ? T`This box has no root password: anyone on the home network can take it over, and BoxDeck can't be used from outside. Choose one.`
+    : s.root_password === 'unknown' ? T`BoxDeck can't check this box's root password, so it can only be changed over SSH, with passwd.`
+    : s.weak_password ? T`The root password is shorter than ${s.min_password} characters. It is what protects the box from the internet: choose a longer one.`
+    : T`The box's own password, also used for SSH, FTP and telnet.`;
   const can = s.root_password !== 'unknown', first = none && !s.inside;
   document.getElementById('pw-form').hidden = !can || first || !(pwOpen || none);
   document.getElementById('pw-open-row').hidden = !can || none || pwOpen;
@@ -1569,9 +1578,9 @@ async function changePassword(event) {
   event.preventDefault();
   const v = id => document.getElementById(id).value, msg = document.getElementById('pw-msg'), save = document.getElementById('pw-save');
   const none = sec.root_password === 'none';
-  const wrong = !none && !v('pw-current') ? 'Enter the current password.'
-    : v('pw-new').length < sec.min_password ? `The new password needs at least ${sec.min_password} characters.`
-    : v('pw-new') !== v('pw-again') ? 'The two new passwords differ.' : '';
+  const wrong = !none && !v('pw-current') ? T`Enter the current password.`
+    : v('pw-new').length < sec.min_password ? T`The new password needs at least ${sec.min_password} characters.`
+    : v('pw-new') !== v('pw-again') ? T`The two new passwords differ.` : '';
   if (wrong) { msg.className = 'msg bad'; msg.textContent = wrong; return; }
   save.disabled = true;
   try {
@@ -1579,7 +1588,7 @@ async function changePassword(event) {
     openPassword(false);
     await loadSecurity();
     msg.className = 'msg ok';
-    msg.textContent = 'The root password is changed.';
+    msg.textContent = T`The root password is changed.`;
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { save.disabled = false; }
 }
@@ -1595,17 +1604,17 @@ const missing = k => images.filter(i => !i.error && !i.keys.includes(k.fingerpri
 function keyElsewhere(k) {  // where else this key opens the receiver
   const known = images.filter(i => !i.error), on = known.filter(i => i.keys.includes(k.fingerprint)), off = known.filter(i => !on.includes(i));
   if (!known.length) return '';
-  return el('div', { class: 'msg' }, [on.length ? `Also on ${names(on)}.` : '', off.length ? `Not on ${names(off)}.` : ''].filter(Boolean).join(' '));
+  return el('div', { class: 'msg' }, [on.length ? T`Also on ${names(on)}.` : '', off.length ? T`Not on ${names(off)}.` : ''].filter(Boolean).join(' '));
 }
 function renderKeys() {
   const keys = sec.ssh_keys, can = sec.root_password === 'set';
   document.getElementById('key-rows').replaceChildren(...(keys.length ? keys.map(k => el('tr', {},
-    el('td', {}, el('b', {}, k.name || 'No name'), ' ', el('span', { class: 'tag' }, k.type.replace(/^ssh-|-sha2-.*/g, '')),
+    el('td', {}, el('b', {}, k.name || T`No name`), ' ', el('span', { class: 'tag' }, k.type.replace(/^ssh-|-sha2-.*/g, '')),
       el('div', { class: 'msg', style: 'word-break:break-all' }, k.fingerprint), keyElsewhere(k)),
-    el('td', { style: 'text-align:right' }, can && missing(k).length
-      ? el('button', { class: 'secondary', onclick: () => openKeyForm({ what: 'install', key: k }) }, missing(k).length === 1 ? `Install on ${names(missing(k))}` : 'Install on the other systems') : '', ' ',
-      can ? el('button', { class: 'danger', onclick: () => openKeyForm({ what: 'remove', key: k }) }, 'Remove') : '')))
-    : [el('tr', {}, el('td', { class: 'msg' }, can ? 'No key yet.' : 'No key yet. Adding one needs a root password first.'))]));
+    el('td', { style: 'text-align:end' }, can && missing(k).length
+      ? el('button', { class: 'secondary', onclick: () => openKeyForm({ what: 'install', key: k }) }, missing(k).length === 1 ? T`Install on ${names(missing(k))}` : T`Install on the other systems`) : '', ' ',
+      can ? el('button', { class: 'danger', onclick: () => openKeyForm({ what: 'remove', key: k }) }, T`Remove`) : '')))
+    : [el('tr', {}, el('td', { class: 'msg' }, can ? T`No key yet.` : T`No key yet. Adding one needs a root password first.`))]));
   document.getElementById('key-open-row').hidden = !can || !!keyForm;
   document.getElementById('key-form').hidden = !can || !keyForm;
 }
@@ -1617,12 +1626,12 @@ function openKeyForm(form) {
   document.getElementById('key-msg').textContent = '';
   document.getElementById('key-add-part').hidden = !add;
   document.getElementById('key-remove-part').hidden = add || !what;
-  document.getElementById('key-remove-part').textContent = what === 'remove' ? `Remove ${name}: that computer will need the password again.`
-    : what === 'install' ? `Install ${name} on ${names(missing(form.key))}: that computer will then open SSH there too, as root without the password.` : '';
+  document.getElementById('key-remove-part').textContent = what === 'remove' ? T`Remove ${name}: that computer will need the password again.`
+    : what === 'install' ? T`Install ${name} on ${names(missing(form.key))}: that computer will then open SSH there too, as root without the password.` : '';
   document.getElementById('key-all-row').hidden = !(add || what === 'remove') || !there.length;
   document.getElementById('key-all').checked = there.length > 0;
-  document.getElementById('key-all-text').textContent = `${add ? 'Also install it on' : 'Also remove it from'} the receiver's other systems: ${names(there)}`;
-  save.textContent = add ? 'Add the key' : what === 'install' ? 'Install the key' : 'Remove the key';
+  document.getElementById('key-all-text').textContent = add ? T`Also install it on the receiver's other systems: ${names(there)}` : T`Also remove it from the receiver's other systems: ${names(there)}`;
+  save.textContent = add ? T`Add the key` : what === 'install' ? T`Install the key` : T`Remove the key`;
   save.className = what === 'remove' ? 'danger' : '';
   renderKeys();
   if (what) document.getElementById(add ? 'key-text' : 'key-pass').focus();
@@ -1631,9 +1640,9 @@ async function saveKey(event) {
   event.preventDefault();
   const what = keyForm.what, add = what === 'add', msg = document.getElementById('key-msg'), save = document.getElementById('key-save');
   const text = document.getElementById('key-text').value.trim(), password = document.getElementById('key-pass').value;
-  const wrong = add && !text ? 'Paste the public key.'
-    : add && /PRIVATE KEY|PuTTY-User-Key-File/.test(text) ? 'That is the private key: keep it to yourself, and paste the .pub file\'s line. Nothing was sent.'
-    : !password ? 'Enter the root password.' : '';
+  const wrong = add && !text ? T`Paste the public key.`
+    : add && /PRIVATE KEY|PuTTY-User-Key-File/.test(text) ? T`That is the private key: keep it to yourself, and paste the .pub file's line. Nothing was sent.`
+    : !password ? T`Enter the root password.` : '';
   if (wrong) { msg.className = 'msg bad'; msg.textContent = wrong; return; }
   save.disabled = true;
   try {
@@ -1642,11 +1651,12 @@ async function saveKey(event) {
     sec = answer;
     openKeyForm(null);
     await loadImages();
-    const done = answer.images.filter(i => i.done), failed = answer.images.filter(i => i.error), verb = what === 'remove' ? 'removed' : 'added';
+    const done = answer.images.filter(i => i.done), failed = answer.images.filter(i => i.error);
     msg.className = failed.length ? 'msg bad' : 'msg ok';
-    msg.textContent = (what === 'install' ? (done.length ? `The key is installed on ${names(done)}.` : 'Nothing to install.')
-      : `The key is ${verb}${done.length ? `, here and on ${names(done)}` : ''}.`)
-      + failed.map(i => ` ${i.name}: ${i.error}.`).join('');
+    msg.textContent = (what === 'install' ? (done.length ? T`The key is installed on ${names(done)}.` : T`Nothing to install.`)
+      : what === 'remove' ? (done.length ? T`The key is removed, here and on ${names(done)}.` : T`The key is removed.`)
+      : done.length ? T`The key is added, here and on ${names(done)}.` : T`The key is added.`)
+      + failed.map(i => ` ${i.name}: ${tr(i.error)}.`).join('');
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { save.disabled = false; }
 }
@@ -1654,17 +1664,17 @@ async function saveKey(event) {
 let certTimer = null;
 function renderCertificate() {
   const c = sec.certificate, msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name');
-  const until = c.expires ? new Date(c.expires * 1000).toLocaleDateString() : '';
+  const until = c.expires ? new Date(c.expires * 1000).toLocaleDateString(LOCALE) : '';
   document.getElementById('cert-state').replaceChildren(...(c.name && c.expires
-    ? ['In use for ', el('span', { class: 'tag' }, c.name), ` valid until ${until} and renewed automatically (${sec.https_check === 'duckdns' ? 'checked through DuckDNS' : 'external port 443 must stay forwarded'}).`] : []));
-  document.getElementById('cert-target').textContent = `${sec.box_address || 'the receiver'}, port ${sec.tls.port}`;
+    ? [el('span', { class: 'tag' }, c.name), ' ', sec.https_check === 'duckdns' ? T`In use, valid until ${until} and renewed automatically (checked through DuckDNS).` : T`In use, valid until ${until} and renewed automatically (external port 443 must stay forwarded).`] : []));
+  document.getElementById('cert-target').textContent = T`${sec.box_address || T`the receiver`}, port ${sec.tls.port}`;
   document.getElementById('cert-form').hidden = !!(c.name && c.expires);
   document.getElementById('cert-stop-row').hidden = !c.name || c.busy;
   document.getElementById('cert-get').disabled = c.busy;
   if (!name.value) name.value = c.attempt || (!sec.inside && /[a-z]/i.test(location.hostname) ? location.hostname : '');
   msg.className = c.error ? 'msg bad' : 'msg';
-  msg.textContent = c.busy ? 'Asking Let\'s Encrypt: this takes up to a few minutes…'
-    : c.error ? (c.name && c.expires ? 'The last renewal failed, and will be tried again: ' : '') + c.error : '';
+  msg.textContent = c.busy ? T`Asking Let's Encrypt: this takes up to a few minutes…`
+    : c.error ? (c.name && c.expires ? T`The last renewal failed, and will be tried again: ` : '') + tr(c.error) : '';
   clearTimeout(certTimer);
   if (c.busy) certTimer = setTimeout(followCertificate, 2000);
 }
@@ -1682,8 +1692,8 @@ async function followCertificate() {  // only this part: the password form above
 }
 async function setCertificate(on) {
   const msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name').value.trim();
-  if (on && !name) { msg.className = 'msg bad'; msg.textContent = 'Enter the internet name.'; return; }
-  if (!on && !confirm('Stop using this certificate? Browsers will warn again from outside.')) return;
+  if (on && !name) { msg.className = 'msg bad'; msg.textContent = T`Enter the internet name.`; return; }
+  if (!on && !confirm(T`Stop using this certificate? Browsers will warn again from outside.`)) return;
   try { sec = await api('security/certificate', on ? { name, check: certCheck(), token: certCheck() === 'duckdns' ? document.getElementById('cert-token').value : '' } : { name: '' });
     document.getElementById('cert-token').value = '';
     renderSecurity(); }
@@ -1700,17 +1710,17 @@ async function saveSecurity() {
   const body = { lan_login: on };
   if (on && !sec.logged_in) {
     body.password = document.getElementById('sec-pass').value;
-    if (!body.password) { msg.className = 'msg bad'; msg.textContent = 'Enter the root password.'; return; }
+    if (!body.password) { msg.className = 'msg bad'; msg.textContent = T`Enter the root password.`; return; }
   }
   try {
     sec = await api('security', body);
     renderSecurity();
     msg.className = 'msg ok';
-    msg.textContent = on ? 'Saved: the root password is now asked for inside the home network too.' : 'Saved: no password inside the home network.';
+    msg.textContent = on ? T`Saved: the root password is now asked for inside the home network too.` : T`Saved: no password inside the home network.`;
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
 }
 async function logout(everywhere) {
-  if (everywhere && !confirm('Log out every browser, this one included?')) return;
+  if (everywhere && !confirm(T`Log out every browser, this one included?`)) return;
   try {
     await api(everywhere ? 'logout/all' : 'logout', {});
     if (sec.login_needed) { toLogin(); return; }
@@ -1718,6 +1728,8 @@ async function logout(everywhere) {
   } catch (e) { showError(e); }
 }
 
+translatePage();
+document.getElementById('lang').append(...Object.entries(LANGS).map(([code, name]) => new Option(name, code, false, code === LANG)));
 showScreen();
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}

@@ -259,7 +259,7 @@ class PageScreens(unittest.TestCase):
 
     def test_the_script_knows_every_screen(self):
         for s, _ in self.page.links:
-            self.assertRegex(self.text, r"\b%s: '" % s)
+            self.assertRegex(self.text, r"\b%s: T`" % s)
 
     def test_only_the_job_card_is_on_every_screen(self):
         self.assertEqual(self.page.sections.count(None), 1)

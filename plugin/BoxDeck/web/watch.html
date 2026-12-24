@@ -8,6 +8,8 @@
 <link rel="apple-touch-icon" href="icons/watch.png">
 <link rel="manifest" href="icons/watch.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Watch">
+<script src="lang/list"></script>
+<script src="i18n.js"></script>
 <style>
   :root { --bg:#101317; --panel:#181c22; --ink:#e8ebf0; --muted:#8e97a6; --line:#272d36; --accent:#5b9bff; --sel:#22324d; --bad:#ff7b72; }
   * { box-sizing:border-box; }
@@ -17,13 +19,14 @@
   header h1 { font-size:17px; margin:0; }
   header a { color:var(--accent); text-decoration:none; }
   .layout { flex:1; display:grid; grid-template-columns:220px 320px minmax(0,1fr); grid-template-rows:minmax(0,1fr); min-height:0; }
-  aside { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--panel); }
+  aside { border-inline-end:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--panel); }
   #bouquets { overflow-y:auto; padding:6px 0; }
-  .bq { display:flex; gap:8px; align-items:baseline; width:100%; padding:8px 12px; border:0; border-left:3px solid transparent;
-        background:none; color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+  .bq { display:flex; gap:8px; align-items:baseline; width:100%; padding:8px 12px; border:0; border-inline-start:3px solid transparent;
+        background:none; color:var(--ink); font:inherit; text-align:start; cursor:pointer; }
   .bq:hover { background:#1f252e; }
-  .bq.sel { background:var(--sel); border-left-color:var(--accent); }
+  .bq.sel { background:var(--sel); border-inline-start-color:var(--accent); }
   .bq .bname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  [dir=rtl] .bq .bname, [dir=rtl] .ch .now { text-align:right; }
   .bq .count { color:var(--muted); font-size:12px; }
   .col-head { padding:10px 12px 6px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
   .controls { padding:10px; display:grid; gap:8px; border-bottom:1px solid var(--line); }
@@ -52,16 +55,16 @@
            border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); resize:vertical; }
   .info .title { font-size:18px; font-weight:600; }
   .info .epg { color:var(--muted); }
-  .info .right { margin-left:auto; display:flex; gap:10px; align-items:center; }
+  .info .right { margin-inline-start:auto; display:flex; gap:10px; align-items:center; }
   .info select { width:auto; }
   .err { color:var(--bad); }
   @media (max-width: 760px) {
     .layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
     main { order:1; } #lists { order:2; } #channels { order:3; }
-    aside { border-right:0; }
+    aside { border-inline-end:0; }
     #lists .col-head { display:none; }
     #bouquets { display:flex; overflow-x:auto; padding:0; border-bottom:1px solid var(--line); }  /* a row of tabs */
-    .bq { width:auto; flex:none; border-left:0; border-bottom:3px solid transparent; }
+    .bq { width:auto; flex:none; border-inline-start:0; border-bottom:3px solid transparent; }
     .bq.sel { border-bottom-color:var(--accent); }
     .stage { flex:none; aspect-ratio:16/9; }
   }
@@ -176,9 +179,9 @@ function renderBouquets() {
   for (const b of bouquets) {
     const btn = document.createElement('button');
     btn.className = 'bq' + (b.file === listFile ? ' sel' : '');
-    btn.title = b.name;
+    btn.title = isolate(b.name);
     if (b.file === listFile) btn.setAttribute('aria-current', 'true');
-    btn.append(Object.assign(document.createElement('span'), { className: 'bname', textContent: b.name }),
+    btn.append(Object.assign(document.createElement('span'), { className: 'bname', dir: 'auto', textContent: b.name }),
                Object.assign(document.createElement('span'), { className: 'count', textContent: b.channels }));
     btn.onclick = () => { if (b.file !== listFile) loadBouquet(b.file); };
     nav.append(btn);
@@ -222,7 +225,7 @@ function setHash(replace) {
   } else if (current && current.name === current.ref) {
     p.delete('list'); p.set('ref', current.ref);  // linked, not in a list
   }
-  document.title = (current ? current.name + ' — ' : '') + 'Watch — BoxDeck';
+  document.title = (current ? current.name + ' — ' : '') + T`Watch` + ' — BoxDeck';
   const h = p.toString();
   if (location.hash.slice(1) === h) return;
   history[replace ? 'replaceState' : 'pushState'](null, '', '#' + h);
@@ -255,10 +258,10 @@ async function api(path) {
   const d = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
   if (r.status === 401 && d.login)  // logged out meanwhile: log in, then back here
     location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
-  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  if (!r.ok) throw new Error(tr(d.error) || ('HTTP ' + r.status));
   return d;
 }
-const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hm = t => new Date(t * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 function setOverlay(text, isErr) { overlay.textContent = text || ''; overlay.className = isErr ? 'err' : ''; overlay.style.display = text ? '' : 'none'; }
 function progress(e) { const now = Date.now() / 1000; return Math.max(0, Math.min(100, (now - e.begin) * 100 / e.duration)); }
 
@@ -271,14 +274,14 @@ function renderList() {
     if (it.type === 'section') { if (!q) pendingSection = it.name; continue; }
     if (!it.available) continue;  // not in the channel list: nothing to play
     if (q && !it.name.toLowerCase().includes(q) && !(it.now && it.now.title.toLowerCase().includes(q))) continue;
-    if (pendingSection) { list.append(Object.assign(document.createElement('div'), { className: 'section', textContent: pendingSection })); pendingSection = null; }
+    if (pendingSection) { list.append(Object.assign(document.createElement('div'), { className: 'section', textContent: isolate(pendingSection) })); pendingSection = null; }
     const row = document.createElement('div');
     row.className = 'ch' + (it.available ? '' : ' na') + (current && current.ref === it.ref ? ' sel' : '');
-    row.title = it.available ? '' : 'Not in the channel list (no longer broadcast here, or satellite not received)';
-    const name = Object.assign(document.createElement('div'), { className: 'name', textContent: it.name });
+    row.title = it.available ? '' : T`Not in the channel list (no longer broadcast here, or satellite not received)`;
+    const name = Object.assign(document.createElement('div'), { className: 'name', textContent: isolate(it.name) });
     row.append(name);
     if (it.now) {
-      row.append(Object.assign(document.createElement('div'), { className: 'now', textContent: `${hm(it.now.begin)} ${it.now.title}` }));
+      row.append(Object.assign(document.createElement('div'), { className: 'now', dir: 'auto', textContent: `${hm(it.now.begin)} ${it.now.title}` }));
       const p = document.createElement('div'); p.className = 'prog';
       const b = document.createElement('div'); b.style.width = progress(it.now) + '%'; p.append(b); row.append(p);
     }
@@ -308,22 +311,22 @@ async function showEpg() {
   if (!current) return;
   try {
     const d = await api('epg?ref=' + encodeURIComponent(current.ref));
-    if (d.name && current.name === current.ref) { current.name = d.name; document.getElementById('ch-name').textContent = d.name; }
-    document.getElementById('ch-now').textContent = d.now ? `Now ${hm(d.now.begin)}–${hm(d.now.begin + d.now.duration)}  ${d.now.title}` : 'No programme information';
-    document.getElementById('ch-next').textContent = d.next ? `Next ${hm(d.next.begin)}  ${d.next.title}` : '';
+    if (d.name && current.name === current.ref) { current.name = d.name; document.getElementById('ch-name').textContent = isolate(d.name); }
+    document.getElementById('ch-now').textContent = d.now ? T`Now ${hm(d.now.begin)}–${hm(d.now.begin + d.now.duration)}  ${d.now.title}` : T`No programme information`;
+    document.getElementById('ch-next').textContent = d.next ? T`Next ${hm(d.next.begin)}  ${d.next.title}` : '';
   } catch (e) {}
 }
 
 function play(it) {
   current = it;
   localStorage.setItem('ts.channel', it.ref);
-  document.getElementById('ch-name').textContent = it.name;
+  document.getElementById('ch-name').textContent = isolate(it.name);
   document.getElementById('ch-now').textContent = ''; document.getElementById('ch-next').textContent = '';
   renderList(); showEpg(); setHash();
   clearInterval(epgTimer); epgTimer = setInterval(showEpg, 60000);
   stopPlayer();
-  if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) { setOverlay('This browser cannot play live streams (no Media Source Extensions).', true); return; }
-  setOverlay('Tuning ' + it.name + '…');
+  if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) { setOverlay(T`This browser cannot play live streams (no Media Source Extensions).`, true); return; }
+  setOverlay(T`Tuning ${it.name}…`);
   const q = document.getElementById('quality').value;
   // absolute URL: the player fetches from a Web Worker, which can't resolve relative URLs
   const url = new URL('stream?ref=' + encodeURIComponent(it.ref) + '&q=' + q, location.href).href;
@@ -352,10 +355,10 @@ function play(it) {
     dbg(`player error: ${type} ${detail} ${JSON.stringify(info)}`);
     errored = true;
     setTimeout(stopPlayer, 0);  // no retries; the message stays until another channel is chosen
-    setOverlay(code === 409 ? 'The receiver is busy (detection or scan running).'
-             : code === 502 ? 'The receiver could not stream this channel (no signal or tuner busy).'
-             : code === 504 ? 'No picture from this channel: it may be encrypted, or have no signal. Trying again can help.'
-             : `Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
+    setOverlay(code === 409 ? T`The receiver is busy (detection or scan running).`
+             : code === 502 ? T`The receiver could not stream this channel (no signal or tuner busy).`
+             : code === 504 ? T`No picture from this channel: it may be encrypted, or have no signal. Trying again can help.`
+             : T`Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
   });
   player.attachMediaElement(video);
   player.load();
@@ -367,7 +370,7 @@ function play(it) {
   });
 }
 let mutedByBrowser = false;
-const soundHint = () => mutedByBrowser && video.muted ? 'Sound off: click the picture to turn it on' : '';
+const soundHint = () => mutedByBrowser && video.muted ? T`Sound off: click the picture to turn it on` : '';
 video.addEventListener('playing', () => { if (!errored) setOverlay(soundHint()); });
 video.addEventListener('volumechange', () => {
   if (!video.muted && mutedByBrowser) { mutedByBrowser = false; if (!errored && !video.paused) setOverlay(''); }
@@ -375,7 +378,7 @@ video.addEventListener('volumechange', () => {
 document.querySelector('.stage').addEventListener('click', e => {
   if (mutedByBrowser && video.muted) { e.preventDefault(); video.muted = false; }  // unmute, don't pause
 }, true);
-video.addEventListener('waiting', () => { if (current && !errored) setOverlay('Buffering…'); });
+video.addEventListener('waiting', () => { if (current && !errored) setOverlay(T`Buffering…`); });
 
 document.getElementById('search').addEventListener('input', renderList);
 document.getElementById('quality').addEventListener('change', e => { localStorage.setItem('ts.quality', e.target.value); if (current) play(current); });
@@ -389,11 +392,13 @@ document.addEventListener('keydown', e => {
 });
 setInterval(() => { const f = listFile; if (f) api('channels?bouquet=' + encodeURIComponent(f)).then(d => { if (f === listFile) { items = d.items; renderList(); } }).catch(() => {}); }, 120000);
 
+translatePage();
+document.title = T`Watch` + ' — BoxDeck';
 (async () => {
   try {
     const qs = (await api('qualities')).qualities;
     const qsel = document.getElementById('quality');
-    for (const q of qs) qsel.append(new Option(q.label, q.id));
+    for (const q of qs) qsel.append(new Option(tr(q.label), q.id));
     qsel.value = localStorage.getItem('ts.quality') || 'hd';
     const b = bouquets = (await api('bouquets')).bouquets;
     const saved = localStorage.getItem('ts.bouquet');
@@ -401,7 +406,7 @@ setInterval(() => { const f = listFile; if (f) api('channels?bouquet=' + encodeU
     applying = true;  // the fragment, if any, decides the list: don't overwrite it yet
     try { if (first) await loadBouquet(first); } finally { applying = false; }
     const st = await api('status');
-    document.getElementById('status').textContent = st.busy ? 'Receiver busy: ' + st.job.kind : '';
+    document.getElementById('status').textContent = st.busy ? T`Receiver busy: ${tr(st.job.kind)}` : '';
     if (await applyHash()) return;  // watch#list/channel (or #ref=...) plays directly
     const last = localStorage.getItem('ts.channel');
     const it = items.find(i => i.ref === last && i.available);

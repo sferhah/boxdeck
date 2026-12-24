@@ -123,7 +123,7 @@ feature, not that it was tried on this receiver.
 | Change root's password, add SSH keys | ✅ | ❌ |
 | **The page** | | |
 | Phones, light and dark | ✅ | ✅ |
-| Languages | ➖ English only | ✅ many |
+| Languages | ➖ English, French, German, Arabic, Kabyle | ✅ many |
 | Where it runs | ➖ tested on one receiver (see above) | ✅ comes with many images |
 
 Timers and editing favourites lists aren't planned here: OpenWebif already does them.
@@ -165,6 +165,7 @@ meanwhile). Or on the TV: Plugin Browser →
 BoxDeck (green: detect, yellow: apply, blue: scan, red: close or cancel the running job). The
 TV screen also shows the page's address as a QR code, to open it on a phone or tablet. The page is
 light or dark as the computer or phone is, or as chosen at the bottom of its menu (kept in that browser).
+Its language works the same way (see [Languages](#languages)).
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
@@ -487,13 +488,39 @@ switch).
 - Saved in `/home/root/boxdeck-signal.jsonl` (one line per reading, written every 10 minutes,
   14 days kept).
 
+### Languages
+
+English, French, German, Kabyle and Arabic (laid out from right to left). The pages follow the browser's
+language, or the one chosen at the bottom of the menu (kept in that browser); the TV screen follows the
+receiver's. A job's log, the channel names and the plugins' own descriptions stay as they are.
+
+To add a language or correct one:
+
+No code to write: a language is one file, and the menu offers the files there are.
+
+1. `python tools/i18n.py --new it` writes `plugin/BoxDeck/lang/it.json`: every English text, with an empty
+   place for its translation. `{0}`, `{1}`… stand for values and tags such as `<b>` stay; their order may
+   change, except in the TV screen's texts. A text left empty shows in English.
+2. Fill in `"name"` at the top with the language's own name (`Italiano`) when it is ready: that puts it in
+   the menu.
+3. `python tools/i18n.py` lists what is missing, no longer used, or has other values than the English.
+   The test suite checks the same, so a text changed in the code can't be forgotten in a language.
+
+To translate in Excel, or to see the languages side by side:
+
+- `python tools/i18n.py --export texts.csv` writes one row per text and one column per language. Add a code to
+  start a new one: `--export texts.csv it`.
+- `python tools/i18n.py --import texts.csv` brings the sheet back into `lang/` (save it as "CSV UTF-8"; commas or
+  semicolons). It says what changed, and writes nothing if something is wrong, such as a lost `{0}`.
+
 ### Files
 
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
   stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
-  `web/watch.html` (Watch page), `web/remote.html` (Remote page).
+  `web/watch.html` (Watch page), `web/remote.html` (Remote page), `lang/` (the translations), `i18n.py` and
+  `web/i18n.js` (which use them, on the TV screen and in the pages).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
   box, restarts the GUI. It stops before uploading if a test or the type check fails.
   `.\deploy.ps1 -NoRestart` skips the restart (changes then load at the next GUI restart).
@@ -523,6 +550,7 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
   (the version is `VERSION` in `core.py`), with Python only.
 - `tools/make_screenshots.py`: makes this page's screenshots (`docs/screenshots/`) from the real pages
   with made-up data, in headless Edge; no receiver needed.
+- `tools/i18n.py`: finds the texts to translate and checks the languages (see Languages).
 - `tools/make_icons.py`: draws the icons (SVG in the script) and renders the PNGs with headless
   Edge: `plugin.png` for the TV's Plugin Browser (150x60, the size the pDreamy-FHD skin's tiles
   show), and in `web/icons/` the page's, Watch's and Remote's icons for the browser tab (SVG) and
