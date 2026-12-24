@@ -1,0 +1,85 @@
+import 'package:material_ui/material_ui.dart';
+
+/// The page's colours (web/watch.html), a little deeper so the picture stands out.
+abstract final class Look {
+  static const back = Color(0xFF0B0E12), panel = Color(0xFF12161C), raised = Color(0xFF1A1F27), hover = Color(0xFF20262F);
+  static const line = Color(0xFF222932), ink = Color(0xFFEDF0F4), muted = Color(0xFF8E97A6), faint = Color(0xFF5E6775);
+  static const accent = Color(0xFF5B9BFF), selected = Color(0xFF1C2B44), web = Color(0xFF4FD1B5), bad = Color(0xFFFF7B72);
+
+  static ThemeData theme() {
+    final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark)
+        .copyWith(primary: accent, surface: panel, onSurface: ink, error: bad);
+    return ThemeData(
+      colorScheme: scheme,
+      scaffoldBackgroundColor: back,
+      fontFamily: 'Segoe UI Variable Text',
+      fontFamilyFallback: const ['Segoe UI', 'Roboto', 'Segoe UI Historic', 'Ebrima', 'Segoe UI Symbol'],
+      splashFactory: NoSplash.splashFactory,
+      hoverColor: hover,
+      focusColor: const Color(0xFF2A3A57),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(6),
+        radius: const Radius.circular(3),
+        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.hovered) ? faint : const Color(0xFF323A46)),
+      ),
+      tooltipTheme: TooltipThemeData(
+        waitDuration: const Duration(milliseconds: 500),
+        decoration: BoxDecoration(color: const Color(0xFF2A313C), borderRadius: BorderRadius.circular(6)),
+        textStyle: const TextStyle(color: ink, fontSize: 12.5),
+      ),
+    );
+  }
+}
+
+/// The direction of a name, by its first letter: Arabic names start at the right.
+TextDirection directionOf(String text) {
+  for (final c in text.runes) {
+    if (c >= 0x590 && c <= 0x8FF || c >= 0xFB1D && c <= 0xFEFC) return TextDirection.rtl;
+    if (c >= 0x41 && c <= 0x5A || c >= 0x61 && c <= 0x7A || c >= 0xC0 && c < 0x590 || c >= 0x2D30 && c <= 0x2D7F) return TextDirection.ltr;
+  }
+  return TextDirection.ltr;
+}
+
+/// One line of text in its own direction, always on the left of its place.
+class Line extends StatelessWidget {
+  const Line(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textDirection: directionOf(text),
+      textAlign: TextAlign.left,
+      style: style);
+}
+
+/// "IPTV", or a satellite's position.
+class SourceBadge extends StatelessWidget {
+  const SourceBadge(this.text, {super.key, this.color = Look.muted});
+  const SourceBadge.iptv({super.key}) : text = 'IPTV', color = Look.web;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+        decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(5)),
+        child: Text(text, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w600, height: 1.3)),
+      );
+}
+
+/// How far a programme is.
+class ProgressLine extends StatelessWidget {
+  const ProgressLine(this.value, {super.key, this.height = 3});
+  final double value, height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(height),
+        child: LinearProgressIndicator(value: value, minHeight: height, backgroundColor: const Color(0x26FFFFFF), color: Look.accent),
+      );
+}
+
+String clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

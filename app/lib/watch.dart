@@ -1,0 +1,346 @@
+/// What is watched, and keeping it playing: no screens here.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'models.dart';
+import 'players/engine.dart';
+import 'relay.dart';
+import 'trace.dart';
+
+enum Phase { idle, tuning, playing, reconnecting, failed }
+
+class WatchController extends ChangeNotifier {
+  WatchController(this.api, this.engine, this.settings, {this.retry = const Duration(seconds: 3)})
+      : relay = StreamRelay(api.client, api.base) {
+    engine.onEnded = _ended;
+    relay.onRefused = (play, status) {
+      if (play != _play) return;
+      _refused = status;
+      _lost(_why(status)); // now: the player would ask again by itself first
+    };
+    engine.volume = muted ? 0 : volume;
+  }
+
+  final BoxDeckApi api;
+  final PlayerEngine engine;
+  final SharedPreferences settings;
+  final StreamRelay relay;
+
+  /// Between two tries of a channel that never played.
+  final Duration retry;
+
+  /// The picture stopped for this long: the connection is made again.
+  static const stalled = Duration(seconds: 6);
+
+  /// A channel that shows nothing after this long won't.
+  static const tooSlow = Duration(seconds: 25);
+  static const tries = 3;
+
+  List<Bouquet> bouquets = [];
+  List<Quality> qualities = [];
+  List<Entry> entries = [];
+  String list = '', query = '';
+  bool loadingList = false;
+
+  /// Why the lists can't be shown; null when all is well.
+  String? trouble;
+
+  Channel? current;
+  Programme? now, next;
+  Phase phase = Phase.idle;
+
+  /// Why the channel doesn't play, while it doesn't.
+  String? reason;
+
+  late double volume = settings.getDouble('volume') ?? 1;
+  late bool muted = settings.getBool('muted') ?? false;
+  late String quality = settings.getString('quality') ?? 'hd';
+
+  int _play = 0, _failures = 0, _drops = 0, _refused = -1;
+  bool _hasPlayed = false, _closed = false;
+  int _lastPosition = 0;
+  final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch();
+  Timer? _tick, _again, _epg, _refresh, _zap;
+
+  Future<void> start() async {
+    await relay.start();
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _watch());
+    _epg = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_loadEpg()));
+    _refresh = Timer.periodic(const Duration(minutes: 2), (_) => unawaited(_reload()));
+    await connect();
+  }
+
+  /// Reads the lists, again and again until the receiver answers; then the last channel plays.
+  Future<void> connect() async {
+    try {
+      final (q, b) = await (api.qualities(), api.bouquets()).wait;
+      if (_closed) return;
+      qualities = q;
+      bouquets = b;
+      trouble = null;
+      if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = q.first.id;
+      final saved = settings.getString('list');
+      if (b.isNotEmpty) await openList(b.any((x) => x.file == saved) ? saved! : b.first.file);
+      if (_closed || current != null) return;
+      final last = settings.getString('channel');
+      final channel = playable.where((c) => c.ref == last).firstOrNull;
+      if (channel != null) play(channel);
+    } on Object catch (e) {
+      if (_closed) return;
+      final error = e is ParallelWaitError<dynamic, (AsyncError?, AsyncError?)> ? (e.errors.$1 ?? e.errors.$2)!.error : e;
+      trouble = '$error';
+      _changed();
+      if (error is! ApiError || !error.login) Timer(const Duration(seconds: 5), () => _closed ? null : unawaited(connect()));
+    }
+  }
+
+  Iterable<Channel> get playable => entries.whereType<Channel>().where((c) => c.available);
+
+  /// The lines to show: what the search finds; a section's title only if a channel follows it.
+  List<Entry> get shown {
+    final q = query.trim().toLowerCase(), out = <Entry>[];
+    Section? title;
+    for (final e in entries) {
+      switch (e) {
+        case Section():
+          title = q.isEmpty ? e : null;
+        case Channel():
+          if (!e.available || q.isNotEmpty && !e.matches(q)) continue;
+          if (title != null) out.add(title);
+          title = null;
+          out.add(e);
+      }
+    }
+    return out;
+  }
+
+  void search(String text) {
+    query = text;
+    _changed();
+  }
+
+  Future<void> openList(String file) async {
+    list = file;
+    entries = [];
+    query = '';
+    loadingList = true;
+    _changed();
+    unawaited(settings.setString('list', file));
+    try {
+      final got = await api.channels(file);
+      if (file != list) return; // another list was chosen meanwhile
+      entries = got;
+      trouble = null;
+    } on ApiError catch (e) {
+      if (file == list) trouble = e.message;
+    }
+    if (file == list) loadingList = false;
+    _changed();
+  }
+
+  Future<void> _reload() async {
+    final file = list;
+    if (file.isEmpty) return;
+    try {
+      final got = await api.channels(file);
+      if (file != list || _closed) return;
+      entries = got;
+      trouble = null;
+      _changed();
+    } on ApiError {
+      // the list on screen is still good
+    }
+  }
+
+  void play(Channel channel) {
+    trace('play ${channel.name}');
+    current = channel;
+    now = channel.now;
+    next = null;
+    _hasPlayed = false;
+    _failures = _drops = 0;
+    reason = null;
+    unawaited(settings.setString('channel', channel.ref));
+    unawaited(_loadEpg());
+    unawaited(_open());
+  }
+
+  /// The next channel of the list, or the one before. Pressed several times quickly, only the last one is tuned.
+  void zap(int step) {
+    final all = playable.toList();
+    if (all.isEmpty) return;
+    final at = all.indexWhere((c) => c.ref == current?.ref);
+    final to = all[at < 0 ? 0 : (at + step) % all.length];
+    current = to;
+    now = to.now;
+    next = null;
+    reason = null;
+    phase = Phase.tuning;
+    _stopStream();
+    _changed();
+    _zap = Timer(const Duration(milliseconds: 350), () => play(to));
+  }
+
+  void setQuality(String id) {
+    if (id == quality) return;
+    quality = id;
+    unawaited(settings.setString('quality', id));
+    final c = current;
+    if (c != null && !c.isIptv) return play(c);
+    _changed();
+  }
+
+  void setVolume(double value) {
+    volume = value.clamp(0.0, 1.0);
+    muted = false;
+    _applyVolume();
+  }
+
+  void toggleMute() {
+    muted = !muted;
+    _applyVolume();
+  }
+
+  void _applyVolume() {
+    engine.volume = muted ? 0 : volume;
+    unawaited(settings.setDouble('volume', volume));
+    unawaited(settings.setBool('muted', muted));
+    _changed();
+  }
+
+  void tryAgain() {
+    final c = current;
+    if (c != null) play(c);
+  }
+
+  Future<void> _loadEpg() async {
+    final c = current;
+    if (c == null) return;
+    try {
+      final (a, b) = await api.epg(c.ref);
+      if (c.ref != current?.ref || _closed) return;
+      now = a;
+      next = b;
+      _changed();
+    } on ApiError {
+      // no programme information is no reason to disturb
+    }
+  }
+
+  // ---------------------------------------------------------------- keeping it playing
+
+  void _stopStream() {
+    _play++;
+    _again?.cancel();
+    _zap?.cancel();
+    _sinceStart.stop();
+    relay.stop();
+    unawaited(engine.stop());
+  }
+
+  Future<void> _open() async {
+    final channel = current;
+    if (channel == null || _closed) return;
+    _stopStream();
+    final play = _play;
+    phase = _hasPlayed ? Phase.reconnecting : Phase.tuning;
+    _refused = -1;
+    _lastPosition = 0;
+    _sinceStart
+      ..reset()
+      ..start();
+    _changed();
+    try {
+      final path = await api.streamPath(channel, quality);
+      if (play != _play) return;
+      await engine.open(relay.play(play, path));
+    } on ApiError catch (e) {
+      if (play == _play) _lost(e.message);
+    } on Object catch (e) {
+      if (play == _play) _lost('Playback error: $e');
+    }
+  }
+
+  void _ended() => _lost(_why(_refused));
+
+  void _watch() {
+    if (!_sinceStart.isRunning) return;
+    final at = engine.position;
+    if (at != _lastPosition) {
+      final moved = at > _lastPosition && _lastPosition > 0;
+      _lastPosition = at;
+      _sinceMove
+        ..reset()
+        ..start();
+      if (moved && phase != Phase.playing) {
+        phase = Phase.playing;
+        trace('playing after ${_sinceStart.elapsedMilliseconds} ms');
+        _hasPlayed = true;
+        _failures = 0;
+        reason = null;
+        _changed();
+      }
+    } else if (phase == Phase.playing ? _sinceMove.elapsed > stalled : _sinceStart.elapsed > tooSlow) {
+      _lost(_why(_refused));
+    }
+    if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
+  }
+
+  /// The stream is gone. A channel that has played comes back by itself, however long it takes; one that never
+  /// did is tried [tries] times, so it doesn't hold the tuner for nothing.
+  void _lost(String why) {
+    if (!_sinceStart.isRunning) return;
+    _stopStream();
+    final play = _play;
+    trace('lost: $why');
+    reason = why;
+    Duration wait;
+    if (_hasPlayed) {
+      phase = Phase.reconnecting;
+      wait = Duration(milliseconds: const [300, 1000, 2000, 4000, 8000][_drops.clamp(0, 4)]);
+      _drops++;
+    } else if (++_failures >= tries) {
+      phase = Phase.failed;
+      return _changed();
+    } else {
+      phase = Phase.tuning;
+      wait = retry;
+    }
+    _changed();
+    _again = Timer(wait, () {
+      if (play == _play) unawaited(_open());
+    });
+  }
+
+  static String _why(int status) => switch (status) {
+        -1 => 'The stream stopped',
+        0 => 'The receiver can\'t be reached',
+        401 => 'The receiver asks for a password',
+        409 => 'The receiver is busy (detection or scan running).',
+        502 => 'The receiver could not stream this channel (no signal or tuner busy).',
+        504 => 'No picture from this channel: it may be encrypted, or have no signal.',
+        _ => 'The receiver refused this channel (error $status)',
+      };
+
+  void _changed() {
+    if (!_closed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    for (final t in [_tick, _again, _epg, _refresh, _zap]) {
+      t?.cancel();
+    }
+    relay.stop();
+    unawaited(relay.dispose());
+    unawaited(engine.dispose());
+    api.close();
+    super.dispose();
+  }
+}

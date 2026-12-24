@@ -1,0 +1,255 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../watch.dart';
+import 'logo.dart';
+import 'theme.dart';
+
+/// The picture, what is happening to it, and its controls, which hide while nobody moves the mouse.
+class Stage extends StatefulWidget {
+  const Stage(this.watch, {super.key, required this.full, required this.onFull});
+  final WatchController watch;
+  final bool full;
+  final VoidCallback onFull;
+
+  @override
+  State<Stage> createState() => _StageState();
+}
+
+class _StageState extends State<Stage> {
+  bool _controls = false;
+  Timer? _hide;
+  String? _channel;
+
+  WatchController get watch => widget.watch;
+
+  void _show([Duration time = const Duration(seconds: 3)]) {
+    _hide?.cancel();
+    _hide = Timer(time, () {
+      if (mounted) setState(() => _controls = false);
+    });
+    if (!_controls) setState(() => _controls = true);
+  }
+
+  @override
+  void didUpdateWidget(Stage old) {
+    super.didUpdateWidget(old);
+    // full screen: a new channel says its name for a moment
+    if (widget.full && _channel != watch.current?.ref) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _show(const Duration(seconds: 4));
+      });
+    }
+    _channel = watch.current?.ref;
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: widget.full && !_controls ? SystemMouseCursors.none : MouseCursor.defer,
+        onHover: (_) => _show(),
+        onExit: (_) => widget.full ? null : setState(() => _controls = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _show,
+          onDoubleTap: widget.onFull,
+          child: ColoredBox(
+            color: Colors.black,
+            child: Stack(fit: StackFit.expand, children: [
+              watch.engine.view(),
+              _Status(watch),
+              IgnorePointer(
+                ignoring: !_controls,
+                child: AnimatedOpacity(
+                  opacity: _controls ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Align(alignment: Alignment.bottomCenter, child: _bar(context)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _bar(BuildContext context) => Container(
+        padding: EdgeInsets.fromLTRB(widget.full ? 36 : 16, 60, widget.full ? 28 : 10, widget.full ? 26 : 8),
+        decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (widget.full) Expanded(child: NowPlaying(watch, big: true)) else const Spacer(),
+          const SizedBox(width: 16),
+          IconButton(onPressed: () => watch.zap(-1), tooltip: 'Previous channel (Page Up)', icon: const Icon(Icons.keyboard_arrow_up_rounded)),
+          IconButton(onPressed: () => watch.zap(1), tooltip: 'Next channel (Page Down)', icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+          IconButton(
+              onPressed: watch.toggleMute,
+              tooltip: watch.muted ? 'Sound on (M)' : 'Sound off (M)',
+              icon: Icon(watch.muted || watch.volume == 0
+                  ? Icons.volume_off_rounded
+                  : watch.volume < .5
+                      ? Icons.volume_down_rounded
+                      : Icons.volume_up_rounded)),
+          SizedBox(
+            width: 110,
+            height: 40,
+            child: SliderTheme(
+              data: const SliderThemeData(
+                trackHeight: 3,
+                thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
+                activeTrackColor: Colors.white,
+                thumbColor: Colors.white,
+                inactiveTrackColor: Color(0x4DFFFFFF),
+              ),
+              child: Slider(
+                  value: watch.muted ? 0 : watch.volume,
+                  onChanged: (v) {
+                    _show();
+                    watch.setVolume(v);
+                  }),
+            ),
+          ),
+          IconButton(
+              onPressed: widget.onFull,
+              tooltip: widget.full ? 'Leave full screen (Esc)' : 'Full screen (F)',
+              icon: Icon(widget.full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded)),
+        ]),
+      );
+}
+
+/// Over the picture: tuning, reconnecting, or why it doesn't play.
+class _Status extends StatelessWidget {
+  const _Status(this.watch);
+  final WatchController watch;
+
+  @override
+  Widget build(BuildContext context) {
+    final channel = watch.current, reason = watch.reason;
+    final Widget? body = switch (watch.phase) {
+      Phase.idle => watch.trouble != null
+          ? _box(const _Spinner(), watch.trouble!, 'Trying again until it answers')
+          : _box(const Icon(Icons.live_tv_rounded, size: 40, color: Look.faint), 'Choose a channel', null),
+      Phase.tuning => _box(const _Spinner(), channel?.title ?? '', reason == null ? 'Tuning…' : '$reason\nTrying again…'),
+      Phase.reconnecting => _box(const _Spinner(), 'Reconnecting…', reason),
+      Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', reason,
+          button: FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Try again'))),
+      Phase.playing => null,
+    };
+    if (body == null) {
+      return ValueListenableBuilder(
+        valueListenable: watch.engine.picture,
+        builder: (_, size, _) => size != null || channel == null
+            ? const SizedBox()
+            : Center(child: _Appear(child: ChannelLogo(channel, watch.api.base, width: 190, height: 124))), // a radio
+      );
+    }
+    return Center(child: body);
+  }
+
+  Widget _box(Widget top, String title, String? more, {Widget? button}) => Container(
+        constraints: const BoxConstraints(maxWidth: 440),
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
+        decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(14)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          top,
+          const SizedBox(height: 16),
+          Text(title, textAlign: TextAlign.center, textDirection: directionOf(title), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+          if (more != null) ...[
+            const SizedBox(height: 6),
+            Text(more, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Color(0xFFB4BCC9), height: 1.45)),
+          ],
+          if (button != null) ...[const SizedBox(height: 18), button],
+        ]),
+      );
+}
+
+/// Shown only after a moment: a television's picture comes just after its sound.
+class _Appear extends StatefulWidget {
+  const _Appear({required this.child});
+  final Widget child;
+
+  @override
+  State<_Appear> createState() => _AppearState();
+}
+
+class _AppearState extends State<_Appear> {
+  bool _on = false;
+  late final Timer _timer = Timer(const Duration(seconds: 2), () => setState(() => _on = true));
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(opacity: _on ? 1 : 0, duration: const Duration(milliseconds: 300), child: widget.child);
+}
+
+class _Spinner extends StatelessWidget {
+  const _Spinner();
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox.square(dimension: 30, child: CircularProgressIndicator(strokeWidth: 2.6, color: Look.accent));
+}
+
+/// The channel, its programme now and the next one.
+class NowPlaying extends StatelessWidget {
+  const NowPlaying(this.watch, {super.key, this.big = false});
+  final WatchController watch;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = watch.current, now = watch.now, next = watch.next, time = DateTime.now();
+    if (c == null) return const SizedBox();
+    // always as high as with a programme: the picture above must not move when one arrives
+    return ConstrainedBox(constraints: BoxConstraints(minHeight: big ? 84 : 76), child: Row(children: [
+      ChannelLogo(c, watch.api.base, width: big ? 104 : 88, height: big ? 68 : 58),
+      const SizedBox(width: 18),
+      Expanded(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            if (c.number != null)
+              Padding(padding: const EdgeInsets.only(right: 9), child: Text('${c.number}', style: TextStyle(fontSize: big ? 20 : 17, color: Look.muted))),
+            Flexible(child: Line(c.title, style: TextStyle(fontSize: big ? 24 : 19, fontWeight: FontWeight.w700, height: 1.25))),
+            const SizedBox(width: 10),
+            if (c.isIptv) const SourceBadge.iptv() else if (c.position != null) SourceBadge(c.position!),
+          ]),
+          const SizedBox(height: 4),
+          if (now == null)
+            const Text('No programme information', style: TextStyle(fontSize: 13, color: Look.faint))
+          else ...[
+            Line(now.title, style: TextStyle(fontSize: big ? 16 : 14.5, color: const Color(0xFFD5DAE2))),
+            const SizedBox(height: 7),
+            Row(children: [
+              Text(clock(now.begin), style: _small),
+              const SizedBox(width: 10),
+              Flexible(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: ProgressLine(now.progress(time)))),
+              const SizedBox(width: 10),
+              Text(clock(now.end), style: _small),
+              if (next != null) ...[
+                const SizedBox(width: 22),
+                Text('Next ${clock(next.begin)}  ', style: _small),
+                Flexible(child: Line(next.title, style: _small)),
+              ],
+            ]),
+          ],
+        ]),
+      ),
+    ]));
+  }
+
+  static const _small = TextStyle(fontSize: 12.5, color: Look.muted, fontFeatures: [FontFeature.tabularFigures()]);
+}

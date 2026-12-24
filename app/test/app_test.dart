@@ -1,0 +1,271 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:boxdeck_app/api.dart';
+import 'package:boxdeck_app/models.dart';
+import 'package:boxdeck_app/players/engine.dart';
+import 'package:boxdeck_app/relay.dart';
+import 'package:boxdeck_app/watch.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const master = '''
+#EXTM3U
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="fr",URI="sub.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="fr",URI="audio.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,AUDIO="a",SUBTITLES="s"
+big.m3u8
+#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9,BANDWIDTH=3000000,RESOLUTION=1280x720,AUDIO="a",SUBTITLES="s"
+mid.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,AUDIO="a",SUBTITLES="s"
+low.m3u8
+''';
+
+/// A receiver with two channels; [stream] says what /stream does.
+class Receiver {
+  late HttpServer server;
+  late Future<void> Function(HttpRequest) stream;
+  int streams = 0;
+  Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
+
+  Future<void> start() async {
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((r) async {
+      final json = switch (r.uri.path) {
+        '/api/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}]},
+        '/api/bouquets' => {'bouquets': [{'file': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'iptv': 0}]},
+        '/api/channels' => {
+            'items': [
+              {'type': 'section', 'name': '-- Empty --'},
+              {'type': 'section', 'name': '-- All --'},
+              {'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true, 'number': 1, 'sat': 3530},
+              {'type': 'channel', 'ref': '1:0:1:2:2:3:4:0:0:0:', 'name': 'Two', 'available': true, 'number': 2, 'sat': 192},
+              {'type': 'channel', 'ref': '1:0:1:3:2:3:4:0:0:0:', 'name': 'Gone', 'available': false},
+            ]
+          },
+        '/api/epg' => {'now': null, 'next': null},
+        _ => null,
+      };
+      if (json != null) {
+        r.response.write(jsonEncode(json));
+        await r.response.close();
+        return;
+      }
+      streams++;
+      await stream(r);
+    });
+  }
+}
+
+/// Reads the stream as a player would: it "plays" while bytes come, and asks once more when refused.
+class FakeEngine extends PlayerEngine {
+  int opened = 0;
+  HttpClient? _client;
+  int _position = 0;
+
+  @override
+  Future<void> open(String url) async {
+    opened++;
+    final client = _client = HttpClient();
+    unawaited(() async {
+      try {
+        var r = await (await client.getUrl(Uri.parse(url))).close();
+        if (r.statusCode >= 400) r = await (await client.getUrl(Uri.parse(url))).close();
+        if (r.statusCode == 200) await r.forEach((b) => _position += b.length);
+      } on Object {
+        // cut
+      }
+      if (_client == client) onEnded?.call();
+    }());
+  }
+
+  @override
+  Future<void> stop() async {
+    final c = _client;
+    _client = null;
+    _position = 0;
+    c?.close(force: true);
+  }
+
+  @override
+  int get position => _position;
+  @override
+  set volume(double value) {}
+  @override
+  Widget view() => const SizedBox();
+  @override
+  Future<void> dispose() => stop();
+}
+
+Future<void> until(bool Function() ok, {int seconds = 10}) async {
+  final t = Stopwatch()..start();
+  while (!ok()) {
+    if (t.elapsed.inSeconds >= seconds) fail('it did not happen in $seconds s');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+void main() {
+  group('addresses', () {
+    test('as people type them', () {
+      expect('${parseAddress(' 192.168.1.20 ')}', 'http://192.168.1.20:8099/');
+      expect('${parseAddress('box.local:80')}', 'http://box.local/');
+      expect('${parseAddress('https://tv.example/watch#x')}', 'https://tv.example:8443/');
+      expect('${parseAddress('https://tv.example:443')}', 'https://tv.example/');
+      for (final bad in ['', 'a b', 'ftp://x', 'http://', 'http://me:pw@x']) {
+        expect(parseAddress(bad), null, reason: bad);
+      }
+    });
+  });
+
+  group('names', () {
+    test('without their decoration', () {
+      expect(tidy('★★★★★★★|| Quran  Abdul Basit ||★★★★★★★'), 'Quran Abdul Basit');
+      expect(tidy('7,0W - Fav Nilesat Mix'), '7,0W - Fav Nilesat Mix');
+      expect(tidy('★★'), '★★');
+    });
+    test('a satellite position and logos', () {
+      final c = Channel({'ref': '1:0:19:51C:D:800:DCA0000:0:0:0:', 'name': 'x', 'sat': 3530});
+      expect(c.position, '7.0°W');
+      expect(c.logos, ['1_0_19_51C_D_800_DCA0000_0_0_0.png', '1_0_1_51C_D_800_DCA0000_0_0_0.png', 'x.png']);
+      expect(Channel({'ref': 'iptv:a', 'name': 'Ciné+ Émotion HD'}).logos, ['cineplusemotionhd.png', 'cineplusemotion.png']);
+      expect(Channel({'ref': 'iptv:a', 'name': 'الجزيرة'}).logos, isEmpty);
+    });
+  });
+
+  group('playlists', () {
+    test('one quality, its sound, no subtitles', () {
+      final out = oneQuality(master);
+      expect(out, contains('mid.m3u8'));
+      expect(out, contains('audio.m3u8'));
+      for (final no in ['big.m3u8', 'low.m3u8', 'SUBTITLES', 'sub.m3u8']) {
+        expect(out, isNot(contains(no)));
+      }
+    });
+    test('without sizes, by the bit rate; all too big, the smallest', () {
+      String list(List<int> rates) => '#EXTM3U\n${[for (final r in rates) '#EXT-X-STREAM-INF:BANDWIDTH=$r\n$r.m3u8'].join('\n')}\n';
+      expect(oneQuality(list([600000, 3300000, 9000000])), contains('3300000.m3u8'));
+      expect(oneQuality(list([9000000, 6000000])), contains('6000000.m3u8'));
+    });
+    test('a list of pieces is left alone', () {
+      const pieces = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n';
+      expect(oneQuality(pieces), pieces);
+    });
+  });
+
+  group('watching', () {
+    late Receiver box;
+    late FakeEngine engine;
+    late WatchController watch;
+
+    Future<void> send(HttpRequest r, {int? packets}) async {
+      r.response.bufferOutput = false;
+      for (var i = 0; packets == null || i < packets; i++) {
+        r.response.add(List.filled(188, 0x47));
+        await r.response.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      box = Receiver();
+      await box.start();
+      engine = FakeEngine();
+      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100));
+    });
+    tearDown(() async {
+      watch.dispose();
+      await box.server.close(force: true);
+    });
+
+    Channel channel(String name) => watch.playable.firstWhere((c) => c.name == name);
+
+    test('the lists: no empty section, nothing that is not broadcast, and the search', () async {
+      await watch.start();
+      expect(watch.bouquets.single.title, 'News');
+      expect(watch.shown.map((e) => e.name), ['-- All --', 'One', 'Two']);
+      watch.search('tw');
+      expect(watch.shown.map((e) => e.name), ['Two']);
+      watch.search('1');
+      expect(watch.shown.map((e) => e.name), ['One']);
+    });
+
+    test('a cut connection comes back by itself', () async {
+      box.stream = (r) async {
+        await send(r, packets: box.streams == 1 ? 20 : null);
+        await r.response.close();
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      await until(() => watch.phase == Phase.reconnecting);
+      await until(() => watch.phase == Phase.playing);
+      expect(box.streams, 2);
+    });
+
+    test('a connection that goes silent is ended, and made again', () async {
+      box.stream = (r) async {
+        await send(r, packets: box.streams == 1 ? 20 : null);
+        await Completer<void>().future; // open, and nothing more
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      await until(() => box.streams == 2 && watch.phase == Phase.playing, seconds: 12);
+    }, timeout: const Timeout(Duration(seconds: 25)));
+
+    test('a refused channel says why, and is not tried for ever', () async {
+      box.stream = (r) async {
+        r.response.statusCode = 504;
+        await r.response.close();
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.failed);
+      expect(watch.reason, contains('encrypted'));
+      expect(box.streams, WatchController.tries);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(box.streams, WatchController.tries);
+    });
+
+    test('another channel closes the one before', () async {
+      final ended = Completer<void>();
+      box.stream = (r) async {
+        if (box.streams > 1) return send(r);
+        // the bare connection: Dart's server doesn't tell when the other side leaves
+        r.response.headers.chunkedTransferEncoding = false;
+        r.response.persistentConnection = false;
+        final socket = await r.response.detachSocket();
+        final timer = Timer.periodic(const Duration(milliseconds: 50), (_) => socket.add(List.filled(188, 0x47)));
+        socket.done.ignore();
+        socket.listen((_) {}, onError: (Object _) {}, onDone: () {
+          timer.cancel();
+          socket.destroy();
+          ended.complete();
+        });
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      watch.zap(1);
+      watch.zap(1);
+      watch.zap(1); // pressed quickly: one, two, one, two
+      await until(() => watch.phase == Phase.playing);
+      expect(watch.current!.name, 'Two');
+      expect(box.streams, 2);
+      await ended.future.timeout(const Duration(seconds: 5));
+    });
+
+    test('only this app may read the relay', () async {
+      box.stream = send;
+      await watch.start();
+      final address = Uri.parse(watch.relay.play(7, 'stream?ref=x'));
+      final r = await (await HttpClient().getUrl(address.replace(path: '/guess/7/stream'))).close();
+      expect(r.statusCode, 404);
+      expect(box.streams, 0);
+    });
+  });
+}

@@ -1,0 +1,82 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:fvp/mdk.dart' as mdk;
+
+import '../trace.dart';
+import 'engine.dart';
+
+/// fvp (libmdk). Each stream gets its own player: nothing late from the one before can reach it.
+class FvpEngine extends PlayerEngine {
+  final ValueNotifier<mdk.Player?> _player = ValueNotifier(null);
+  double _volume = 1;
+
+  @override
+  Future<void> open(String url) async {
+    await stop();
+    final p = mdk.Player();
+    _player.value = p;
+    bool current() => _player.value == p;
+    p.volume = _volume;
+    // a live stream: little is read before it starts, and up to 8 s are kept
+    p.setProperty('avformat.analyzeduration', '1000000');
+    p.setProperty('avformat.probesize', '1000000');
+    p.setBufferRange(min: 500, max: 8000);
+    p.onMediaStatus.listen((s) {
+      trace('fvp ${p.hashCode}: ${s.newValue}');
+      if (current() && (s.newValue.test(mdk.MediaStatus.end) || s.newValue.test(mdk.MediaStatus.invalid))) onEnded?.call();
+    });
+    p.media = url;
+    trace('fvp ${p.hashCode}: prepare');
+    final result = await p.prepare();
+    trace('fvp ${p.hashCode}: prepared, $result');
+    if (!current()) return;
+    if (result < 0) return onEnded?.call();
+    p.state = mdk.PlaybackState.playing;
+    unawaited(p.updateTexture());
+    unawaited(p.textureSize.then((size) {
+      trace('fvp ${p.hashCode}: picture $size');
+      if (current()) picture.value = size;
+    }));
+  }
+
+  @override
+  Future<void> stop() async {
+    final p = _player.value;
+    if (p == null) return;
+    _player.value = null;
+    picture.value = null;
+    p.state = mdk.PlaybackState.stopped;
+    trace('fvp ${p.hashCode}: stopped');
+    await p.disposeAsync();
+    trace('fvp ${p.hashCode}: disposed');
+  }
+
+  @override
+  int get position => _player.value?.position ?? 0;
+
+  @override
+  set volume(double value) {
+    _volume = value;
+    _player.value?.volume = value;
+  }
+
+  @override
+  Widget view() => ValueListenableBuilder(
+        valueListenable: _player,
+        builder: (_, player, _) => player == null
+            ? const SizedBox.expand()
+            : ValueListenableBuilder(
+                valueListenable: player.textureId,
+                builder: (_, id, _) => ValueListenableBuilder(
+                  valueListenable: picture,
+                  builder: (_, size, _) => id == null || size == null || size.isEmpty
+                      ? const SizedBox.expand()
+                      : Center(child: AspectRatio(aspectRatio: size.aspectRatio, child: Texture(textureId: id, filterQuality: FilterQuality.medium))),
+                ),
+              ),
+      );
+
+  @override
+  Future<void> dispose() => stop();
+}

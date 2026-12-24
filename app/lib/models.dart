@@ -1,0 +1,124 @@
+/// What BoxDeck's API answers, as the app uses it.
+library;
+
+typedef Json = Map<String, dynamic>;
+
+class Bouquet {
+  Bouquet(Json j)
+      : file = j['file'] as String,
+        name = j['name'] as String? ?? '',
+        channels = j['channels'] as int? ?? 0,
+        iptv = j['iptv'] as int? ?? 0;
+
+  final String file, name;
+  final int channels, iptv;
+
+  bool get onlyIptv => channels > 0 && iptv == channels;
+  String get title => tidy(name);
+}
+
+class Programme {
+  Programme(Json j)
+      : begin = DateTime.fromMillisecondsSinceEpoch(((j['begin'] as num) * 1000).round()),
+        duration = Duration(seconds: (j['duration'] as num? ?? 0).round()),
+        title = j['title'] as String? ?? '';
+
+  static Programme? of(Object? j) => j is Json && j['begin'] is num ? Programme(j) : null;
+
+  final DateTime begin;
+  final Duration duration;
+  final String title;
+
+  DateTime get end => begin.add(duration);
+  double progress(DateTime now) =>
+      duration.inSeconds <= 0 ? 0 : (now.difference(begin).inSeconds / duration.inSeconds).clamp(0.0, 1.0);
+}
+
+/// A line of a favourites list: a channel, or the title of a section.
+sealed class Entry {
+  const Entry(this.name);
+  final String name;
+  String get title => tidy(name);
+
+  static Entry of(Json j) => j['type'] == 'section' ? Section(j['name'] as String? ?? '') : Channel(j);
+}
+
+class Section extends Entry {
+  const Section(super.name);
+}
+
+class Channel extends Entry {
+  Channel(Json j)
+      : ref = j['ref'] as String? ?? '',
+        available = j['available'] == true,
+        number = j['number'] as int?,
+        sat = j['sat'] as int?,
+        now = Programme.of(j['now']),
+        super(j['name'] as String? ?? '');
+
+  final String ref;
+  final bool available;
+  final int? number, sat;
+  final Programme? now;
+
+  bool get isIptv => ref.startsWith('iptv:');
+
+  /// The satellite's position ("7.0°W"), or null.
+  String? get position {
+    final s = sat;
+    if (s == null) return null;
+    return '${((s <= 1800 ? s : 3600 - s) / 10).toStringAsFixed(1)}°${s <= 1800 ? 'E' : 'W'}';
+  }
+
+  /// The names its logo may have in the receiver's folder, the most precise first: the ones BoxDeck itself looks for
+  /// (`_picon` in the plugin's `export.py`).
+  late final List<String> logos = _logos();
+
+  List<String> _logos() {
+    final names = <String>{};
+    final f = ref.split(':').take(10).toList();
+    if (!isIptv && f.length == 10) {
+      names
+        ..add(f.join('_').toUpperCase())
+        ..add([...f.take(2), '1', ...f.skip(3)].join('_').toUpperCase());
+    }
+    final plain = _plain(name);
+    names
+      ..add(plain)
+      ..add(plain.replaceFirst(RegExp(r'(fhd|uhd|hd|sd|4k)$'), ''));
+    return [for (final n in names) if (n.isNotEmpty) '$n.png'];
+  }
+
+  bool matches(String query) =>
+      '$number' == query || name.toLowerCase().contains(query) || (now?.title.toLowerCase().contains(query) ?? false);
+}
+
+class Quality {
+  Quality(Json j) : id = j['id'] as String, label = j['label'] as String? ?? '';
+  final String id, label;
+}
+
+const _accents = {
+  'a': 'àáâãäåāăą', 'c': 'çćĉċč', 'd': 'ď', 'e': 'èéêëēĕėęě', 'g': 'ĝğġģ', 'h': 'ĥ', 'i': 'ìíîïĩīĭį', 'j': 'ĵ', 'k': 'ķ', //
+  'l': 'ĺļľ', 'n': 'ñńņň', 'o': 'òóôõöōŏő', 'r': 'ŕŗř', 's': 'śŝşšș', 't': 'ţťț', 'u': 'ùúûüũūŭůűų', 'w': 'ŵ', 'y': 'ýÿŷ', 'z': 'źżž',
+};
+final _letters = {for (final MapEntry(:key, :value) in _accents.entries) for (final r in value.runes) r: key};
+
+/// A channel's name as logo files write it: "Ciné+ Émotion HD" is "cineplusemotionhd".
+String _plain(String name) => name
+    .toLowerCase()
+    .runes
+    .map((r) => _letters[r] ?? String.fromCharCode(r))
+    .join()
+    .replaceAll('&', 'and')
+    .replaceAll('+', 'plus')
+    .replaceAll('*', 'star')
+    .replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+final _decoration = RegExp(r'^[\s★☆|\-–—=*•_~#]+|[\s★☆|\-–—=*•_~#]+$');
+
+/// A list's name without the stars and bars some lists are decorated with.
+String tidy(String name) {
+  final plain = name.replaceAll(_decoration, '').replaceAll(RegExp(r'\s+'), ' ');
+  return plain.isEmpty ? name : plain;
+}

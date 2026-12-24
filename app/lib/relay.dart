@@ -1,0 +1,199 @@
+/// Between the player and BoxDeck, on this device only. The player's libraries say little when something fails, and
+/// open every quality of an IPTV channel before they show one. So the app fetches the stream itself: it knows
+/// why a channel fails, gives the player one quality, and ends a connection that went silent.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'trace.dart';
+
+/// A master playlist with one quality left: the best up to 720 lines (or 4 Mbit/s where no size is given), without
+/// subtitles, which a player may wait for. Any other playlist comes back as it is.
+String oneQuality(String text) {
+  final lines = const LineSplitter().convert(text);
+  final variants = [for (var i = 0; i < lines.length; i++) if (lines[i].startsWith('#EXT-X-STREAM-INF')) i];
+  if (variants.isEmpty) return text;
+  int number(int i, String pattern) => int.parse(RegExp(pattern).firstMatch(lines[i])?.group(1) ?? '0');
+  int height(int i) => number(i, r'RESOLUTION=\d+x(\d+)');
+  int rate(int i) => number(i, r'[:,]BANDWIDTH=(\d+)');
+  int bySize(int a, int b) => height(a) != height(b) ? height(a) - height(b) : rate(a) - rate(b);
+  final sorted = [...variants]..sort(bySize);
+  final fits = sorted.where((i) => height(i) > 0 ? height(i) <= 720 : rate(i) <= 4000000);
+  final kept = fits.isEmpty ? sorted.first : fits.last;
+  final out = <String>[];
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].contains('TYPE=SUBTITLES')) continue;
+    if (variants.contains(i) && i != kept) {
+      while (i + 1 < lines.length && (lines[i + 1].isEmpty || lines[i + 1].startsWith('#') && !lines[i + 1].startsWith('#EXT'))) {
+        i++;
+      }
+      i++; // the address that goes with it
+      continue;
+    }
+    out.add(i == kept ? lines[i].replaceAll(RegExp(r',SUBTITLES="[^"]*"'), '') : lines[i]);
+  }
+  return '${out.join('\n')}\n';
+}
+
+class StreamRelay {
+  StreamRelay(this.client, this.base, {this.silence = const Duration(seconds: 5)});
+
+  final HttpClient client;
+  final Uri base;
+
+  /// How long a connection that is being read may bring nothing before it is ended.
+  final Duration silence;
+
+  /// The channel's own address was refused: the HTTP code (0: not reached), for the play it belongs to.
+  void Function(int play, int status)? onRefused;
+
+  late HttpServer _server;
+  final String _secret = base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)));
+  int _play = 0;
+  String _main = '';
+  final Set<void Function()> _open = {};
+
+  Future<void> start() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _server.listen((r) => unawaited(_serve(r)));
+  }
+
+  /// A new play of [path] (under [base]): what the one before still had open is closed. The player's address for it.
+  String play(int play, String path) {
+    stop();
+    _play = play;
+    _main = path;
+    return 'http://127.0.0.1:${_server.port}/$_secret/$play/$path';
+  }
+
+  /// Closes every connection, so the receiver frees its tuner at once.
+  void stop() {
+    _play = 0;
+    for (final close in _open.toList()) {
+      close();
+    }
+    _open.clear();
+  }
+
+  Future<void> dispose() async {
+    stop();
+    await _server.close(force: true);
+  }
+
+  Future<void> _serve(HttpRequest request) async {
+    final answer = request.response;
+    final parts = request.uri.path.split('/');
+    final play = parts.length > 3 && parts[1] == _secret ? int.tryParse(parts[2]) : null;
+    if (request.method != 'GET' || play == null || play != _play) return _end(answer, HttpStatus.notFound);
+    final path = parts.skip(3).join('/') + (request.uri.hasQuery ? '?${request.uri.query}' : '');
+    final isMain = path == _main;
+    HttpClientRequest? upstream;
+    trace('relay $play: asked $path');
+    void abort() => upstream?.abort();
+    _open.add(abort);
+    try {
+      upstream = await client.getUrl(base.resolve(path));
+      if (play != _play) {
+        upstream.abort();
+        return;
+      }
+      final range = request.headers.value(HttpHeaders.rangeHeader);
+      if (range != null) upstream.headers.set(HttpHeaders.rangeHeader, range);
+      final got = await upstream.close();
+      trace('relay $play: ${got.statusCode} ${got.headers.value(HttpHeaders.contentTypeHeader)}');
+      if (got.statusCode >= 400) {
+        await got.drain<void>();
+        if (isMain && play == _play) onRefused?.call(play, got.statusCode);
+        return await _end(answer, got.statusCode);
+      }
+      final type = got.headers.value(HttpHeaders.contentTypeHeader) ?? 'application/octet-stream';
+      answer.statusCode = got.statusCode;
+      answer.headers.set(HttpHeaders.contentTypeHeader, type);
+      if (type.toLowerCase().contains('mpegurl')) {
+        answer.write(oneQuality(await got.transform(const Utf8Decoder(allowMalformed: true)).join()));
+        await answer.close();
+        return;
+      }
+      for (final h in [HttpHeaders.contentRangeHeader, HttpHeaders.acceptRangesHeader]) {
+        final v = got.headers.value(h);
+        if (v != null) answer.headers.set(h, v);
+      }
+      answer.contentLength = got.contentLength;
+      answer.bufferOutput = false;
+      final live = _Watched(got, silence);
+      _open.add(live.end);
+      try {
+        await answer.addStream(live.stream);
+      } finally {
+        trace('relay $play: ended after ${live.bytes} bytes');
+        _open.remove(live.end);
+        live.end();
+      }
+      await answer.close();
+    } on Object catch (e) {
+      trace('relay $play: $e');
+      // the receiver went away, or the player did
+      if (upstream == null && isMain && play == _play) onRefused?.call(play, 0);
+      try {
+        (await answer.detachSocket(writeHeaders: false)).destroy();
+      } on Object {
+        await answer.close().catchError((Object _) {});
+      }
+    } finally {
+      _open.remove(abort);
+    }
+  }
+
+  Future<void> _end(HttpResponse answer, int status) async {
+    answer.statusCode = status;
+    await answer.close().catchError((Object _) {});
+  }
+}
+
+/// A connection's bytes, ended when it brings nothing for [silence] while the player waits for them.
+class _Watched {
+  _Watched(Stream<List<int>> source, this.silence) {
+    _out = StreamController<List<int>>(
+      onListen: () {
+        _in = source.listen((data) {
+          _wait();
+          if (bytes == 0) trace('relay: first bytes');
+          bytes += data.length;
+          _out.add(data);
+        }, onError: (Object _) => end(), onDone: end);
+        _wait();
+      },
+      onPause: () {
+        _timer?.cancel();
+        _in?.pause();
+      },
+      onResume: () {
+        _in?.resume();
+        _wait();
+      },
+      onCancel: end,
+    );
+  }
+
+  final Duration silence;
+  int bytes = 0;
+  late final StreamController<List<int>> _out;
+  StreamSubscription<List<int>>? _in;
+  Timer? _timer;
+
+  Stream<List<int>> get stream => _out.stream;
+
+  void _wait() {
+    _timer?.cancel();
+    if (!_out.isClosed) _timer = Timer(silence, end);
+  }
+
+  void end() {
+    _timer?.cancel();
+    unawaited(_in?.cancel());
+    if (!_out.isClosed) unawaited(_out.close());
+  }
+}

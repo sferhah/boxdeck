@@ -1,0 +1,280 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models.dart';
+import '../watch.dart';
+import 'logo.dart';
+import 'theme.dart';
+
+/// The favourites lists, on the left.
+class ListsPanel extends StatefulWidget {
+  const ListsPanel(this.watch, {super.key, required this.onDisconnect});
+  final WatchController watch;
+  final VoidCallback onDisconnect;
+
+  @override
+  State<ListsPanel> createState() => _ListsPanelState();
+}
+
+class _ListsPanelState extends State<ListsPanel> {
+  static const _height = 40.0;
+  final _scroll = ScrollController();
+  String _seen = '';
+
+  WatchController get watch => widget.watch;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The chosen list is in view: at the start, it may be far down.
+  void _follow() {
+    if (_seen == watch.list) return;
+    _seen = watch.list;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = watch.bouquets.indexWhere((b) => b.file == _seen);
+      if (at < 0 || !_scroll.hasClients) return;
+      final view = _scroll.position, top = at * _height;
+      if (top >= view.pixels && top + _height <= view.pixels + view.viewportDimension) return;
+      _scroll.jumpTo((top - (view.viewportDimension - _height) / 2).clamp(0.0, view.maxScrollExtent));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _follow();
+    return ColoredBox(
+        color: Look.panel,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 12, 18),
+            child: Row(children: [
+              const Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('BoxDeck', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
+              IconButton(
+                onPressed: widget.onDisconnect,
+                icon: const Icon(Icons.settings_input_antenna_rounded, size: 18),
+                color: Look.faint,
+                tooltip: 'Receiver: ${watch.api.base.host}',
+              ),
+            ]),
+          ),
+          Expanded(
+            child: ListView.builder(
+              controller: _scroll,
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
+              itemExtent: _height,
+              itemCount: watch.bouquets.length,
+              itemBuilder: (_, i) => _row(watch.bouquets[i]),
+            ),
+          ),
+        ]),
+      );
+  }
+
+  Widget _row(Bouquet b) {
+    final chosen = b.file == watch.list;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Material(
+        color: chosen ? Look.selected : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => watch.openList(b.file),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            child: Row(children: [
+              Icon(b.onlyIptv ? Icons.public_rounded : Icons.satellite_alt_rounded,
+                  size: 15, color: b.onlyIptv ? Look.web : chosen ? Look.accent : Look.faint),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Line(b.title,
+                    style: TextStyle(fontSize: 13.5, fontWeight: chosen ? FontWeight.w600 : FontWeight.w400, color: chosen ? Look.ink : const Color(0xFFC6CCD6))),
+              ),
+              const SizedBox(width: 8),
+              Text('${b.channels}', style: const TextStyle(fontSize: 11.5, color: Look.faint)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The channels of the list, with the search.
+class ChannelsPanel extends StatefulWidget {
+  const ChannelsPanel(this.watch, this.searchFocus, {super.key});
+  final WatchController watch;
+  final FocusNode searchFocus;
+
+  @override
+  State<ChannelsPanel> createState() => _ChannelsPanelState();
+}
+
+class _ChannelsPanelState extends State<ChannelsPanel> {
+  static const _channel = 66.0, _section = 38.0;
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
+  String _seen = '';
+  String? _seenChannel;
+
+  WatchController get watch => widget.watch;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Brings the channel being watched into view when the list or the channel changes, not at each refresh.
+  void _follow(List<Entry> shown) {
+    if (watch.loadingList || _seen == watch.list && _seenChannel == watch.current?.ref) return;
+    final newList = _seen != watch.list;
+    _seen = watch.list;
+    _seenChannel = watch.current?.ref;
+    if (newList) _search.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      final at = shown.indexWhere((e) => e is Channel && e.ref == _seenChannel);
+      if (at < 0) return newList ? _scroll.jumpTo(0) : null;
+      final top = shown.take(at).fold(0.0, (y, e) => y + (e is Section ? _section : _channel));
+      final view = _scroll.position;
+      if (!newList && top >= view.pixels && top + _channel <= view.pixels + view.viewportDimension) return;
+      final to = (top - (view.viewportDimension - _channel) / 2).clamp(0.0, view.maxScrollExtent);
+      newList ? _scroll.jumpTo(to) : _scroll.animateTo(to, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = watch.shown;
+    _follow(shown);
+    final list = watch.bouquets.where((b) => b.file == watch.list).firstOrNull;
+    return ColoredBox(
+      color: const Color(0xFF0F1318),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+          child: Line(list?.title ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+          child: TextField(
+            controller: _search,
+            focusNode: widget.searchFocus,
+            onChanged: watch.search,
+            style: const TextStyle(fontSize: 13.5),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Search channels',
+              hintStyle: const TextStyle(color: Look.faint),
+              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Look.faint),
+              suffixIcon: watch.query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      onPressed: () {
+                        _search.clear();
+                        watch.search('');
+                      }),
+              filled: true,
+              fillColor: Look.raised,
+              contentPadding: const EdgeInsets.symmetric(vertical: 11),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide.none),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: const BorderSide(color: Look.accent)),
+            ),
+          ),
+        ),
+        Expanded(child: _body(shown)),
+      ]),
+    );
+  }
+
+  Widget _body(List<Entry> shown) {
+    if (watch.loadingList && shown.isEmpty) return const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)));
+    if (shown.isEmpty) {
+      return Center(
+          child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(watch.trouble ?? (watch.query.isEmpty ? 'No channel of this list can be received' : 'No channel found'),
+                  textAlign: TextAlign.center, style: const TextStyle(color: Look.muted))));
+    }
+    final now = DateTime.now();
+    // no badge on each channel where all are IPTV
+    final plain = watch.bouquets.where((b) => b.file == watch.list).firstOrNull?.onlyIptv ?? false;
+    return Scrollbar(
+      controller: _scroll,
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.only(bottom: 14),
+        itemCount: shown.length,
+        itemExtentBuilder: (i, _) => i >= shown.length ? null : shown[i] is Section ? _section : _channel,
+        itemBuilder: (_, i) => switch (shown[i]) {
+          final Section s => Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+              child: Line(s.title.toUpperCase(),
+                  style: const TextStyle(fontSize: 11, color: Look.faint, fontWeight: FontWeight.w600, letterSpacing: .8)),
+            ),
+          final Channel c => _ChannelRow(watch, c, now, plain: plain),
+        },
+      ),
+    );
+  }
+}
+
+class _ChannelRow extends StatelessWidget {
+  const _ChannelRow(this.watch, this.channel, this.time, {required this.plain});
+  final bool plain;
+  final WatchController watch;
+  final Channel channel;
+  final DateTime time;
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = channel.ref == watch.current?.ref, now = channel.now;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
+      child: Material(
+        color: chosen ? Look.selected : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          focusColor: chosen ? const Color(0x1AFFFFFF) : null, // still blue
+          onTap: () => watch.play(channel),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              SizedBox(
+                width: 30,
+                child: Text('${channel.number ?? ''}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: chosen ? Look.accent : Look.faint, fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
+              const SizedBox(width: 6),
+              ChannelLogo(channel, watch.api.base),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(child: Line(channel.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                    if (channel.isIptv && !plain) const Padding(padding: EdgeInsets.only(left: 8), child: SourceBadge.iptv()),
+                  ]),
+                  if (now != null) ...[
+                    const SizedBox(height: 1),
+                    Line(now.title, style: const TextStyle(fontSize: 12, color: Look.muted)),
+                    const SizedBox(height: 4),
+                    ProgressLine(now.progress(time), height: 2),
+                  ],
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
