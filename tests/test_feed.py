@@ -1,12 +1,18 @@
 """feed.py: the plugins of the image's package lists, what opkg may do for one of them, installing it."""
 import json
 import os
+import subprocess
+import sys
 import unittest
+from unittest import mock
 
 import boxstubs  # noqa: F401  (the receiver's modules)
-from boxstubs import FakeContainer, Request
-from BoxDeck import core, feed, plugins, web
+from boxstubs import FakeContainer, ROOT, Request
+from BoxDeck import auth, core, feed, ipk, plugins, web
 from test_plugins import Base
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import make_ipk  # noqa: E402
 
 CLOCK = "enigma2-plugin-extensions-permanentclock"
 LIST = """Package: %s
@@ -193,6 +199,156 @@ class Feed(Base):
         d, code = call("POST", "plugins/install", {"package": CLOCK})
         self.assertEqual((code, d["job"]["params"]["action"]), (200, "install"))
         self.assertEqual(call("POST", "plugins/install", {"package": CLOCK})[1], 409)
+
+
+class FromAFile(Base):
+    """A package sent by the browser."""
+    NAME = "enigma2-plugin-extensions-mine"
+
+    def setUp(self):
+        super().setUp()
+        self.saved = {n: getattr(feed, n) for n in ("_free", "_offers", "_sizes", "_read_at", "_reading")}
+        feed._free = lambda: 10 ** 9
+        feed._offers, feed._sizes, feed._read_at, feed._reading = {"x": {}}, {}, feed.time.monotonic(), None
+        feed.incoming.close()
+        self.tree.package("enigma2", ["/usr/bin/enigma2"])
+        patch = mock.patch.object(auth, "check_password", lambda password: password == "right")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        for n, v in self.saved.items():
+            setattr(feed, n, v)
+        super().tearDown()
+
+    def call(self, path, body):
+        req = Request("POST", body=json.dumps(body).encode(), postpath=path.split("/"))
+        return json.loads(web.Api().render(req)), req.code
+
+    def piece(self, token, at, data):
+        req = Request("POST", {"token": token, "at": str(at)}, data, headers={b"content-type": b"application/octet-stream"})
+        return json.loads(web.Upload().render(req)), req.code
+
+    def package(self, name=NAME, files=("Extensions/Mine/plugin.py",), root=plugins.PLUGIN_ROOT, control=None):
+        control = "Package: %s\nVersion: 2.0\n" % name if control is None else control
+        return make_ipk.ar([("debian-binary", b"2.0\n"), ("control.tar.gz", make_ipk.tar_gz({"control": (control.encode(), 0o644)})),
+                            ("data.tar.gz", make_ipk.tar_gz({(root + "/" + f).lstrip("/"): (b"x" * 10, 0o644) for f in files}))])
+
+    def send(self, data, size=700):
+        d, code = self.call("plugins/upload", {"size": len(data), "password": "right"})
+        self.assertEqual(code, 200, d)
+        for at in range(0, len(data), size):
+            self.assertEqual(self.piece(d["token"], at, data[at:at + size])[1], 200)
+        return d["token"]
+
+    def start(self, data, dry=None, retval=0):
+        """Send it, install it, and play the check: ipk.py's own answer, then opkg's."""
+        d, code = self.call("plugins/install", {"upload": self.send(data)})
+        self.assertEqual(code, 200, d)
+        self.job, c = core.controller().job, FakeContainer.last
+        self.assertIn("ipk.py", c.command)
+        self.assertIn("--noaction --force-reinstall --force-downgrade install", c.command)
+        try:
+            info = ipk.read(self.tree.path(feed.FILE))
+        except Exception as e:
+            info, retval = {"error": str(e)}, 1
+        c.output(b"@check 0\n" + json.dumps(info).encode() + b"\n" + (b"Installing %s (2.0) on root\n" % self.NAME.encode() if dry is None else dry))
+        c.closed(retval)
+        return c
+
+    def test_a_new_plugin(self):
+        first = self.start(self.package())
+        c = FakeContainer.last
+        self.assertIsNot(c, first)
+        self.assertNotIn("--noaction", c.command)
+        self.assertNotIn("@backup", c.command)
+        c.output(b"@install 0\n")
+        self.tree.package(self.NAME, [plugins.PLUGIN_ROOT + "/Extensions/Mine/plugin.py"], version="2.0")
+        c.closed(0)
+        self.assertEqual((self.job.state, self.job.message), ("done", "Installed mine. Restart the TV interface to load it."))
+        self.assertEqual(self.job.result["installed"], [self.NAME])
+        self.assertTrue(plugins.summary()["restart_needed"])
+        self.assertFalse(os.path.exists(self.tree.path(feed.FILE)))
+
+    def test_the_lists_are_read_first_if_they_are_old(self):
+        self.assertNotIn(" update", self.start(self.package()).command)
+        FakeContainer.last.closed(1)
+        feed._read_at -= feed.FRESH + 1
+        self.assertIn(" update >/dev/null 2>&1; opkg", self.start(self.package()).command)
+
+    def test_the_version_there_is_backed_up(self):
+        self.tree.packaged("Extensions/Mine", self.NAME)
+        self.start(self.package())
+        c = FakeContainer.last
+        self.assertLess(c.command.index("@backup 0; tar czf"), c.command.index("@install 0"))
+        manifest = plugins._rooted(plugins.BACKUP_DIR + "/" + self.job.result["backups"][0][:-7] + ".json")
+        with open(manifest) as f:
+            d = json.load(f)
+        self.assertEqual((d["package"], d["version"], d["plugins"], d["files"]), (self.NAME, "1.0", ["Extensions/Mine"], 1))
+        c.output(b"@backup 0\n")
+        c.closed(1)
+        self.assertEqual(self.job.message, "A backup failed (exit 1): nothing was changed")
+        self.assertFalse(os.path.exists(manifest))
+
+    def test_a_folder_without_a_package_is_backed_up(self):
+        self.tree.plugin("Extensions/My plugin (1)")
+        self.start(self.package(files=("Extensions/My plugin (1)/plugin.py",)))
+        self.assertRegex(self.job.result["backups"][0], r"^My_plugin__1_-\d{8}-\d{6}\.tar\.gz$")
+
+    def refused(self, why, data, **more):
+        first = self.start(data, **more)
+        self.assertIs(FakeContainer.last, first, "nothing more is run")
+        self.assertEqual(self.job.state, "error")
+        self.assertIn(why, self.job.message)
+        self.assertFalse(os.path.exists(self.tree.path(feed.FILE)))
+
+    def test_what_is_refused(self):
+        self.tree.package("ffmpeg", ["/usr/bin/ffmpeg"])
+        ours = b"Installing %s (2.0) on root\n" % self.NAME.encode()
+        self.refused("also upgrade ffmpeg", self.package(), dry=ours + b"Upgrading ffmpeg from 1 to 2 on root\n")
+        self.refused("also remove ffmpeg", self.package(), dry=ours + b"Removing ffmpeg (1) from root\n")
+        self.refused("also install a kernel", self.package(), dry=ours + b"Installing kernel-5.1 (5) on root\n")
+        self.refused("opkg can't install it", self.package(), dry=b"does not have a compatible architecture\n", retval=255)
+        self.assertTrue(any("compatible architecture" in x for x in self.job.log))
+        self.assertFalse(any('"package"' in x for x in self.job.log))
+        self.refused("it isn't a plugin", self.package("busybox", ("busybox",), "/bin"), dry=b"Installing busybox (2) on root\n")
+        self.refused("it isn't a plugin", self.package("enigma2"), dry=b"Installing enigma2 (2) on root\n")
+        self.refused("how the receiver starts", self.package(files=("STARTUP",), root="/boot"))
+        self.refused("this page depends on it", self.package(files=("Extensions/OpenWebif/plugin.py",)))
+        self.refused("This isn't a plugin package (.ipk)", self.package(control="Version: 1\n"))
+        self.refused("This isn't a plugin package (.ipk)", self.package()[:-300])
+        feed._free = lambda: feed.SPARE
+        self.refused("enough room", self.package())
+
+    def test_boxdeck_itself_is_taken(self):
+        first = self.start(self.package(files=("Extensions/BoxDeck/plugin.py",)))
+        self.assertIsNot(FakeContainer.last, first)
+
+    def test_sending(self):
+        self.assertEqual(self.call("plugins/upload", {"size": 5, "password": "wrong"})[1], 403)
+        self.assertEqual(self.call("plugins/upload", {"size": 5})[1], 403)
+        self.assertEqual(self.call("plugins/upload", {"size": feed.FILE_MAX + 1, "password": "right"})[0]["error"], "The file is too large (100 MB at most)")
+        token = self.call("plugins/upload", {"size": 20, "password": "right"})[0]["token"]
+        self.assertEqual(self.piece(token, 0, b"PK12")[0]["error"], "This isn't a plugin package (.ipk)")
+        self.assertEqual(self.piece("other", 0, ipk.MAGIC)[1], 400)
+        self.assertEqual(self.piece("\u00e9", 0, ipk.MAGIC)[1], 400)
+        self.assertEqual(self.piece(token, 0, ipk.MAGIC)[0], {"received": 8})
+        for wrong in (token, "other", True, [1]):
+            self.assertEqual(self.call("plugins/install", {"upload": wrong})[1], 400)
+        token = self.send(self.package())
+        self.assertEqual(self.call("plugins/install", {"upload": token})[1], 200)
+        self.assertEqual(self.call("plugins/install", {"upload": token})[1], 400, "a token is used once")
+
+    def test_reading_a_package(self):
+        d = ipk.read(self.write(make_ipk.build()[1]))
+        self.assertEqual((d["package"], d["version"], d["plugins"], d["boot"]), (make_ipk.PACKAGE, core.VERSION, ["Extensions/BoxDeck"], []))
+        self.assertGreater(d["size"], 500000)
+        out = subprocess.run([sys.executable, "-I", ipk.__file__, self.write(b"!<arch>\nrubbish")], stdout=subprocess.PIPE)
+        self.assertEqual((out.returncode, list(json.loads(out.stdout))), (1, ["error"]))
+
+    def write(self, data):
+        self.tree.write("/tmp/a.ipk", data)
+        return self.tree.path("/tmp/a.ipk")
 
 
 if __name__ == "__main__":

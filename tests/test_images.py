@@ -97,11 +97,12 @@ class Systems(unittest.TestCase):
         self.patch(slots.tempfile, "mkdtemp", lambda prefix: self.part)
         self.patch(sshkeys, "SSH_DIR", os.path.join(d, "ssh"))
         self.patch(images, "_in_thread", lambda work: work())
-        for state, start in ((images._sizes, {"busy": False, "of": {}, "wanted": True}), (images._upload, {"token": None, "size": 0, "done": 0}),
+        for state, start in ((images._sizes, {"busy": False, "of": {}, "wanted": True}),
                              (images._catalog, {"busy": False, "at": 0.0, "images": [], "error": None}),
                              (images._page, {"busy": False, "at": 0.0, "url": None, "images": [], "hidden": 0, "error": None})):
             state.update(start)
         images._active = None
+        images.incoming.close()
 
     def patch(self, *a, **k):
         p = mock.patch.object(*a, **k)

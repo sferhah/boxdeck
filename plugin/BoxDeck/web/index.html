@@ -295,6 +295,15 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <span class="msg" id="plug-count" role="status"></span>
     </div>
     <p class="hint" id="plug-new-help" hidden>From this image's own package lists. BoxDeck first checks what comes along: a plugin that would change something already installed, or bring a kernel, is refused.</p>
+    <form id="plug-file-form" hidden onsubmit="installPluginFile(event)">
+      <p class="hint">You can also install a plugin from a file (.ipk). It gets full control of the receiver, so only use a file you trust. If the plugin is already installed, it is backed up, then replaced.</p>
+      <div class="row">
+        <label>Plugin file (.ipk) <input type="file" id="plug-file" accept=".ipk"></label>
+        <label>Root password <input type="password" id="plug-pass" autocomplete="current-password"></label>
+        <button id="plug-send">Send and install</button>
+        <span class="msg" id="plug-file-msg" role="status"></span>
+      </div>
+    </form>
     <div class="row">
       <button class="danger" id="plug-remove" onclick="removePlugins()" disabled>Remove ticked</button>
       <button id="plug-restart" onclick="restartGui()" hidden>Restart the TV interface</button>
@@ -1111,7 +1120,7 @@ function renderPlugins() {
   const q = $('plug-search').value.trim().toLowerCase(), system = $('plug-system').checked;
   const has = (...texts) => !q || texts.some(t => (t || '').toLowerCase().includes(q));
   for (const b of $('plug-filter').children) b.setAttribute('aria-pressed', b.dataset.show === show);
-  $('plug-new-help').hidden = show !== 'new';
+  $('plug-new-help').hidden = $('plug-file-form').hidden = show !== 'new';
   $('plug-remove').hidden = !['all', 'installed'].includes(show);
   const along = pluginsAlong(), { of, gone } = sortBackups();
   $('plug-filter').children[2].textContent = T`Removed (${gone.length})`;
@@ -1189,6 +1198,7 @@ function pluginsChanged() {
   const st = document.getElementById('plug-state');
   if (plug.restart && !st.dataset.sticky) { st.textContent = T`Restart the TV interface to update its menus.`; st.className = 'warn'; }
   for (const b of document.querySelectorAll('#plug-list button')) b.disabled = busy;
+  document.getElementById('plug-send').disabled = busy || !!plug.sending;
 }
 async function removePlugins() {
   const ticked = pluginsToRemove();
@@ -1237,6 +1247,22 @@ async function installPlugin(p) {
     renderJob((await api('plugins/install', { package: p.package })).job); poll();
     document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (e) { showError(e); }
+}
+async function installPluginFile(event) {
+  event.preventDefault();
+  const $ = id => document.getElementById(id), msg = $('plug-file-msg'), file = $('plug-file').files[0], password = $('plug-pass').value;
+  const wrong = !file ? T`Choose the plugin file.` : !password ? T`Enter the root password.` : '';
+  msg.className = 'msg bad'; msg.textContent = wrong;
+  if (wrong || plug.sending) return;
+  plug.sending = true; pluginsChanged();
+  try {
+    msg.className = 'msg';
+    const job = (await api('plugins/install', { upload: await sendFile('plugins/upload', file, password, msg) })).job;
+    msg.textContent = $('plug-file').value = $('plug-pass').value = '';
+    renderJob(job); poll();
+    $('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  finally { plug.sending = false; pluginsChanged(); }
 }
 // Restarting the TV interface: a popup follows it. The plugin's start time (gui_started) changes
 // with every restart, so "back" means the status answers with another one; the restart is kept in
@@ -1464,8 +1490,8 @@ async function loadCatalog() {
   fillImages('list', c.images.map(i => ({ url: i.url, system: i.title.split(' ')[0], text: `${i.title}, ${dayOf(i.date)} (${fmtSize(i.size)})` })));
   if (!c.images.length) list.append(el('option', { value: '' }, tr(c.error) || T`None found for this receiver`));
 }
-async function sendImage(file, password, msg) {  // in pieces: the receiver keeps the file in memory
-  const { token, piece } = await api('images/upload', { size: file.size, password });
+async function sendFile(path, file, password, msg) {  // in pieces: the receiver keeps the file in memory
+  const { token, piece } = await api(path, { size: file.size, password });
   for (let at = 0; at < file.size; at += piece) {
     msg.textContent = T`Sending the file: ${Math.floor(100 * at / file.size)}%`;
     const body = await file.slice(at, at + piece).arrayBuffer();
@@ -1504,7 +1530,7 @@ async function saveImage(event) {
     }
     if (what === 'install') {
       body.root_password = document.getElementById('img-samepass').checked; body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked;
-      if (from === 'file') body.upload = await sendImage(file, password, msg); else body.url = v('img-' + from);
+      if (from === 'file') body.upload = await sendFile('images/upload', file, password, msg); else body.url = v('img-' + from);
     }
     const job = (await api('images/' + what, body)).job;
     openImageForm(null);

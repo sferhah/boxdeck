@@ -349,15 +349,62 @@ def _archive_paths(base: str) -> tuple[str, str, str]:
 def command(units: list[_Unit], stamp: str) -> str:
     """Back up every unit, then remove them in order; "@backup N" and "@remove N" mark the steps.
     Nothing is removed unless every backup worked."""
+    steps = _backup_steps(units, stamp)
+    for i, u in enumerate(units):
+        steps.append("echo @remove %d; %s || exit 2" % (i, u["remove"]))
+    return "(%s) </dev/null 2>&1" % "; ".join(steps)
+
+
+def _backup_steps(units: list[_Unit], stamp: str) -> list[str]:
+    """The commands that archive the units: exit 1 if one fails."""
     folder = _rooted(BACKUP_DIR)
     steps = ["mkdir -p %s || exit 1" % shlex.quote(folder)]
     for i, u in enumerate(units):
         archive, _, listing = _archive_paths(os.path.join(folder, "%s-%s" % (u["label"], stamp)))
         steps.append("echo @backup %d; tar czf %s -C %s -T %s || exit 1; rm -f %s"
                      % (i, shlex.quote(archive), shlex.quote(ROOT), shlex.quote(listing), shlex.quote(listing)))
-    for i, u in enumerate(units):
-        steps.append("echo @remove %d; %s || exit 2" % (i, u["remove"]))
-    return "(%s) </dev/null 2>&1" % "; ".join(steps)
+    return steps
+
+
+def _prepare_backups(units: list[_Unit], titles: dict[str, str], stamp: str) -> list[str]:
+    """Write what _backup_steps needs, and the manifests; gives the archives' names."""
+    folder = _rooted(BACKUP_DIR)
+    os.makedirs(folder, exist_ok=True)
+    archives = []
+    for u in units:
+        archive, manifest, listing = _archive_paths(os.path.join(folder, "%s-%s" % (u["label"], stamp)))
+        present = [f.lstrip("/") for f in u["files"] if os.path.lexists(_rooted(f))]
+        with open(listing, "w", encoding="utf-8") as f:
+            f.write("".join(p + "\n" for p in present))
+        with open(manifest, "w", encoding="utf-8") as f:
+            json.dump({"label": u["label"], "package": u["package"], "version": u["version"],
+                       "plugins": u["plugins"], "titles": [titles.get(i, i) for i in u["plugins"]],
+                       "files": len(present), "created": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
+        archives.append(os.path.basename(archive))
+    return archives
+
+
+def _drop_backups(units: list[_Unit], stamp: str) -> None:
+    """Remove those of a run that changed nothing."""
+    for u in units:
+        for path in _archive_paths(os.path.join(_rooted(BACKUP_DIR), "%s-%s" % (u["label"], stamp))):
+            if os.path.exists(path):
+                os.remove(path)
+
+
+def replaced(package: str, ids: list[str]) -> tuple[list[_Unit], dict[str, str]]:
+    """What installing this package with these plugin folders replaces, to back up first: the package if
+    it is installed, and the folders already there without one. With the plugins' titles."""
+    plugins, packages, files = _state()
+    units: list[_Unit] = []
+    if files.get(package):
+        units.append({"label": package, "package": package, "version": packages[package]["version"], "files": files[package],
+                      "plugins": sorted(p["id"] for p in plugins if package in p["packages"]), "remove": ""})
+    for p in plugins:
+        if p["id"] in ids and not p["packages"]:
+            units.append({"label": re.sub(r"[^A-Za-z0-9._+-]", "_", p["name"]), "package": None, "version": "",
+                          "files": _folder_files(p["id"]), "plugins": [p["id"]], "remove": ""})
+    return units, {p["id"]: str(p["title"]) for p in plugins}
 
 
 class _Run(object):
@@ -429,19 +476,7 @@ def remove(ids: object) -> Job:
     units = _units(wanted, plugins, packages, files)
     titles = {p["id"]: p["title"] for p in plugins}
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    folder = _rooted(BACKUP_DIR)
-    os.makedirs(folder, exist_ok=True)
-    archives = []
-    for u in units:
-        archive, manifest, listing = _archive_paths(os.path.join(folder, "%s-%s" % (u["label"], stamp)))
-        present = [f.lstrip("/") for f in u["files"] if os.path.lexists(_rooted(f))]
-        with open(listing, "w", encoding="utf-8") as f:
-            f.write("".join(p + "\n" for p in present))
-        with open(manifest, "w", encoding="utf-8") as f:
-            json.dump({"label": u["label"], "package": u["package"], "version": u["version"],
-                       "plugins": u["plugins"], "titles": [titles.get(i, i) for i in u["plugins"]],
-                       "files": len(present), "created": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
-        archives.append(os.path.basename(archive))
+    archives = _prepare_backups(units, titles, stamp)
     job = Job("plugins", {"action": "remove", "plugins": wanted})
     job.result = {"action": "remove", "units": [{k: u[k] for k in ("label", "package", "plugins")} for u in units],
                   "backups": archives, "removed": []}
@@ -462,10 +497,7 @@ def remove(ids: object) -> Job:
             job.end("done", "Removed: %s. Backups in %s. Restart the TV interface to update its menus."
                     % (", ".join(job.result["removed"]), BACKUP_DIR))
         elif not removing:  # a backup failed: nothing was removed, drop this run's archives
-            for u in units:
-                for path in _archive_paths(os.path.join(folder, "%s-%s" % (u["label"], stamp))):
-                    if os.path.exists(path):
-                        os.remove(path)
+            _drop_backups(units, stamp)
             job.result["backups"] = []
             job.end("error", "A backup failed (exit %s): nothing was removed" % retval)
         else:

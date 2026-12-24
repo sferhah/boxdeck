@@ -28,10 +28,12 @@ def read(*path):
 
 class Catalogues(unittest.TestCase):
     def test_nothing_is_missing_or_left_over(self):
-        """A new or changed text fails here until each language has it: python tools/i18n.py lists them."""
+        """A new or changed text fails here until each language has it: python tools/i18n.py lists them.
+        BOXDECK_WAITING=kab lets that language miss some (they show in English), to try a change on the receiver."""
+        waiting = os.environ.get("BOXDECK_WAITING", "").split(",")
         for lang in LANGS:
             with self.subTest(lang):
-                self.assertEqual(texts.problems(lang), [])
+                self.assertEqual([p for p in texts.problems(lang) if lang not in waiting or " missing: " not in p], [])
 
     def test_the_menu_offers_the_files_that_have_a_name(self):
         self.assertEqual(i18n.names(), {**i18n.names(), "de": "Deutsch", "fr": "Français", "kab": "Taqbaylit", "ar": "العربية"})

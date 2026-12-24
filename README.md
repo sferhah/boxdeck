@@ -109,7 +109,7 @@ feature, not that it was tried on this receiver.
 | Edit favourites lists (add, sort, rename) | ❌ | ✅ |
 | **Receiver** | | |
 | Switch the softcam, and see which one really runs | ✅ | ❌ |
-| Install and remove plugins | ✅ checked first; backup and restore | ✅ |
+| Install and remove plugins | ✅ from the package lists or a file, checked first; backup and restore | ✅ |
 | Install, update and remove any package | ❌ | ✅ |
 | Start another image (multiboot) | ✅ | ✅ |
 | Install and delete images (multiboot) | ✅ | ❌ |
@@ -222,6 +222,11 @@ with a dot on its screen's menu entry.
    first asked what it would do (`--noaction`): the plugin is refused, and nothing changed, if that would
    upgrade, replace or remove an installed package, or bring a kernel or another boot manager. Whether a plugin works well is up to
    its author; removing it here leaves the packages it brought along.
+   A plugin can also come **from a file** (`.ipk`, 100 MB at most) sent from the browser. It asks for root's
+   password, since a package's own scripts run as root. The same checks apply, what it needs comes from the
+   image's package lists, and it may replace the version of itself already there (newer, older or the same), which is
+   backed up first. Refused: packages that aren't plugins, OpenWebif and WebInterface, and files in `/boot`.
+   BoxDeck itself can be updated this way.
 7. **Images** (its own screen, shown only where it works): the systems a multiboot receiver holds, with
    their size and the room left. See [Images](#images).
 
@@ -252,6 +257,7 @@ root's password with HTTP Basic (user `root`).
 | `GET plugins` | The installed plugins (`needed`, `caution`, `needed_by`, `same_package`, `also_removes`, `groups`), the backups, `restart_needed` |
 | `GET plugins/available` | The plugins of the image's package lists that aren't installed (`package`, `name`, `kind`, `version`, `size` of the download, `description`, `present`: a plugin folder of that name is already there, from elsewhere). Ask again while `busy` |
 | `POST plugins/install` | `{"package":"enigma2-plugin-extensions-..."}` checks what it would change, then installs it; starts a job |
+| `POST plugins/upload` | `{"size":bytes,"password":"root's"}` gives a `token`; then `POST /upload?token=...&at=OFFSET` with each piece (`application/octet-stream`), then `POST plugins/install` with `{"upload":token}` |
 | `POST plugins/remove` | `{"ids":["Extensions/PermanentClock"]}` backs up, then removes; starts a job |
 | `POST plugins/restore` | `{"backup":"NAME-YYYYMMDD-HHMMSS.tar.gz"}` unpacks a backup; starts a job |
 | `POST plugins/backup/delete` | `{"backup":...}` deletes a backup |
@@ -518,7 +524,7 @@ To translate in Excel, or to see the languages side by side:
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page), `lang/` (the translations), `i18n.py` and
   `web/i18n.js` (which use them, on the TV screen and in the pages).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the

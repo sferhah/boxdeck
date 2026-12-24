@@ -203,8 +203,14 @@ class Api(resource.Resource):
             if route == ("GET", "plugins/available"):  # what the image's package lists offer
                 from . import feed
                 return feed.available()
-            if route == ("POST", "plugins/install"):  # {"package": "enigma2-plugin-..."}, as a job
+            if route == ("POST", "plugins/upload"):  # {"size", "password"}: then POST /upload?token=...&at=... with the pieces
+                from . import auth, feed
+                auth.confirm(request, str(body.get("password") or ""))  # a package's own scripts run as root
+                return feed.open_upload(int(body["size"]))
+            if route == ("POST", "plugins/install"):  # {"package": "enigma2-plugin-..."} or {"upload": token}, as a job
                 from . import feed
+                if body.get("upload"):
+                    return {"job": feed.install_file(body["upload"]).to_dict()}
                 return {"job": feed.install(body.get("package")).to_dict()}
             if route == ("POST", "plugins/remove"):  # {"ids": ["Extensions/Name", ...]}: back up, remove, as a job
                 return {"job": plugins.remove(body.get("ids")).to_dict()}
@@ -270,19 +276,22 @@ class Stream(resource.Resource):
 
 
 class Upload(resource.Resource):
-    """/upload?token=...&at=N: a piece of an image file, for the Images screen; the token comes from
-    POST /api/images/upload, which asks for the root password. Refused from other sites' pages: they
+    """/upload?token=...&at=N: a piece of a file, an image or a plugin; the token comes from POST
+    /api/images/upload or /api/plugins/upload, which ask for the root password. Refused from other sites' pages: they
     can't send this content type without asking first (CORS)."""
     isLeaf = True
 
     def render_POST(self, request: Request) -> bytes:
-        from . import auth, images
+        from . import auth, feed, images
         ctype = request.getHeader(b"content-type") or b""
         if (ctype if isinstance(ctype, bytes) else ctype.encode()) != b"application/octet-stream" or not auth.same_origin(request):
             return _json(request, 403, {"error": "Refused"})
         args = {k: v[0].decode("latin-1") for k, v in request.args.items() if v}
         try:
-            return _json(request, 200, {"received": images.add_piece(args.get(b"token", ""), int(args.get(b"at", "-1")), request.content.read())})
+            file = next((x for x in (images.incoming, feed.incoming) if x.owns(args.get(b"token"))), None)
+            if file is None:
+                raise ValueError("This upload has ended: start again")
+            return _json(request, 200, {"received": file.add(int(args.get(b"at", "-1")), request.content.read())})
         except (ValueError, OSError) as e:
             return _json(request, 400, {"error": str(e)})
 

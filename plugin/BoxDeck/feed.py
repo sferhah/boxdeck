@@ -1,10 +1,12 @@
-"""Installing plugins from the image's own package lists (its opkg feeds).
+"""Installing plugins from the image's own package lists (its opkg feeds), or from a file sent by the browser.
 
 The lists are read again into a folder of our own (LISTS), so the image's stay as they are. Before
 anything is installed, opkg says what it would do (--noaction): it goes on only if all of that is new.
 A package that would upgrade or remove something installed is refused, and so is one that brings a
-kernel: on an image its maker changed, or one older than its lists, that could stop it from starting."""
+kernel: on an image its maker changed, or one older than its lists, that could stop it from starting.
+A file may replace the version of itself that is installed: that one is backed up first."""
 from __future__ import annotations
+import json
 import os
 import re
 import shlex
@@ -15,7 +17,8 @@ from typing import TypedDict
 from enigma import eConsoleAppContainer
 
 from . import plugins
-from .core import Busy, Job, Json, log
+from .core import PLUGIN_DIR, Busy, Job, Json, log
+from .uploads import Incoming
 
 LISTS = "/tmp/boxdeck-opkg"
 FRESH = 3600.0  # seconds before the lists are read again
@@ -28,6 +31,9 @@ _BOOT = re.compile(r"^(kernel(-image.*|-\d.*)?|openmultiboot)$")  # changes how 
 _STEP = re.compile(r"^(Installing|Upgrading|Downgrading|Reinstalling|Removing)\s+(?:package\s+)?(\S+)(?:\s+\(([^)]*)\))?")
 SPARE = 100 * 1024 * 1024  # bytes to leave free
 UNPACKED = 4  # how many times its download a package may take once unpacked (the lists don't say)
+FILE = "/tmp/boxdeck-plugin/upload.ipk"
+FILE_MAX = 100 * 1024 * 1024  # /tmp is in memory
+OWN = "Extensions/BoxDeck"  # may be updated from a file
 
 
 class Offer(TypedDict):
@@ -44,6 +50,7 @@ _sizes: dict[str, int] = {}  # of every package in the lists, for what comes alo
 _read_at = 0.0  # when the lists were last asked for
 _error = ""
 _reading: "_Read | None" = None
+incoming = Incoming(b"!<arch>\n", "This isn't a plugin package (.ipk)")
 
 
 def _free() -> int:
@@ -150,8 +157,9 @@ def _folders() -> set[str]:
 
 # ---------------------------------------------------------------- installing
 
-def plan(lines: list[str], package: str, installed: "dict[str, plugins.Package]") -> tuple[list[str], str]:
-    """What opkg said it would do: the packages it would install, and why that is refused ("" if it isn't)."""
+def plan(lines: list[str], package: str, installed: "dict[str, plugins.Package]", replace: bool = False) -> tuple[list[str], str]:
+    """What opkg said it would do: the packages it would install, and why that is refused ("" if it isn't).
+    replace: the package itself may be installed already."""
     new: list[str] = []
     changed: list[str] = []
     for line in lines:
@@ -159,7 +167,10 @@ def plan(lines: list[str], package: str, installed: "dict[str, plugins.Package]"
         if not m:
             continue
         name = m.group(2)
-        if m.group(1) != "Installing" or name in installed:
+        if replace and name == package:
+            if m.group(1) != "Removing" and name not in new:
+                new.append(name)
+        elif m.group(1) != "Installing" or name in installed:
             changed.append("%s %s" % ({"Installing": "replace"}.get(m.group(1)) or
                                       {"Upgrading": "upgrade", "Downgrading": "downgrade", "Reinstalling": "reinstall",
                                        "Removing": "remove"}[m.group(1)], name))
@@ -230,4 +241,112 @@ def install(package: object) -> Job:
         log("feed: %s" % job.message)
 
     return plugins._start(job, "(echo @check 0; %s) </dev/null 2>&1" % _opkg("--noaction install " + quoted), 2,
+                          lambda step, n: "Checking what it would change", checked, quiet=True)
+
+
+# ---------------------------------------------------------------- from a file
+
+def open_upload(size: int) -> Json:
+    plugins._check_idle()
+    if not 0 < size <= FILE_MAX:
+        raise ValueError("The file is empty" if size < 1 else "The file is too large (%d MB at most)" % (FILE_MAX >> 20))
+    path = plugins._rooted(FILE)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    return incoming.open(path, size)
+
+
+def _refused(info: Json) -> str:
+    """Why a package isn't taken, from what it holds ("" if it is)."""
+    package, folders = str(info["package"]), info["plugins"]
+    if package in plugins.CORE or not (package.startswith("enigma2-plugin-") or folders):
+        return "it isn't a plugin"
+    if info["boot"] or _BOOT.match(package):
+        return "it would change how the receiver starts"
+    return ""
+
+
+def install_file(token: object) -> Job:
+    """Install the package that was sent, as a job: what it holds and what opkg would do are looked at
+    first; the version of it that is there, if any, is backed up."""
+    path = incoming.whole(token)
+    plugins._check_idle()
+    if _reading is not None:
+        raise Busy("The package lists are being read: wait for that to end")
+    incoming.close()
+    before = plugins._packages()
+    read_lists = not _offers or time.monotonic() - _read_at > FRESH  # what it needs may come from them
+    job = Job("plugins", {"action": "install", "package": ""})
+    job.result = {"action": "install", "package": "", "installed": [], "backups": []}
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    info: Json = {}
+    units: list[plugins._Unit] = []
+
+    def end(state: str, message: str) -> None:
+        if os.path.exists(path):
+            os.remove(path)
+        job.end(state, message)
+        log("feed: %s" % message)
+
+    def checked(run: plugins._Run, retval: int | None) -> None:
+        global _offers, _sizes, _read_at
+        for line in run.lines:
+            if line.startswith("{") and not info:
+                info.update(json.loads(line))
+        if "package" not in info:
+            job.add(str(info.get("error") or "exit %s" % retval))
+            return end("error", "This isn't a plugin package (.ipk)")
+        if read_lists:
+            offers, sizes = parse(plugins._rooted(LISTS))
+            if offers:
+                _offers, _sizes, _read_at = offers, sizes, time.monotonic()
+        package = job.result["package"] = str(info["package"])
+        m = _NAME.match(package)
+        name = m.group(2) if m else package
+        new, why = plan(run.lines, package, before, replace=True)
+        why = _refused(info) or ("opkg can't install it (see the log)" if retval else why)
+        if retval:
+            for line in [x for x in run.lines if not x.startswith("{")][-12:]:
+                job.add(line)
+        along = [n for n in new if n != package]
+        found, titles = plugins.replaced(package, info["plugins"])
+        units.extend(found)
+        size = info["size"] + sum(_sizes.get(n, 0) for n in along) * UNPACKED + sum(plugins._size(u["files"]) for u in units)
+        if not why and _free() < size + SPARE:
+            why = "there may not be enough room (it takes %.0f MB)" % (size / 1048576.0)
+        if any(pid in plugins.NEEDED and pid != OWN for pid in info["plugins"]):
+            return end("error", "%s can't be installed from here: this page depends on it" % name)
+        if why:
+            return end("error", "%s was not installed: %s. Nothing was changed" % (name, why))
+        if along:
+            job.add("It needs %d more: %s" % (len(along), ", ".join(along)))
+        steps: list[str] = []
+        if units:
+            job.result["backups"] = plugins._prepare_backups(units, titles, stamp)
+            steps = plugins._backup_steps(units, stamp)
+        steps.append("echo @install 0; %s" % _opkg("--force-reinstall --force-downgrade install " + shlex.quote(path)))
+
+        def describe(step: str, n: int) -> str:
+            return "Backing up %s" % units[n]["label"] if step == "backup" else "Installing %s" % name
+
+        def ended(run: plugins._Run, retval: int | None) -> None:
+            if not any(step == "install" for step, n in run.marks):
+                plugins._drop_backups(units, stamp)
+                job.result["backups"] = []
+                return end("error", "A backup failed (exit %s): nothing was changed" % retval)
+            now = plugins._packages()
+            job.result["installed"] = sorted((set(now) - set(before)) | ({package} & set(now) if not retval else set()))
+            plugins._restart_needed = True  # even after a failure: files may have been replaced
+            if not retval and package in now:
+                end("done", "Installed %s. Restart the TV interface to load it." % name)
+            else:
+                others = [n for n in job.result["installed"] if n != package]
+                end("error", "Installing %s failed (exit %s)%s" % (
+                    name, retval, "; installed before that: %s" % ", ".join(others) if others else ""))
+
+        plugins._start(job, "(%s) </dev/null 2>&1" % "; ".join(steps), 2 + len(units), describe, ended, before=1)
+
+    look = "python3 -I %s %s || exit 1; " % (shlex.quote(os.path.join(PLUGIN_DIR, "ipk.py")), shlex.quote(path))
+    lists = "mkdir -p %s; %s >/dev/null 2>&1; " % (shlex.quote(plugins._rooted(LISTS)), _opkg("update")) if read_lists else ""
+    dry = _opkg("--noaction --force-reinstall --force-downgrade install " + shlex.quote(path))
+    return plugins._start(job, "(echo @check 0; %s%s%s) </dev/null 2>&1" % (look, lists, dry), 2,
                           lambda step, n: "Checking what it would change", checked, quiet=True)

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import secrets
 import shlex
 import threading
 import time
@@ -19,19 +18,19 @@ from enigma import eConsoleAppContainer, eTimer
 from . import core, slots
 from .core import Busy, Job, Json, PLUGIN_DIR, controller, log
 from .slots import Failed
+from .uploads import Incoming
 
 # Where image makers list their images for a receiver, by the name they give it: {title: {file: facts}}
 SOURCES = [("openATV", "https://images.mynonpublic.com/openatv/json/%s"),
            ("OpenPLi", "https://downloads.openpli.org/json/%s")]
 CATALOG_AGE = 3600.0  # seconds a list is kept
-PIECE = 8 * slots.MB  # the largest piece of an upload
 PAGE_FILE = "boxdeck-image-page.json"  # the web page of images the user chose
 MODELS_FILE = "boxdeck-models.json"  # the names images gave this receiver: kept when an image is removed
 
 _sizes: Json = {"busy": False, "of": {}, "wanted": True}
 _catalog: Json = {"busy": False, "at": 0.0, "images": [], "error": None}
 _page: Json = {"busy": False, "at": 0.0, "url": None, "images": [], "hidden": 0, "error": None}
-_upload: Json = {"token": None, "size": 0, "done": 0}
+incoming = Incoming(b"PK", "This isn't an image file (.zip)")
 
 
 def _in_thread(work: Callable[[], None]) -> None:
@@ -248,30 +247,7 @@ def open_upload(size: int) -> Json:
     except Failed as e:
         raise ValueError(str(e)) from None
     os.makedirs(slots.WORK, mode=0o700, exist_ok=True)
-    with open(_uploaded(), "wb"):
-        pass
-    _upload.update(token=secrets.token_urlsafe(18), size=size, done=0)
-    return {"token": _upload["token"], "piece": PIECE // 2}
-
-
-def _uploaded() -> str:
-    return os.path.join(slots.WORK, "upload.zip")
-
-
-def add_piece(token: str, at: int, data: bytes) -> int:
-    """The next piece of the file; gives how much is there. A piece sent again is taken once."""
-    if not _upload["token"] or not secrets.compare_digest(token.encode(), str(_upload["token"]).encode()):
-        raise ValueError("This upload has ended: start again")
-    if at + len(data) == _upload["done"] and data:
-        return int(_upload["done"])
-    if at != _upload["done"] or len(data) > PIECE or at + len(data) > _upload["size"]:
-        raise ValueError("A piece of the file is missing: start again")
-    if at == 0 and not data.startswith(b"PK"):
-        raise ValueError("This isn't an image file (.zip)")
-    with open(_uploaded(), "ab") as f:
-        f.write(data)
-    _upload["done"] += len(data)
-    return int(_upload["done"])
+    return incoming.open(os.path.join(slots.WORK, "upload.zip"), size)
 
 
 # ---------------------------------------------------------------- the changes
@@ -299,9 +275,7 @@ def check(path: str, body: Json) -> None:
 def _source(body: Json) -> str:
     """The address, or the uploaded file's path."""
     if body.get("upload"):
-        if body["upload"] != _upload["token"] or _upload["done"] != _upload["size"]:
-            raise ValueError("The file has not arrived whole: start again")
-        return _uploaded()
+        return incoming.whole(body["upload"])
     url = str(body.get("url") or "").strip()
     if not re.match(r"^https?://[^\s/]+/\S+$", url, re.I):
         raise ValueError("Give the image's address: https://...")
@@ -395,7 +369,7 @@ class _Run(object):
         self._data(b"\n")
         _active = None
         _sizes["wanted"] = True
-        _upload.update(token=None, size=0, done=0)
+        incoming.close()
         kind, text = self.outcome or ("error", "The work stopped before its end (exit %s): look at the log" % retval)
         self.job.result = {"abortable": False}
         if kind == "cancelled":
