@@ -38,7 +38,11 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - The images' own lists (2026-12-24): `packaging/oe-alliance/` has the recipe for oe-alliance-core (openATV, OpenViX,
   OpenHDF, OpenBH, OpenSPA, OpenDroid, teamBlue). It builds the branch `release`: after publishing a version, move it with
   `git push origin "vX.Y.Z^{commit}:refs/heads/release"`, and never push anything else there. A new import may need a package in the
-  recipe (`tests/test_recipe.py` says so); once they have the recipe, a change to it must also be sent to them.
+  recipe (`tests/test_recipe.py` says so); once they have the recipe, a change to it must also be sent to them
+  (oe-alliance merged it on 2026-12-24). `packaging/openpli/` is the same for OpenPLi (branch `scarthgap`; the revision is in their
+  `reporefs.conf`, and their release branches fix it to one commit, so a stable OpenPLi may need a request per version).
+  BoxDeck 1.3.0 was tried on OpenPLi 9.2 on 2026-12-24: satellite, HLS and web radio play; Pluto TV's entries aren't shown there.
+  On the box there, `test_i18n` takes 100 s: it isn't stuck.
 - README screenshots come from `tools/make_screenshots.py` (made-up data, no receiver): run it again
   when a page's look changes, and never use pictures of the real box (channel lists, names, keys).
 - Images other than openATV: OpenPLi 9.2 (the box's slot 1) has Python 3.9, Twisted 21.2 and

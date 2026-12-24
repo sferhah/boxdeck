@@ -1,4 +1,4 @@
-"""The recipe the images' teams build BoxDeck with (packaging/oe-alliance): it must follow the plugin."""
+"""The recipes the images' teams build BoxDeck with (packaging/): they must follow the plugin."""
 import ast
 import hashlib
 import os
@@ -11,7 +11,6 @@ from boxstubs import ROOT
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import make_ipk  # noqa: E402
 
-RECIPE = os.path.join(ROOT, "packaging", "oe-alliance", "enigma2-plugin-extensions-boxdeck.bb")
 # Python's modules by package. Where openATV (its own split) and OpenEmbedded differ, both are needed.
 PACKAGES = {
     "core": "__future__ binascii collections re select unicodedata sys",
@@ -23,10 +22,12 @@ PACKAGES = {
 ENIGMA2 = {"enigma", "Components", "Plugins", "Screens", "Tools", "BoxDeck"}
 
 
-class Recipe(unittest.TestCase):
+class OeAlliance(unittest.TestCase):
+    FOLDER, LICENCES = "oe-alliance", 2
+
     @classmethod
     def setUpClass(cls):
-        with open(RECIPE, encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "packaging", cls.FOLDER, "enigma2-plugin-extensions-boxdeck.bb"), encoding="utf-8") as f:
             cls.text = f.read()
 
     def names(self, variable):
@@ -36,7 +37,7 @@ class Recipe(unittest.TestCase):
 
     def test_the_licences_are_the_ones_it_was_written_for(self):
         sums = re.findall(r"file://(\S+);md5=([0-9a-f]{32})", self.text)
-        self.assertEqual(len(sums), 2)
+        self.assertEqual(len(sums), self.LICENCES)
         for path, md5 in sums:  # a build stops when a licence file changes
             with open(os.path.join(ROOT, path), "rb") as f:
                 self.assertEqual(hashlib.md5(f.read().replace(b"\r\n", b"\n")).hexdigest(), md5, path)
@@ -63,6 +64,13 @@ class Recipe(unittest.TestCase):
         self.assertNotRegex(self.text, r"(?m)^\s*(require|inherit)\b.*compileall")  # it would leave the .py files out
         self.assertIn(";branch=release\"", self.text)
         self.assertNotIn("\r", self.text)
+
+
+class OpenPli(OeAlliance):
+    FOLDER, LICENCES = "openpli", 3
+
+    def test_the_revision_is_left_to_their_own_file(self):  # reporefs.conf, where they fix it for a release
+        self.assertNotIn("SRCREV", self.text)
 
 
 if __name__ == "__main__":

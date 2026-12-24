@@ -1,6 +1,7 @@
 """iptv.py: the lists' IPTV entries, passed on without their address; against real HTTP servers on this machine."""
 import http.server
 import json
+import sys
 import threading
 import time
 import types
@@ -250,7 +251,7 @@ class Pluto(Base):
         descriptor = types.SimpleNamespace(WHERE_PLAYSERVICE=99)
         component = types.SimpleNamespace(plugins=types.SimpleNamespace(getPlugins=lambda where: [p] if where == 99 else []))
         for patch in (mock.patch.dict("sys.modules", {"Components.PluginComponent": component}),
-                      mock.patch("Plugins.Plugin.PluginDescriptor", descriptor),
+                      mock.patch.object(sys.modules["Plugins.Plugin"], "PluginDescriptor", descriptor),
                       mock.patch.object(iptv, "_allowed", return_value=True)):  # the test's server is on this machine
             patch.start()
             self.addCleanup(patch.stop)

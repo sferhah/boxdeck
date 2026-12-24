@@ -454,7 +454,7 @@ directly (by `id`, else by name), and back/forward move between channels.
   - The browser must be able to play the stream: HLS plays by itself in Safari and recent Chrome and
     Edge; Firefox plays it with hls.js 1.7.5 (Apache-2.0, `web/vendor/`), loaded only where it is needed.
   - Pluto TV's entries (`pluto://`...) hold no web address: BoxDeck asks the PlutoTV plugin that made them for it, as
-    Enigma2 does. Without that plugin they are left out.
+    Enigma2 does. Without that plugin they are left out, and also on images whose Enigma2 can't ask plugins (OpenPLi 9.2).
   - Left out too: other addresses that aren't web ones, and those that are a satellite channel after all (the receiver's own ports 8001, 8002, 9999 and 17999).
 
 ### IPTV profiles (Xtream login)
@@ -586,6 +586,7 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
 - `packaging/oe-alliance/`: the recipe with which the images built from
   [oe-alliance-core](https://github.com/oe-alliance/oe-alliance-core) (openATV, OpenViX, OpenHDF…) can offer BoxDeck
   in their own plugin list. It builds the branch `release`, which only moves when a version is published.
+  `packaging/openpli/`: the same for [OpenPLi](https://github.com/OpenPLi/openpli-oe-core).
 - `tools/make_screenshots.py`: makes this page's screenshots (`docs/screenshots/`) from the real pages
   with made-up data, in headless Edge; no receiver needed.
 - `tools/i18n.py`: finds the texts to translate and checks the languages (see Languages).
