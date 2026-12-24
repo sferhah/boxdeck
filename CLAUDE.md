@@ -78,7 +78,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   language, so contributors don't clash). Never edit a language while a sheet of it is out: importing puts the old texts back.
   Logs, developer errors and the Watch page's debug panel stay in English.
 - A question before an action uses the page's own window: `if (!await askFirst(question, button, danger)) return;`, never the
-  browser's `confirm()`/`alert()`/`prompt()` (user's request, 2026-12-24; a test checks it).
+  browser's `confirm()`/`alert()`/`prompt()` (user's request, 2026-12-24; a test checks it). An action that needs root's
+  password asks for it in the same window, never in a field on the page: `if (!await withPassword(question, button, danger,
+  async password => { ... })) return;` (it asks again after a wrong one).
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

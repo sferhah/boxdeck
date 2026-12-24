@@ -6,7 +6,7 @@ import unittest
 from html.parser import HTMLParser
 
 from boxstubs import FakeBox, Request, ref
-from BoxDeck import core, web
+from BoxDeck import auth, core, web
 
 FR2, TV5 = ref(0x245A), ref(0x1B03, 0x3FE, stype=1)
 
@@ -275,6 +275,16 @@ class PageScreens(unittest.TestCase):
         calls = re.findall(r"(\w+) askFirst\([^)]", self.text)  # without await the answer would always count as yes
         self.assertEqual(set(calls), {"await", "function"})
         self.assertEqual(len(calls), len(re.findall(r"\baskFirst\([^)]", self.text)))
+
+    def test_the_root_password_is_asked_for_in_the_window(self):
+        # one field for every action, in the question's window; only changing the password has its own form
+        fields = re.findall(r'<input type="password" id="([^"]+)"', self.text)
+        self.assertEqual(set(fields), {"ask-pass", "pw-current", "pw-new", "pw-again", "cert-token"})
+        calls = re.findall(r"(\w+) withPassword\([^)]", self.text)
+        self.assertLessEqual(set(calls), {"await", "function"})
+        self.assertIn("data.error === 'Wrong password'", self.text)  # auth.py's wording: the window then asks again
+        with open(auth.__file__, encoding="utf-8") as f:
+            self.assertIn('Refused(403, "Wrong password")', f.read())
 
     def test_no_element_id_is_a_screen_name(self):
         # the browser would scroll to that element instead of the top of the screen

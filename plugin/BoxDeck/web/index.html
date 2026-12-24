@@ -54,7 +54,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   @media (max-width: 500px) { #pw-form label, #key-form label { grid-template-columns:minmax(0, 1fr); } }
   #img-form label { display:grid; grid-template-columns:150px minmax(0, 520px); width:100%; }
   #img-form label.tick { display:flex; }
-  #img-form select, #img-form input[type=text], #img-form input[type=password] { width:100%; }
+  #img-form select, #img-form input[type=text] { width:100%; }
   @media (max-width: 500px) { #img-form label { grid-template-columns:minmax(0, 1fr); } }
   #menu .foot a { color:var(--muted); padding:4px 10px; }
   #menu .foot #version { padding:2px 10px; }
@@ -143,6 +143,9 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   dialog::backdrop { background:rgba(0,0,0,.45); }
   dialog h2 { font-size:18px; margin:0 0 12px; }
   #ask-text { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
+  #ask-pass-part { margin-top:14px; }
+  #ask-pass-part label { display:grid; }
+  #ask-error { margin-top:4px; }
   #ask-yes.danger { background:var(--bad); color:var(--on); }
   ol.steps { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:6px; }
   ol.steps li { display:flex; gap:10px; align-items:center; color:var(--muted); }
@@ -303,7 +306,6 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <p class="hint">You can also install a plugin from a file (.ipk). It gets full control of the receiver, so only use a file you trust. If the plugin is already installed, it is backed up, then replaced.</p>
       <div class="row">
         <label>Plugin file (.ipk) <input type="file" id="plug-file" accept=".ipk"></label>
-        <label>Root password <input type="password" id="plug-pass" autocomplete="current-password"></label>
         <button id="plug-send">Send and install</button>
         <span class="msg" id="plug-file-msg" role="status"></span>
       </div>
@@ -326,7 +328,6 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <form id="img-form" onsubmit="saveImage(event)" hidden>
       <h3 class="part" id="img-title"></h3>
       <p class="hint" id="img-help"></p>
-      <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="img-install-part">
         <div class="row"><label>From <select id="img-from" onchange="imageFromChanged()"><option value="list">Official images</option><option value="page">A web page with Enigma2 images</option><option value="file">A file of this computer</option><option value="url">Another address</option></select></label></div>
         <div id="img-list-row">
@@ -348,7 +349,6 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       </div>
       <div class="row" id="img-back-row"><label class="tick"><input type="checkbox" id="img-back" checked> <span id="img-back-text"></span></label></div>
       <div class="row" id="img-confirm-row"><label><span data-t>Type <b id="img-confirm-name"></b></span> <input type="text" id="img-confirm" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
-      <div class="row"><label>Root password <input type="password" id="img-pass" autocomplete="current-password"></label></div>
       <div class="row"><button id="img-save"></button><button type="button" class="secondary" id="img-cancel" onclick="openImageForm(null)">Cancel</button></div>
     </form>
     <div class="msg" id="img-msg" role="status"></div>
@@ -360,8 +360,6 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <table><tbody id="sec-facts"><tr><td class="msg">Loading…</td></tr></tbody></table>
     <h3 class="part">Inside the home network</h3>
     <div class="row"><label><input type="checkbox" id="sec-lan" onchange="secChanged()"> Ask for the root password inside the home network too</label></div>
-    <div class="row" id="sec-pass-row" hidden><label>Root password <input type="password" id="sec-pass" autocomplete="current-password"></label>
-      <span class="hint" style="margin:0">to log this browser in at once</span></div>
     <div class="row" id="sec-save-row" hidden><button onclick="saveSecurity()">Save</button><button class="secondary" onclick="renderSecurity()">Cancel</button></div>
     <div class="msg" id="sec-msg" role="status"></div>
     <h3 class="part">Root password</h3>
@@ -381,14 +379,12 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <table><tbody id="key-rows"><tr><td class="msg">Loading…</td></tr></tbody></table>
     <div class="row" id="key-open-row" hidden><button class="secondary" onclick="openKeyForm({ what: 'add' })">Add a key</button></div>
     <form id="key-form" onsubmit="saveKey(event)" hidden>
-      <input type="text" name="username" value="root" autocomplete="username" hidden>
       <div id="key-add-part">
         <p class="hint" data-t>On that computer, <code>ssh-keygen -t ed25519</code> makes a key. Paste here the one line of its <b>.pub</b> file, never the other file: that one is the private key.</p>
         <div class="row"><label>Public key <textarea id="key-text" placeholder="ssh-ed25519 AAAA… name" spellcheck="false" autocapitalize="none"></textarea></label></div>
       </div>
       <p class="hint" id="key-remove-part"></p>
       <div class="row" id="key-all-row"><label><input type="checkbox" id="key-all"> <span id="key-all-text"></span></label></div>
-      <div class="row"><label>Root password <input type="password" id="key-pass" autocomplete="current-password"></label></div>
       <div class="row"><button id="key-save"></button><button type="button" class="secondary" onclick="openKeyForm(null)">Cancel</button></div>
     </form>
     <div class="msg" id="key-msg" role="status"></div>
@@ -431,12 +427,17 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   </div>
 </dialog>
 
-<!-- a question before an action: askFirst() -->
+<!-- a question before an action: askFirst(), or withPassword() when it needs root's password -->
 <dialog id="ask-dialog" role="alertdialog" aria-labelledby="ask-text">
-  <form method="dialog">
+  <form method="dialog" onsubmit="checkAsked(event)">
     <p id="ask-text"></p>
+    <div id="ask-pass-part" hidden>
+      <input type="text" name="username" value="root" autocomplete="username" hidden>
+      <label>Root password <input type="password" id="ask-pass" autocomplete="current-password" aria-describedby="ask-error"></label>
+      <div class="msg bad" id="ask-error" role="alert"></div>
+    </div>
     <div class="row" style="justify-content:flex-end; margin:18px 0 0">
-      <button class="secondary" id="ask-no" value="">Cancel</button>
+      <button type="button" class="secondary" id="ask-no" onclick="this.closest('dialog').close()">Cancel</button>
       <button id="ask-yes" value="yes"></button>
     </div>
   </form>
@@ -469,7 +470,7 @@ async function api(path, body) {
   const r = await fetch(API + path, opts);
   let data; try { data = await r.json(); } catch { data = { error: 'HTTP ' + r.status }; }
   if (r.status === 401 && data.login) toLogin();  // logged out meanwhile (elsewhere, or the password changed)
-  if (!r.ok) throw new Error(tr(data.error) || ('HTTP ' + r.status));
+  if (!r.ok) throw Object.assign(new Error(tr(data.error) || ('HTTP ' + r.status)), { wrongPassword: data.error === 'Wrong password' });
   return data;
 }
 function toLogin() {
@@ -482,13 +483,35 @@ function showError(e) {
 // Asks before an action, in the page's own window: true for its button (yes: what the action is called), false for
 // Cancel or Escape. danger: the button is red and Cancel has the focus, so Enter alone deletes nothing.
 function askFirst(question, yes, danger) {
-  const d = document.getElementById('ask-dialog'), button = document.getElementById('ask-yes');
-  document.getElementById('ask-text').textContent = question;
+  return openQuestion(question, yes, danger, false);
+}
+function openQuestion(question, yes, danger, needsPassword, error) {
+  const $ = id => document.getElementById(id), d = $('ask-dialog'), button = $('ask-yes');
+  $('ask-text').textContent = question;
   button.textContent = yes; button.className = danger ? 'danger' : '';
+  $('ask-pass-part').hidden = !needsPassword;
+  $('ask-pass').value = ''; $('ask-error').textContent = error || '';
   d.returnValue = '';
   d.showModal();
-  (danger ? document.getElementById('ask-no') : button).focus();
+  (needsPassword ? $('ask-pass') : danger ? $('ask-no') : button).focus();
   return new Promise(done => d.addEventListener('close', () => done(d.returnValue === 'yes'), { once: true }));
+}
+function checkAsked(event) {
+  if (document.getElementById('ask-pass-part').hidden || document.getElementById('ask-pass').value) return;
+  event.preventDefault();
+  document.getElementById('ask-error').textContent = T`Enter the root password.`;
+}
+// For an action that needs root's password: asks for it in the same window, then runs act(password). A wrong password
+// opens the window again, saying so; any other error is the caller's. False for Cancel or Escape.
+async function withPassword(question, yes, danger, act) {
+  const field = document.getElementById('ask-pass');
+  for (let error = ''; ;) {
+    const go = await openQuestion(question, yes, danger, true, error), password = field.value;
+    field.value = '';
+    if (!go) return false;
+    try { await act(password); return true; }
+    catch (e) { if (!e.wrongPassword) throw e; error = e.message; }
+  }
 }
 function posLabel(p) { p = +p; return ((p <= 1800 ? p : 3600 - p) / 10).toFixed(1) + '°' + (p <= 1800 ? 'E' : 'W'); }
 function satName(p) { return state.sats[p] || posLabel(p); }
@@ -1300,15 +1323,17 @@ async function installPlugin(p) {
 }
 async function installPluginFile(event) {
   event.preventDefault();
-  const $ = id => document.getElementById(id), msg = $('plug-file-msg'), file = $('plug-file').files[0], password = $('plug-pass').value;
-  const wrong = !file ? T`Choose the plugin file.` : !password ? T`Enter the root password.` : '';
-  msg.className = 'msg bad'; msg.textContent = wrong;
-  if (wrong || plug.sending) return;
+  const $ = id => document.getElementById(id), msg = $('plug-file-msg'), file = $('plug-file').files[0];
+  msg.className = 'msg bad'; msg.textContent = file ? '' : T`Choose the plugin file.`;
+  if (!file || plug.sending) return;
   plug.sending = true; pluginsChanged();
   try {
     msg.className = 'msg';
-    const job = (await api('plugins/install', { upload: await sendFile('plugins/upload', file, password, msg) })).job;
-    msg.textContent = $('plug-file').value = $('plug-pass').value = '';
+    let job;
+    if (!await withPassword(isolate(file.name), T`Send and install`, false, async password => {
+      job = (await api('plugins/install', { upload: await sendFile('plugins/upload', file, password, msg) })).job;
+    })) return;
+    msg.textContent = $('plug-file').value = '';
     renderJob(job); poll();
     $('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
@@ -1461,7 +1486,7 @@ function openImageForm(form) {
   $('img-form').hidden = !form;
   $('img-msg').textContent = '';
   if (!form) return;
-  for (const id of ['img-pass', 'img-confirm', 'img-url', 'img-file']) $(id).value = '';
+  for (const id of ['img-confirm', 'img-url', 'img-file']) $(id).value = '';
   $('img-title').textContent = what === 'start' ? T`Restart into ${s.name}` : what === 'remove' ? there ? T`Remove ${s.name}` : T`Remove the unfinished image`
     : there ? T`Replace ${s.name}` : T`Install an image in place ${placeOf(s)}`;
   $('img-help').textContent = what === 'start' ? T`The receiver restarts: the TV goes off for one or two minutes.` + (s.boxdeck ? '' : T` BoxDeck is not in that image: this page stops working until the receiver is back.`)
@@ -1560,21 +1585,24 @@ async function sendFile(path, file, password, msg) {  // in pieces: the receiver
 async function saveImage(event) {
   event.preventDefault();
   const v = id => document.getElementById(id).value.trim(), msg = document.getElementById('img-msg'), { what, slot: s } = img.form;
-  const password = document.getElementById('img-pass').value, from = v('img-from'), file = document.getElementById('img-file').files[0];
+  const from = v('img-from'), file = document.getElementById('img-file').files[0];
   const wrong = what === 'install' && from === 'file' && !file ? T`Choose the image file.`
     : what === 'install' && from !== 'file' && !v('img-' + from) ? (from !== 'url' ? T`No image is chosen.` : T`Enter the image's address.`)
-    : what !== 'start' && s.state === 'system' && v('img-confirm').toLowerCase() !== s.name.toLowerCase() ? T`Type ${s.name} to confirm that it will be deleted.`
-    : !password ? T`Enter the root password.` : '';
+    : what !== 'start' && s.state === 'system' && v('img-confirm').toLowerCase() !== s.name.toLowerCase() ? T`Type ${s.name} to confirm that it will be deleted.` : '';
   msg.className = 'msg bad'; msg.textContent = wrong;
   if (wrong) return;
-  const body = { id: s.id, confirm: v('img-confirm'), password };
+  const body = { id: s.id, confirm: v('img-confirm') }, save = document.getElementById('img-save');
+  const ask = act => withPassword(document.getElementById('img-title').textContent, save.textContent, save.className === 'danger', act);
   img.sending = true; renderSystems();
   try {
     msg.className = 'msg';
     if (what === 'start') {
       body.back = document.getElementById('img-back').checked;
-      const start = () => api('images/start', body);
-      const r = s.boxdeck ? await restartAndFollow(start, s.name) : await start();
+      let r;
+      if (!await ask(async password => {
+        const start = () => api('images/start', { ...body, password });
+        r = s.boxdeck ? await restartAndFollow(start, s.name) : await start();
+      })) return;
       openImageForm(null);
       msg.className = 'msg ok';
       msg.textContent = T`The receiver restarts into ${r.name}.` + (s.boxdeck ? '' : T` Reload this page once the receiver is back in this image.`);
@@ -1582,9 +1610,13 @@ async function saveImage(event) {
     }
     if (what === 'install') {
       body.root_password = document.getElementById('img-samepass').checked; body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked;
-      if (from === 'file') body.upload = await sendFile('images/upload', file, password, msg); else body.url = v('img-' + from);
+      if (from !== 'file') body.url = v('img-' + from);
     }
-    const job = (await api('images/' + what, body)).job;
+    let job;
+    if (!await ask(async password => {
+      if (what === 'install' && from === 'file') body.upload = await sendFile('images/upload', file, password, msg);
+      job = (await api('images/' + what, { ...body, password })).job;
+    })) return;
     openImageForm(null);
     renderJob(job); poll();
     document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1611,8 +1643,7 @@ function renderSecurity() {
                 [T`Logged in`, T`${s.sessions} (browsers)`]];
   document.getElementById('sec-facts').replaceChildren(...rows.map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v))));
   document.getElementById('sec-lan').checked = s.lan_login;
-  document.getElementById('sec-pass').value = '';
-  document.getElementById('sec-pass-row').hidden = document.getElementById('sec-save-row').hidden = true;
+  document.getElementById('sec-save-row').hidden = true;
   const t = s.tls, https = document.getElementById('sec-https');
   if (t.listening) {
     const trusted = s.certificate.name && s.certificate.expires;
@@ -1671,7 +1702,7 @@ async function changePassword(event) {
   finally { save.disabled = false; }
 }
 
-let keyForm = null;  // {what: 'add'}, or {what: 'remove' or 'install', key}
+let keyForm = null;  // {what: 'add'}, or {what: 'remove' or 'install', key}; direct: nothing to fill in, only the password's window
 let images = [];     // the receiver's other systems (multiboot), with the fingerprints of their keys
 async function loadImages() {
   try { images = (await api('security/images')).images; } catch (e) { images = []; }
@@ -1694,13 +1725,13 @@ function renderKeys() {
       can ? el('button', { class: 'danger', onclick: () => openKeyForm({ what: 'remove', key: k }) }, T`Remove`) : '')))
     : [el('tr', {}, el('td', { class: 'msg' }, can ? T`No key yet.` : T`No key yet. Adding one needs a root password first.`))]));
   document.getElementById('key-open-row').hidden = !can || !!keyForm;
-  document.getElementById('key-form').hidden = !can || !keyForm;
+  document.getElementById('key-form').hidden = !can || !keyForm || !!keyForm.direct;
 }
 function openKeyForm(form) {
   keyForm = form;
   const what = form && form.what, add = what === 'add', save = document.getElementById('key-save'), name = form && form.key && (form.key.name || form.key.fingerprint);
   const usable = images.filter(i => !i.error), there = form && form.key ? usable.filter(i => i.keys.includes(form.key.fingerprint)) : usable;
-  for (const id of ['key-text', 'key-pass']) document.getElementById(id).value = '';
+  document.getElementById('key-text').value = '';
   document.getElementById('key-msg').textContent = '';
   document.getElementById('key-add-part').hidden = !add;
   document.getElementById('key-remove-part').hidden = add || !what;
@@ -1711,21 +1742,27 @@ function openKeyForm(form) {
   document.getElementById('key-all-text').textContent = add ? T`Also install it on the receiver's other systems: ${names(there)}` : T`Also remove it from the receiver's other systems: ${names(there)}`;
   save.textContent = add ? T`Add the key` : what === 'install' ? T`Install the key` : T`Remove the key`;
   save.className = what === 'remove' ? 'danger' : '';
+  if (form) form.direct = !add && document.getElementById('key-all-row').hidden;
   renderKeys();
-  if (what) document.getElementById(add ? 'key-text' : 'key-pass').focus();
+  if (form && form.direct) saveKey();
+  else if (what) document.getElementById(add ? 'key-text' : 'key-save').focus();
 }
 async function saveKey(event) {
-  event.preventDefault();
-  const what = keyForm.what, add = what === 'add', msg = document.getElementById('key-msg'), save = document.getElementById('key-save');
-  const text = document.getElementById('key-text').value.trim(), password = document.getElementById('key-pass').value;
+  if (event) event.preventDefault();
+  const { what, key, direct } = keyForm, add = what === 'add', msg = document.getElementById('key-msg'), save = document.getElementById('key-save');
+  const text = document.getElementById('key-text').value.trim();
   const wrong = add && !text ? T`Paste the public key.`
-    : add && /PRIVATE KEY|PuTTY-User-Key-File/.test(text) ? T`That is the private key: keep it to yourself, and paste the .pub file's line. Nothing was sent.`
-    : !password ? T`Enter the root password.` : '';
-  if (wrong) { msg.className = 'msg bad'; msg.textContent = wrong; return; }
+    : add && /PRIVATE KEY|PuTTY-User-Key-File/.test(text) ? T`That is the private key: keep it to yourself, and paste the .pub file's line. Nothing was sent.` : '';
+  msg.className = 'msg bad'; msg.textContent = wrong;
+  if (wrong) return;
   save.disabled = true;
   try {
     const everywhere = !document.getElementById('key-all-row').hidden && document.getElementById('key-all').checked;
-    const answer = await api('security/keys', add ? { add: text, images: everywhere, password } : { [what]: keyForm.key.fingerprint, images: everywhere, password });
+    const question = add ? save.textContent : document.getElementById('key-remove-part').textContent;
+    let answer;
+    if (!await withPassword(question, save.textContent, what === 'remove', async password => {
+      answer = await api('security/keys', { [what]: add ? text : key.fingerprint, images: everywhere, password });
+    })) { if (direct) openKeyForm(null); return; }
     sec = answer;
     openKeyForm(null);
     await loadImages();
@@ -1735,7 +1772,7 @@ async function saveKey(event) {
       : what === 'remove' ? (done.length ? T`The key is removed, here and on ${names(done)}.` : T`The key is removed.`)
       : done.length ? T`The key is added, here and on ${names(done)}.` : T`The key is added.`)
       + failed.map(i => ` ${i.name}: ${tr(i.error)}.`).join('');
-  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  } catch (e) { if (direct) openKeyForm(null); msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { save.disabled = false; }
 }
 
@@ -1780,18 +1817,14 @@ async function setCertificate(on) {
 function secChanged() {
   const on = document.getElementById('sec-lan').checked;
   document.getElementById('sec-save-row').hidden = on === sec.lan_login;
-  document.getElementById('sec-pass-row').hidden = !(on && !sec.logged_in);
   document.getElementById('sec-msg').textContent = '';
 }
 async function saveSecurity() {
   const on = document.getElementById('sec-lan').checked, msg = document.getElementById('sec-msg');
-  const body = { lan_login: on };
-  if (on && !sec.logged_in) {
-    body.password = document.getElementById('sec-pass').value;
-    if (!body.password) { msg.className = 'msg bad'; msg.textContent = T`Enter the root password.`; return; }
-  }
+  const save = async password => { sec = await api('security', { lan_login: on, password }); };
   try {
-    sec = await api('security', body);
+    if (!on || sec.logged_in) await save();
+    else if (!await withPassword(T`Ask for the root password inside the home network too`, T`Save`, false, save)) return;  // it logs this browser in
     renderSecurity();
     msg.className = 'msg ok';
     msg.textContent = on ? T`Saved: the root password is now asked for inside the home network too.` : T`Saved: no password inside the home network.`;
