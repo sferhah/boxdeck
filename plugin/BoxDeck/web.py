@@ -516,7 +516,8 @@ class Lang(resource.Resource):
         if name == "list":
             return b"LANG_NAMES = " + json.dumps(i18n.names()).encode()
         data = i18n.read(name)
-        return b"TEXTS = " + json.dumps({part: data.get(part, {}) for part in ("page", "box")}).encode()
+        # the letters as they are: escaped, Russian and Arabic would be three times as long
+        return b"TEXTS = " + json.dumps({part: data.get(part, {}) for part in ("page", "box")}, ensure_ascii=False).encode("utf-8")
 
 
 class Root(resource.Resource):

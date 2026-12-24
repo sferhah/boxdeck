@@ -36,7 +36,8 @@ class Catalogues(unittest.TestCase):
                 self.assertEqual([p for p in texts.problems(lang) if lang not in waiting or " missing: " not in p], [])
 
     def test_the_menu_offers_the_files_that_have_a_name(self):
-        self.assertEqual(i18n.names(), {**i18n.names(), "de": "Deutsch", "fr": "Français", "kab": "Taqbaylit", "ar": "العربية"})
+        self.assertEqual(i18n.names(), {**i18n.names(), "de": "Deutsch", "fr": "Français", "kab": "Taqbaylit", "ar": "العربية", "es": "Español",
+                                          "it": "Italiano", "nl": "Nederlands", "pl": "Polski", "ru": "Русский", "tr": "Türkçe"})
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(i18n, "LANG_DIR", folder):
             for name, content in (("it", '\ufeff{"name": "Italiano", "page": {}, "box": {}}'), ("kab", '{"name": "", "page": {}, "box": {}}'),
                                   ("xx", "{broken"), ("yy", '{"name": "No texts"}'), ("zz", "[]")):
@@ -157,7 +158,7 @@ class OnTheTv(unittest.TestCase):
             self.assertEqual(i18n._("Detect dishes"), "Détecter paraboles")
             self.assertEqual(i18n._("Web page and API: %s") % "http://x/", "Page web et API\u00a0: http://x/")
             self.assertEqual(i18n._("Not translated"), "Not translated")
-        for other in ("en_GB", "it_IT"):
+        for other in ("en_GB", "xx_XX"):
             with self.speak(other):
                 self.assertEqual(i18n._("Detect dishes"), "Detect dishes")
         with self.speak("kab_DZ"):
@@ -193,6 +194,8 @@ class Served(unittest.TestCase):
         _, body = self.get("fr")
         self.assertTrue(body.startswith(b"TEXTS = {"))
         self.assertEqual(json.loads(body[8:]), {p: texts.load("fr")[p] for p in ("page", "box")})
+        req, body = self.get("ru")
+        self.assertIn("Тюнер".encode("utf-8"), body)
 
     def test_only_files_of_the_folder(self):
         for bad in ("xx", "../web/index", "", "fr.json"):

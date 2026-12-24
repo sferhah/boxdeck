@@ -123,7 +123,7 @@ feature, not that it was tried on this receiver.
 | Change root's password, add SSH keys | ✅ | ❌ |
 | **The page** | | |
 | Phones, light and dark | ✅ | ✅ |
-| Languages | ➖ English, French, German, Arabic, Kabyle | ✅ many |
+| Languages | ➖ 11: English, Arabic, Dutch, French, German, Italian, Kabyle, Polish, Russian, Spanish, Turkish | ✅ many |
 | Where it runs | ➖ tested on one receiver (see above) | ✅ comes with many images |
 
 Timers and editing favourites lists aren't planned here: OpenWebif already does them.
@@ -496,7 +496,9 @@ switch).
 
 ### Languages
 
-English, French, German, Kabyle and Arabic (laid out from right to left). The pages follow the browser's
+English, Arabic (laid out from right to left), Dutch, French, German, Italian, Kabyle, Polish, Russian,
+Spanish and Turkish. Dutch, Italian, Polish, Russian, Spanish and Turkish were made with AI and no speaker
+has checked them yet: corrections are welcome. The pages follow the browser's
 language, or the one chosen at the bottom of the menu (kept in that browser); the TV screen follows the
 receiver's. A job's log, the channel names and the plugins' own descriptions stay as they are.
 
@@ -504,10 +506,10 @@ To add a language or correct one:
 
 No code to write: a language is one file, and the menu offers the files there are.
 
-1. `python tools/i18n.py --new it` writes `plugin/BoxDeck/lang/it.json`: every English text, with an empty
+1. `python tools/i18n.py --new pt` writes `plugin/BoxDeck/lang/pt.json`: every English text, with an empty
    place for its translation. `{0}`, `{1}`… stand for values and tags such as `<b>` stay; their order may
    change, except in the TV screen's texts. A text left empty shows in English.
-2. Fill in `"name"` at the top with the language's own name (`Italiano`) when it is ready: that puts it in
+2. Fill in `"name"` at the top with the language's own name (`Português`) when it is ready: that puts it in
    the menu.
 3. `python tools/i18n.py` lists what is missing, no longer used, or has other values than the English.
    The test suite checks the same, so a text changed in the code can't be forgotten in a language.
@@ -515,7 +517,7 @@ No code to write: a language is one file, and the menu offers the files there ar
 To translate in Excel, or to see the languages side by side:
 
 - `python tools/i18n.py --export texts.csv` writes one row per text and one column per language. Add a code to
-  start a new one: `--export texts.csv it`.
+  start a new one: `--export texts.csv pt`.
 - `python tools/i18n.py --import texts.csv` brings the sheet back into `lang/` (save it as "CSV UTF-8"; commas or
   semicolons). It says what changed, and writes nothing if something is wrong, such as a lost `{0}`.
 
