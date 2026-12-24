@@ -1,5 +1,7 @@
 """web.py: the profiles API as the page calls it, the page's screens, and the answers before the plugin starts."""
 import json
+import os
+import re
 import unittest
 from html.parser import HTMLParser
 
@@ -263,6 +265,16 @@ class PageScreens(unittest.TestCase):
 
     def test_only_the_job_card_is_on_every_screen(self):
         self.assertEqual(self.page.sections.count(None), 1)
+
+    def test_questions_are_asked_in_the_pages_own_window(self):
+        # the browser's own boxes ignore the page's language and theme, and can be blocked: askFirst() instead
+        folder = os.path.dirname(web.PAGE)
+        for name in ("index.html", "watch.html", "remote.html", "login.html", "i18n.js"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                self.assertNotRegex(f.read(), r"\b(alert|confirm|prompt)\(", name)
+        calls = re.findall(r"(\w+) askFirst\([^)]", self.text)  # without await the answer would always count as yes
+        self.assertEqual(set(calls), {"await", "function"})
+        self.assertEqual(len(calls), len(re.findall(r"\baskFirst\([^)]", self.text)))
 
     def test_no_element_id_is_a_screen_name(self):
         # the browser would scroll to that element instead of the top of the screen

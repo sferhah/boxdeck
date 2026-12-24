@@ -77,6 +77,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   `--export`/`--import` give the user a CSV for Excel; the JSON files stay the source (one per
   language, so contributors don't clash). Never edit a language while a sheet of it is out: importing puts the old texts back.
   Logs, developer errors and the Watch page's debug panel stay in English.
+- A question before an action uses the page's own window: `if (!await askFirst(question, button, danger)) return;`, never the
+  browser's `confirm()`/`alert()`/`prompt()` (user's request, 2026-12-24; a test checks it).
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

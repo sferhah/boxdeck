@@ -142,14 +142,18 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:20px 22px; width:min(560px, 92vw); }
   dialog::backdrop { background:rgba(0,0,0,.45); }
   dialog h2 { font-size:18px; margin:0 0 12px; }
+  #ask-text { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
+  #ask-yes.danger { background:var(--bad); color:var(--on); }
   ol.steps { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:6px; }
   ol.steps li { display:flex; gap:10px; align-items:center; color:var(--muted); }
   ol.steps li::before { content:''; width:12px; height:12px; border-radius:50%; border:2px solid var(--line); flex:none; }
   ol.steps li.now { color:var(--ink); font-weight:600; }
   ol.steps li.now::before { border-color:var(--accent); border-top-color:transparent; animation:spin 0.9s linear infinite; }
   ol.steps li.done::before { background:var(--ok); border-color:var(--ok); }
+  .wait { display:flex; flex-direction:column; align-items:center; gap:12px; padding:28px 0; color:var(--muted); }
+  .wait::before { content:''; width:30px; height:30px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin 0.9s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { ol.steps li.now::before { animation:none; border-top-color:var(--accent); } }
+  @media (prefers-reduced-motion: reduce) { ol.steps li.now::before, .wait::before { animation:none; border-top-color:var(--accent); } }
 </style>
 </head>
 <body>
@@ -427,6 +431,17 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   </div>
 </dialog>
 
+<!-- a question before an action: askFirst() -->
+<dialog id="ask-dialog" role="alertdialog" aria-labelledby="ask-text">
+  <form method="dialog">
+    <p id="ask-text"></p>
+    <div class="row" style="justify-content:flex-end; margin:18px 0 0">
+      <button class="secondary" id="ask-no" value="">Cancel</button>
+      <button id="ask-yes" value="yes"></button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="restart-dialog" aria-labelledby="rs-title">
   <h2 id="rs-title">Restarting the TV interface</h2>
   <ol class="steps" id="rs-steps"></ol>
@@ -463,6 +478,17 @@ function toLogin() {
 function showError(e) {
   const g = document.getElementById('global-error');
   g.textContent = e ? String(e.message || e) : ''; g.hidden = !e;
+}
+// Asks before an action, in the page's own window: true for its button (yes: what the action is called), false for
+// Cancel or Escape. danger: the button is red and Cancel has the focus, so Enter alone deletes nothing.
+function askFirst(question, yes, danger) {
+  const d = document.getElementById('ask-dialog'), button = document.getElementById('ask-yes');
+  document.getElementById('ask-text').textContent = question;
+  button.textContent = yes; button.className = danger ? 'danger' : '';
+  d.returnValue = '';
+  d.showModal();
+  (danger ? document.getElementById('ask-no') : button).focus();
+  return new Promise(done => d.addEventListener('close', () => done(d.returnValue === 'yes'), { once: true }));
 }
 function posLabel(p) { p = +p; return ((p <= 1800 ? p : 3600 - p) / 10).toFixed(1) + '°' + (p <= 1800 ? 'E' : 'W'); }
 function satName(p) { return state.sats[p] || posLabel(p); }
@@ -690,7 +716,7 @@ async function startScan() {
   if (!positions.length) return showError(T`Choose at least one satellite.`);
   const body = { positions, network: document.getElementById('scan-network').checked,
                  clear: document.getElementById('scan-clear').checked, onlyfree: document.getElementById('scan-free').checked };
-  if (body.clear && !confirm(T`Remove the existing channels of the selected satellites before scanning?`)) return;
+  if (body.clear && !await askFirst(T`Remove the existing channels of the selected satellites before scanning?`, T`Scan`, true)) return;
   try { document.getElementById('scan-result').replaceChildren(); renderJob((await api('scan', body)).job); poll(); }
   catch (e) { showError(e); }
 }
@@ -718,7 +744,7 @@ async function loadFavourites() {
   } catch (e) { box.replaceChildren(); showError(e); }
 }
 async function cleanFav(b, btn) {
-  if (!confirm(T`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`)) return;
+  if (!await askFirst(T`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`, T`Remove dead`, true)) return;
   btn.disabled = true;
   try { await api('favourites/clean', { files: [b.file] }); loadFavourites(); }
   catch (e) { btn.disabled = false; showError(e); }
@@ -745,7 +771,7 @@ function signalScreen(on) {
 function signalRange(h) { SIG.hours = h; loadSignal(); }
 async function measureSignal() {
   const d = SIG.data;
-  if (d && !d.standby && !confirm(T`Measure both dishes now? The TV picture stops for about 10 to 20 seconds, then comes back.`)) return;
+  if (d && !d.standby && !await askFirst(T`Measure both dishes now? The TV picture stops for about 10 to 20 seconds, then comes back.`, T`Measure now`)) return;
   const btn = document.getElementById('sig-measure'); btn.disabled = true;
   try { await api('signal/probe', {}); setTimeout(loadSignal, 12000); setTimeout(loadSignal, 25000); loadSignal(); }
   catch (e) { showError(e); }
@@ -947,7 +973,7 @@ async function saveProfile() {
 }
 function closeProfile() { document.getElementById('xt-form').classList.add('off'); xt.editing = undefined; }
 async function deleteProfile(p) {
-  if (!confirm(T`Delete the profile ${p.username}? Apps logged in with it stop getting channels.`)) return;
+  if (!await askFirst(T`Delete the profile ${p.username}? Apps logged in with it stop getting channels.`, T`Delete`, true)) return;
   try {
     xt.profiles = (await api('profiles/delete', { username: p.username })).profiles;
     if (xt.editing === p.username) closeProfile();
@@ -1016,7 +1042,7 @@ function camChanged() {
 async function stopAllCams() {
   const names = cam.running.map(p => p.program).join(', ');
   const keep = cam.current === 'None' ? '' : T` The choice (${cam.current}) is kept: it starts again at the next restart, or with Start.`;
-  if (!confirm(T`Stop every softcam program running now (${names})? Encrypted channels go black until a softcam runs again.${keep}`)) return;
+  if (!await askFirst(T`Stop every softcam program running now (${names})? Encrypted channels go black until a softcam runs again.${keep}`, T`Stop all`, true)) return;
   const btn = document.getElementById('cam-stop'); btn.disabled = true;
   try {
     const r = await api('softcam/stop', {});
@@ -1151,7 +1177,7 @@ function renderPlugins() {
   if (show === 'new') {
     const list = plug.feed || [], shown = list.filter(p => (system || p.kind !== 'SystemPlugins') && has(p.package, p.description));
     rows = shown.map(newRow);
-    count.textContent = plug.feed ? T`${list.length} not installed` + (shown.length < list.length ? T` (${shown.length} shown)` : '') : plug.feedError || T`Reading the package lists…`;
+    count.textContent = plug.feed ? T`${list.length} not installed` + (shown.length < list.length ? T` (${shown.length} shown)` : '') : plug.feedError;
     if (plug.feedError && !plug.feed) count.className = 'bad';
   } else {
     const installed = show === 'removed' ? [] : plug.list.filter(p => (system || p.kind !== 'SystemPlugins' || plug.ticked.has(p.id) || along.has(p.id)) &&
@@ -1163,7 +1189,9 @@ function renderPlugins() {
     count.textContent = show === 'removed' ? (gone.length ? T`${removed.length} that can be restored, kept in ${plug.dir}` : '')
       : plug.list.length ? T`${plug.list.length} installed, ${fmtSize(total)}` + (installed.length < plug.list.length ? T` (${installed.length} shown)` : '') : '';
   }
-  if (!rows.length && !(show === 'new' && !plug.feed)) rows = [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, q ? T`None found.` : show === 'removed' ? T`No removed plugin to restore.` : T`None.`))];
+  if (show === 'new' && !plug.feed) {  // read from the receiver, which takes a few seconds; an error shows beside the search
+    if (!plug.feedError) rows = [el('tr', {}, el('td', { colspan: 5 }, el('div', { class: 'wait', role: 'status' }, T`Reading the package lists…`)))];
+  } else if (!rows.length) rows = [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, q ? T`None found.` : show === 'removed' ? T`No removed plugin to restore.` : T`None.`))];
   $('plug-list').replaceChildren(...rows);
   pluginsChanged();
 }
@@ -1227,11 +1255,11 @@ async function removePlugins() {
   const extra = [...new Set(ticked.flatMap(p => p.also_removes))];
   const careful = ticked.filter(p => p.caution).map(p => `${p.title}: ${tr(p.caution)}`);
   const along = pluginsAlong(), own = ticked.filter(p => !along.has(p.id)), with_ = ticked.filter(p => along.has(p.id));
-  if (!confirm(T`Remove these plugins (${ticked.length}): ${own.map(p => p.title).join(', ')}?` +
+  if (!await askFirst(T`Remove these plugins (${ticked.length}): ${own.map(p => p.title).join(', ')}?` +
       (with_.length ? T`\n\nAlso removed, since they need them or share their package: ${with_.map(p => p.title).join(', ')}.` : '') +
       (extra.length ? T`\n\nAlso removes these packages, needed by them only: ${extra.join(', ')}.` : '') +
       (careful.length ? T`\n\nCareful:` + '\n' + careful.join('\n') : '') +
-      T`\n\nEach is backed up first in ${plug.dir}; Restore puts it back. The TV's menus change once the TV interface restarts.`)) return;
+      T`\n\nEach is backed up first in ${plug.dir}; Restore puts it back. The TV's menus change once the TV interface restarts.`, T`Remove`, true)) return;
   try {
     const job = (await api('plugins/remove', { ids: ticked.map(p => p.id) })).job;
     plug.ticked.clear();
@@ -1240,12 +1268,12 @@ async function removePlugins() {
   } catch (e) { showError(e); }
 }
 async function restorePlugin(b) {
-  if (!confirm(T`Restore ${backupTitle(b)}, as it was on ${b.created || b.file}? It works again once the TV interface restarts.` +
-      (b.package ? T` opkg won't list the package ${b.package} any more: it comes back as files.` : ''))) return;
+  if (!await askFirst(T`Restore ${backupTitle(b)}, as it was on ${b.created || b.file}? It works again once the TV interface restarts.` +
+      (b.package ? T` opkg won't list the package ${b.package} any more: it comes back as files.` : ''), T`Restore ${backupTitle(b)} (backup of ${b.created || b.file})`)) return;
   try { renderJob((await api('plugins/restore', { backup: b.file })).job); poll(); } catch (e) { showError(e); }
 }
 async function deleteBackup(b) {
-  if (!confirm(T`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`)) return;
+  if (!await askFirst(T`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`, T`Delete`, true)) return;
   try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderPlugins(); } catch (e) { showError(e); }
 }
 // The plugins of the image's package lists: read when asked for, since that takes a few seconds
@@ -1262,9 +1290,9 @@ async function loadFeed() {
   renderPlugins();
 }
 async function installPlugin(p) {
-  if (!confirm(T`Install ${p.name} (a download of ${fmtSize(p.size)}, plus what it needs)?` +
+  if (!await askFirst(T`Install ${p.name} (a download of ${fmtSize(p.size)}, plus what it needs)?` +
       (p.present ? T`\n\nA plugin of this name is already there, from elsewhere: its files may be replaced, without a backup.` : '') +
-      T`\n\nIt is checked first: nothing already installed is upgraded or removed. It works once the TV interface restarts.`)) return;
+      T`\n\nIt is checked first: nothing already installed is upgraded or removed. It works once the TV interface restarts.`, T`Install`)) return;
   try {
     renderJob((await api('plugins/install', { package: p.package })).job); poll();
     document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1291,7 +1319,7 @@ async function installPluginFile(event) {
 // sessionStorage, so the popup carries on after a reload of the page.
 const RESTART_KEY = 'ts.restart', RESTART_TYPICAL = 35, RESTART_GIVE_UP = 180;
 async function restartGui() {
-  if (!confirm(T`Restart the TV interface now? The TV picture goes off for about 30 seconds.`)) return;
+  if (!await askFirst(T`Restart the TV interface now? The TV picture goes off for about 30 seconds.`, T`Restart now`)) return;
   let before;
   try { before = (await api('status')).gui_started; } catch (e) { showError(e); return; }
   sessionStorage.setItem(RESTART_KEY, JSON.stringify({ before, at: Date.now() }));
@@ -1410,7 +1438,7 @@ function renderSystems() {
 }
 async function setPower(what) {
   const next = img.data.slots.find(s => s.next);
-  if (what === 'restart' && !confirm(next && next.name ? T`Restart the receiver? It starts ${next.name}. The TV goes off for one or two minutes.` : T`Restart the receiver? The TV goes off for one or two minutes.`)) return;
+  if (what === 'restart' && !await askFirst(next && next.name ? T`Restart the receiver? It starts ${next.name}. The TV goes off for one or two minutes.` : T`Restart the receiver? The TV goes off for one or two minutes.`, T`Restart`)) return;
   try {
     if (what === 'restart') { await restartAndFollow(() => api('power', { do: what }), next && next.name); return; }
     img.standby = (await api('power', { do: what })).standby;
@@ -1743,7 +1771,7 @@ async function followCertificate() {  // only this part: the password form above
 async function setCertificate(on) {
   const msg = document.getElementById('cert-msg'), name = document.getElementById('cert-name').value.trim();
   if (on && !name) { msg.className = 'msg bad'; msg.textContent = T`Enter the internet name.`; return; }
-  if (!on && !confirm(T`Stop using this certificate? Browsers will warn again from outside.`)) return;
+  if (!on && !await askFirst(T`Stop using this certificate? Browsers will warn again from outside.`, T`Stop using it`, true)) return;
   try { sec = await api('security/certificate', on ? { name, check: certCheck(), token: certCheck() === 'duckdns' ? document.getElementById('cert-token').value : '' } : { name: '' });
     document.getElementById('cert-token').value = '';
     renderSecurity(); }
@@ -1770,7 +1798,7 @@ async function saveSecurity() {
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
 }
 async function logout(everywhere) {
-  if (everywhere && !confirm(T`Log out every browser, this one included?`)) return;
+  if (everywhere && !await askFirst(T`Log out every browser, this one included?`, T`Log out everywhere`, true)) return;
   try {
     await api(everywhere ? 'logout/all' : 'logout', {});
     if (sec.login_needed) { toLogin(); return; }
