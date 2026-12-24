@@ -66,7 +66,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   as root; it may replace only its own package, backed up first.
 - Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
   (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
-  an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic). In `plugin.py`: `_()`.
+  an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic),
+  `fmtNumber()`/`fmtSize()` for numbers and sizes, `LOCALE` for dates (never `toFixed` + a unit). In `plugin.py`: `_()`.
   After changing any text, run `python tools/i18n.py` and complete every language of `lang/`: a test fails otherwise
   (`$env:BOXDECK_WAITING='kab'` lets Kabyle wait, to try a change on the box; not for a release). Spanish, Italian,
   Polish, Dutch, Turkish and Russian (asked for on 2026-12-24) are written by Claude, checked by nobody yet. French, German

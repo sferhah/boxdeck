@@ -500,7 +500,8 @@ English, Arabic (laid out from right to left), Dutch, French, German, Italian, K
 Spanish and Turkish. Dutch, Italian, Polish, Russian, Spanish and Turkish were made with AI and no speaker
 has checked them yet: corrections are welcome. The pages follow the browser's
 language, or the one chosen at the bottom of the menu (kept in that browser); the TV screen follows the
-receiver's. A job's log, the channel names and the plugins' own descriptions stay as they are.
+receiver's. Dates, numbers and file sizes are written the browser's own way for that language (its country
+included: `1,5 MB` in Spain, `1.5 MB` in Mexico). A job's log, the channel names and the plugins' own descriptions stay as they are.
 
 To add a language or correct one:
 

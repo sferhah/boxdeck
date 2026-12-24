@@ -1056,7 +1056,7 @@ document.getElementById('cam-dialog').addEventListener('close', () => {
 
 // Plugins: the installed ones, ticked ones removed as a job (each backed up first), backups restorable.
 let plug = { show: 'all', list: [], byId: {}, ticked: new Set(), backups: [], dir: '', restart: false, shownJob: null };
-const fmtSize = b => isolate(b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
+const fmtSize = b => isolate(b >= 1048576 ? fmtNumber(b / 1048576, 1, { style: 'unit', unit: 'megabyte' }) : fmtNumber(b / 1024, b && b < 1024 ? 1 : 0, { style: 'unit', unit: 'kilobyte' }));
 async function loadPlugins() {
   try {
     const s = await api('plugins');
@@ -1136,7 +1136,7 @@ function renderPlugins() {
       has(p.title, p.name, p.description, ...p.packages));
     const removed = show === 'installed' ? [] : gone.filter(bs => has(backupTitle(bs[0]), bs[0].label, bs[0].package));
     rows = [...installed.map(p => [p.title, installedRow(p, along, of.get(p.id) || [])]), ...removed.map(bs => [backupTitle(bs[0]), removedRow(bs)])]
-      .sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })).map(r => r[1]);
+      .sort((a, b) => a[0].localeCompare(b[0], LOCALE, { sensitivity: 'base' })).map(r => r[1]);
     const total = plug.list.reduce((n, p) => n + p.size, 0);
     count.textContent = show === 'removed' ? (gone.length ? T`${removed.length} that can be restored, kept in ${plug.dir}` : '')
       : plug.list.length ? T`${plug.list.length} installed, ${fmtSize(total)}` + (installed.length < plug.list.length ? T` (${installed.length} shown)` : '') : '';
@@ -1444,7 +1444,7 @@ function fillImages(from, images) {
   const pick = document.getElementById(`img-${from}-system`), before = pick.value, count = new Map();
   shownImages[from] = images.map(i => ({ ...i, system: SYSTEM_NAMES[i.system.toLowerCase()] || i.system }));
   for (const i of shownImages[from]) count.set(i.system, (count.get(i.system) || 0) + 1);
-  const names = [...count.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  const names = [...count.keys()].sort((a, b) => a.localeCompare(b, LOCALE, { sensitivity: 'base' }));
   pick.replaceChildren(el('option', { value: '' }, T`All (${images.length})`), ...names.map(n => el('option', { value: n }, `${n} (${count.get(n)})`)));
   pick.value = count.has(before) ? before : '';
   document.getElementById(`img-${from}-system-row`).hidden = names.length < 2;

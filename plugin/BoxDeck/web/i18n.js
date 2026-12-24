@@ -12,7 +12,14 @@ const LANG = (() => {
   return wanted.find(l => Object.hasOwn(LANGS, l)) || 'en';
 })();
 const RTL = ['ar', 'fa', 'he', 'ur'].includes(LANG);
-const LOCALE = LANG === 'ar' ? 'ar-u-hc-h23-nu-latn' : LANG === 'en' ? [] : [LANG, LANG === 'kab' ? 'fr' : 'en-GB'];  // for dates; [] is the browser's own, the second is for a language it doesn't know
+// How dates and numbers are written: the browser's own culture of that language if it has one (es-MX), else the
+// language's. Arabic with 24 hours and the digits 0-9; the second is for a language the browser doesn't know.
+const LOCALE = (() => {
+  const own = (navigator.languages || [navigator.language]).filter(l => l && l.toLowerCase().split('-')[0] === LANG);
+  const culture = (own.find(l => l.includes('-')) || (LANG === 'en' ? 'en-GB' : LANG)).split('-u-')[0];
+  return [LANG === 'ar' ? culture + '-u-hc-h23-nu-latn' : culture, LANG === 'kab' ? 'fr' : 'en-GB'];
+})();
+const fmtNumber = (n, digits, options) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...options }).format(n);
 let TEXTS = { page: {}, box: {} };
 document.documentElement.lang = LANG;
 document.documentElement.dir = RTL ? 'rtl' : 'ltr';
@@ -42,7 +49,9 @@ function tr(message, depth = 0) {
   const [, before, body, after] = /^(\s*)([^]*?)(\s*)$/.exec(text);
   for (const [re, key] of patterns) {
     const m = re.exec(body);
-    if (m) return before + fillIn(TEXTS.box[key], m.slice(1).map(v => tr(v, depth + 1))) + after;
+    // an amount ("{0} MB") is written the language's way; a version ("9.2") isn't one
+    const amount = (v, i) => /^\d+\.\d+$/.test(v) && new RegExp(`\\{${i}\\} ?(MB|%)`).test(key) ? fmtNumber(+v, v.split('.')[1].length) : tr(v, depth + 1);
+    if (m) return before + fillIn(TEXTS.box[key], m.slice(1).map(amount)) + after;
   }
   if (depth && body.includes(', ')) return before + body.split(', ').map(v => tr(v, depth + 1)).join(LANG === 'ar' ? '، ' : ', ') + after;
   return message;
