@@ -94,7 +94,9 @@ class Channel extends Entry {
 }
 
 class Quality {
-  Quality(Json j) : id = j['id'] as String, label = j['label'] as String? ?? '';
+  Quality(Json j) : this._(j['id'] as String, j['label'] as String? ?? '');
+  const Quality._(this.id, this.label);
+  static const original = Quality._('raw', 'Original');
   final String id, label;
 }
 

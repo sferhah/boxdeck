@@ -78,8 +78,9 @@ class BoxDeckApi {
           Entry.of(i as Json)
       ];
 
+  /// The broadcast as it is first: the receiver's list has only what it transcodes, for browsers.
   Future<List<Quality>> qualities() async =>
-      [for (final q in (await get('api/qualities'))['qualities'] as List? ?? const []) Quality(q as Json)];
+      [Quality.original, for (final q in (await get('api/qualities'))['qualities'] as List? ?? const []) Quality(q as Json)];
 
   Future<(Programme?, Programme?)> epg(String ref) async {
     final d = await get('api/epg?ref=${Uri.encodeQueryComponent(ref)}');

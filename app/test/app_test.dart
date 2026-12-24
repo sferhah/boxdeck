@@ -193,6 +193,22 @@ void main() {
       expect(watch.shown.map((e) => e.name), ['One']);
     });
 
+    test('the broadcast as it is can be chosen, and is remembered', () async {
+      final asked = <String?>[];
+      box.stream = (r) {
+        asked.add(r.uri.queryParameters['q']);
+        return send(r);
+      };
+      await watch.start();
+      expect(watch.qualities.map((q) => q.id), ['raw', 'hd']);
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      watch.setQuality('raw');
+      await until(() => asked.length == 2 && watch.phase == Phase.playing);
+      expect(asked, ['hd', 'raw']);
+      expect(watch.settings.getString('quality'), 'raw');
+    });
+
     test('a cut connection comes back by itself', () async {
       box.stream = (r) async {
         await send(r, packets: box.streams == 1 ? 20 : null);
