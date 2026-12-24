@@ -1196,7 +1196,7 @@ function pluginsChanged() {
   const restart = document.getElementById('plug-restart');
   restart.hidden = !plug.restart; restart.disabled = busy;
   const st = document.getElementById('plug-state');
-  if (plug.restart && !st.dataset.sticky) { st.textContent = T`Restart the TV interface to update its menus.`; st.className = 'warn'; }
+  st.textContent = plug.restart ? T`Restart the TV interface to update its menus.` : ''; st.className = 'warn';
   for (const b of document.querySelectorAll('#plug-list button')) b.disabled = busy;
   document.getElementById('plug-send').disabled = busy || !!plug.sending;
 }
@@ -1317,7 +1317,7 @@ async function followRestart() {
         step = 3;
         show(pending.whole ? T`The receiver restarted in ${Math.round(secs)} s.` : T`The TV interface restarted in ${Math.round(secs)} s.`, 'ok');
         sessionStorage.removeItem(RESTART_KEY);
-        plug.restart = false; showError(null); loadPlugins(); loadSystems(); refresh();
+        d.dataset.reload = '1'; plug.restart = false; showError(null); loadPlugins(); loadSystems(); refresh();
         break;
       }
       if (!s) { wentDown = true; step = 2; show(T`Not answering yet: starting again…`); }
@@ -1338,6 +1338,8 @@ async function followRestart() {
   }
 }
 function closeRestart() { document.getElementById('restart-dialog').close(); }
+// The restart may have loaded another BoxDeck: show its page, not the one opened before
+document.getElementById('restart-dialog').addEventListener('close', e => { if (e.target.dataset.reload) location.reload(); });
 
 // Images: the receiver's systems (multiboot). Restart into one, remove one, install one; each asks for
 // the root password, and deleting a system for its name.

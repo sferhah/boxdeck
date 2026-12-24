@@ -278,13 +278,14 @@ class FromAFile(Base):
 
     def test_the_version_there_is_backed_up(self):
         self.tree.packaged("Extensions/Mine", self.NAME)
+        self.tree.plugin("Extensions/Mine", files=("added.py", "__pycache__/plugin.pyc"))
         self.start(self.package())
         c = FakeContainer.last
         self.assertLess(c.command.index("@backup 0; tar czf"), c.command.index("@install 0"))
         manifest = plugins._rooted(plugins.BACKUP_DIR + "/" + self.job.result["backups"][0][:-7] + ".json")
         with open(manifest) as f:
             d = json.load(f)
-        self.assertEqual((d["package"], d["version"], d["plugins"], d["files"]), (self.NAME, "1.0", ["Extensions/Mine"], 1))
+        self.assertEqual((d["package"], d["version"], d["plugins"], d["files"]), (self.NAME, "1.0", ["Extensions/Mine"], 2))
         c.output(b"@backup 0\n")
         c.closed(1)
         self.assertEqual(self.job.message, "A backup failed (exit 1): nothing was changed")

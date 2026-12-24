@@ -398,8 +398,11 @@ def replaced(package: str, ids: list[str]) -> tuple[list[_Unit], dict[str, str]]
     plugins, packages, files = _state()
     units: list[_Unit] = []
     if files.get(package):
-        units.append({"label": package, "package": package, "version": packages[package]["version"], "files": files[package],
-                      "plugins": sorted(p["id"] for p in plugins if package in p["packages"]), "remove": ""})
+        own = sorted(p["id"] for p in plugins if package in p["packages"])
+        # with what was added to its folders since: the new version may replace that too
+        added = {f for pid in own for f in _folder_files(pid) if "/__pycache__/" not in f}
+        units.append({"label": package, "package": package, "version": packages[package]["version"],
+                      "files": sorted(added | set(files[package])), "plugins": own, "remove": ""})
     for p in plugins:
         if p["id"] in ids and not p["packages"]:
             units.append({"label": re.sub(r"[^A-Za-z0-9._+-]", "_", p["name"]), "package": None, "version": "",
