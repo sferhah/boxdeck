@@ -11,7 +11,7 @@
 <script src="lang/list"></script>
 <script src="i18n.js"></script>
 <style>
-  :root { --bg:#101317; --panel:#181c22; --ink:#e8ebf0; --muted:#8e97a6; --line:#272d36; --accent:#5b9bff; --sel:#22324d; --bad:#ff7b72; }
+  :root { --bg:#101317; --panel:#181c22; --ink:#e8ebf0; --muted:#8e97a6; --line:#272d36; --accent:#5b9bff; --sel:#22324d; --bad:#ff7b72; --web:#4fd1b5; }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; }
@@ -38,7 +38,12 @@
   .ch.sel { background:var(--sel); }
   .ch.na { opacity:.4; cursor:not-allowed; }
   .ch .name { font-weight:600; }
+  .ch .num { color:var(--muted); font-weight:400; font-variant-numeric:tabular-nums; margin-inline-end:8px; }
   .ch .now { color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .badge { display:inline-block; margin-inline-start:8px; padding:0 5px; border:1px solid var(--web); border-radius:4px; color:var(--web);
+           font-size:10.5px; font-weight:600; line-height:1.5; vertical-align:middle; white-space:nowrap; }
+  .badge.dish { border-color:var(--muted); color:var(--muted); }
+  .bq .badge { margin:0; align-self:center; }
   .prog { height:2px; background:var(--line); margin-top:4px; }
   .prog > div { height:100%; background:var(--accent); }
   main { display:flex; flex-direction:column; min-width:0; min-height:0; }
@@ -94,11 +99,11 @@
     </div>
     <div class="info">
       <div>
-        <div class="title" id="ch-name">—</div>
+        <div class="title"><span id="ch-name">—</span><span id="ch-from"></span></div>
         <div class="epg" id="ch-now"></div>
         <div class="epg" id="ch-next"></div>
       </div>
-      <div class="right">
+      <div class="right" id="quality-row">
         <label for="quality" style="color:var(--muted)">Quality</label>
         <select id="quality"></select>
       </div>
@@ -173,6 +178,14 @@ if (DEBUG) {
 let player = null, items = [], current = null, epgTimer = null, errored = false;
 let bouquets = [], listFile = '', applying = false;  // listFile: the file of the list shown
 
+// Where a channel comes from: IPTV (the internet), or the dish (its satellite's position)
+const isIptv = it => it.ref.startsWith('iptv:');
+const badge = (text, dish) => Object.assign(document.createElement('span'), { className: 'badge' + (dish ? ' dish' : ''), dir: 'ltr', textContent: text });
+const satName = n => fmtNumber((n <= 1800 ? n : 3600 - n) / 10, 1) + '°' + (n <= 1800 ? 'E' : 'W');
+function showFrom(it) {
+  document.getElementById('ch-from').replaceChildren(...(isIptv(it) ? [badge('IPTV')] : it.sat != null ? [badge(satName(it.sat), true)] : []));
+}
+
 function renderBouquets() {
   const nav = document.getElementById('bouquets');
   nav.replaceChildren();
@@ -182,6 +195,7 @@ function renderBouquets() {
     btn.title = isolate(b.name);
     if (b.file === listFile) btn.setAttribute('aria-current', 'true');
     btn.append(Object.assign(document.createElement('span'), { className: 'bname', dir: 'auto', textContent: b.name }),
+               ...(b.iptv === b.channels ? [badge('IPTV')] : []),
                Object.assign(document.createElement('span'), { className: 'count', textContent: b.channels }));
     btn.onclick = () => { if (b.file !== listFile) loadBouquet(b.file); };
     nav.append(btn);
@@ -199,7 +213,7 @@ function renderBouquets() {
 //   watch#list=7-0-w-fav-algeria&ch=berbere-tv&id=1f4.3e8.2.e080000
 // list: the list name as a slug (its file name if the slug is empty or shared by another list).
 // ch:   the channel name as a slug, for reading; id decides, ch is the fallback if id no longer matches.
-// id:   SID.TSID.ONID.namespace from the service ref; the whole ref for IPTV entries (no DVB IDs).
+// id:   SID.TSID.ONID.namespace from the service ref; for IPTV entries, iptv:ID (BoxDeck's own: never their address).
 // watch#ref=REF plays a service that is in no list.
 const slug = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const playable = () => items.filter(i => i.type === 'channel' && i.available);
@@ -273,12 +287,14 @@ function renderList() {
   for (const it of items) {
     if (it.type === 'section') { if (!q) pendingSection = it.name; continue; }
     if (!it.available) continue;  // not in the channel list: nothing to play
-    if (q && !it.name.toLowerCase().includes(q) && !(it.now && it.now.title.toLowerCase().includes(q))) continue;
+    if (q && String(it.number) !== q && !it.name.toLowerCase().includes(q) && !(it.now && it.now.title.toLowerCase().includes(q))) continue;
     if (pendingSection) { list.append(Object.assign(document.createElement('div'), { className: 'section', textContent: isolate(pendingSection) })); pendingSection = null; }
     const row = document.createElement('div');
     row.className = 'ch' + (it.available ? '' : ' na') + (current && current.ref === it.ref ? ' sel' : '');
     row.title = it.available ? '' : T`Not in the channel list (no longer broadcast here, or satellite not received)`;
     const name = Object.assign(document.createElement('div'), { className: 'name', textContent: isolate(it.name) });
+    if (it.number) name.prepend(Object.assign(document.createElement('span'), { className: 'num', textContent: it.number }));
+    if (isIptv(it)) name.append(badge('IPTV'));
     row.append(name);
     if (it.now) {
       row.append(Object.assign(document.createElement('div'), { className: 'now', dir: 'auto', textContent: `${hm(it.now.begin)} ${it.now.title}` }));
@@ -303,7 +319,11 @@ async function loadBouquet(file) {
   setHash();
 }
 
+let native = false;  // the browser plays the address by itself (HLS, radio), without mpegts.js
+let hls = null;  // the hls.js player, in a browser that can't play HLS by itself (Firefox)
 function stopPlayer() {
+  if (hls) { hls.destroy(); hls = null; }
+  if (native) { native = false; video.pause(); video.removeAttribute('src'); video.load(); }
   if (player) { try { player.pause(); player.unload(); player.detachMediaElement(); player.destroy(); } catch (e) {} player = null; }
 }
 
@@ -321,15 +341,76 @@ function play(it) {
   current = it;
   localStorage.setItem('ts.channel', it.ref);
   document.getElementById('ch-name').textContent = isolate(it.name);
+  showFrom(it);
   document.getElementById('ch-now').textContent = ''; document.getElementById('ch-next').textContent = '';
   renderList(); showEpg(); setHash();
   clearInterval(epgTimer); epgTimer = setInterval(showEpg, 60000);
   stopPlayer();
+  document.getElementById('quality-row').style.display = isIptv(it) ? 'none' : '';  // IPTV is passed on as it is
+  if (isIptv(it)) playIptv(it); else playTs(it);
+}
+
+// An IPTV entry: the receiver says what its stream is, then passes it on unchanged
+async function playIptv(it) {
+  errored = false;
+  setOverlay(T`Tuning ${it.name}…`);
+  const address = 'iptv/' + it.ref.slice(5);
+  let d;
+  try {
+    const r = await fetch(address + '?kind=1');
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(tr(d.error) || 'HTTP ' + r.status);
+  } catch (e) {
+    if (current === it) { errored = true; setOverlay(e.message, true); }
+    return;
+  }
+  if (current !== it || player || native || hls) return;  // another channel was chosen meanwhile
+  dbg('IPTV ' + it.name + ': ' + d.kind);
+  if (d.kind === 'ts') { playTs(it, new URL(address + '.ts', location.href).href); return; }
+  if (d.kind === 'hls' && !video.canPlayType('application/vnd.apple.mpegurl')) { playHls(it, new URL(address + '.m3u8', location.href).href); return; }
+  native = true;
+  video.src = address + (d.kind === 'hls' ? '.m3u8' : '');
+  startVideo();
+}
+let hlsLoading = null;
+function loadHls() {  // only where it is needed: it is a big file
+  return hlsLoading = hlsLoading || new Promise((done, failed) => {
+    const s = document.createElement('script');
+    s.src = 'hls.js?v=1.7.5';
+    s.onload = done;
+    s.onerror = () => { hlsLoading = null; s.remove(); failed(); };
+    document.head.append(s);
+  });
+}
+async function playHls(it, url) {
+  try { await loadHls(); } catch (e) { if (current === it) cannotPlay(); return; }
+  if (current !== it || player || native || hls) return;  // another channel was chosen meanwhile
+  if (!Hls.isSupported()) { cannotPlay(); return; }
+  // no more than the player's size shows, and up only with room to spare: it stalled at 1080p otherwise
+  const h = hls = new Hls({ capLevelToPlayerSize: true, abrBandWidthUpFactor: 0.5 });
+  let recovered = 0;  // when a decoding error was last recovered from
+  h.on(Hls.Events.LEVEL_SWITCHED, (_, d) => dbg(`hls.js: ${h.levels[d.level].width}x${h.levels[d.level].height}`));
+  h.on(Hls.Events.ERROR, (_, d) => {
+    dbg(`hls.js ${d.fatal ? 'error' : 'warning'}: ${d.type} ${d.details}${d.response ? ' ' + d.response.code : ''}`);
+    if (!d.fatal || h !== hls) return;
+    if (d.type === Hls.ErrorTypes.MEDIA_ERROR && Date.now() - recovered > 10000) { recovered = Date.now(); h.recoverMediaError(); return; }
+    errored = true;
+    setTimeout(() => { if (h === hls) stopPlayer(); }, 0);
+    setOverlay(T`Playback error: ${d.type} ${d.details}${d.response && d.response.code ? ' (HTTP ' + d.response.code + ')' : ''}`, true);
+  });
+  h.loadSource(url);
+  h.attachMedia(video);
+  startVideo();
+}
+function cannotPlay() { errored = true; setOverlay(T`This browser can't play this channel. Safari, Chrome or an IPTV app may.`, true); }
+video.addEventListener('error', () => { if (native && video.error) cannotPlay(); });
+
+function playTs(it, iptvUrl) {
   if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) { setOverlay(T`This browser cannot play live streams (no Media Source Extensions).`, true); return; }
   setOverlay(T`Tuning ${it.name}…`);
   const q = document.getElementById('quality').value;
   // absolute URL: the player fetches from a Web Worker, which can't resolve relative URLs
-  const url = new URL('stream?ref=' + encodeURIComponent(it.ref) + '&q=' + q, location.href).href;
+  const url = iptvUrl || new URL('stream?ref=' + encodeURIComponent(it.ref) + '&q=' + q, location.href).href;
   const source = { type: 'mpegts', isLive: true, url };
   const config = { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
                    liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1 };
@@ -362,6 +443,9 @@ function play(it) {
   });
   player.attachMediaElement(video);
   player.load();
+  startVideo();
+}
+function startVideo() {
   video.play().catch(e => {
     // Browsers refuse sound until the page has been clicked (e.g. when resuming on load): play muted
     if (e.name !== 'NotAllowedError' || video.muted) return;

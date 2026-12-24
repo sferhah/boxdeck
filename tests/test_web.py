@@ -87,7 +87,7 @@ class OwnPort(Base):
     def test_the_own_port_serves_everything_at_the_top(self):
         root = web.Root()
         children = web._Wrapper(root).children
-        for path in (b"api", b"stream", b"watch", b"remote", b"screen", b"mpegts.js",
+        for path in (b"api", b"stream", b"watch", b"remote", b"screen", b"mpegts.js", b"hls.js", b"iptv",
                      b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon"):
             self.assertIn(path, children)
         self.assertNotIn(b"boxdeck", children)  # no folder: :8099/ is the page

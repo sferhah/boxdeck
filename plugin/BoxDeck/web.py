@@ -418,10 +418,32 @@ class Live(resource.Resource):
             return _text(request, 404, "Use /live/USERNAME/PASSWORD/STREAM_ID.ts")
         if xtream.authenticate(parts[0], parts[1]) is None:
             return _text(request, 401, "Wrong username or password")
+        if parts[2].startswith("s"):  # a piece of an IPTV entry's stream, as its playlist names it
+            return start_iptv(request, parts[2])
         found = xtream.stream_of(parts[2].split(".")[0])
         if found is None:
             return _text(request, 404, "No such stream: %s" % parts[2])
+        if found[0].startswith("iptv:"):
+            name = parts[2].split(".")[0] + ".m3u8"
+            return start_iptv(request, found[0][5:], hls_address="" if parts[2] == name else "/live/%s/%s/%s" % (parts[0], parts[1], name))
         return start_stream(request, found[0], found[1])
+
+
+def start_iptv(request: Request, name: str, only_kind: bool = False, hls_address: str = "") -> object:
+    """An IPTV entry's stream, or a part of it, as it comes from its server (iptv.py)."""
+    from . import iptv
+    code = iptv.serve(request, name, only_kind, hls_address) if get_controller() else 503
+    return _text(request, code, "No such stream" if code == 404 else "Too many streams at once") if code else server.NOT_DONE_YET
+
+
+class Iptv(resource.Resource):
+    """/iptv/<id>.m3u8 or .ts: an IPTV entry of the favourites lists; with ?kind=1, only what it is: {"kind": "hls",
+    "ts" (MPEG-TS) or "file" (what a browser may play by itself)}. /iptv/s<token>...: what its playlists name."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> object:
+        name = "/".join(p.decode("utf-8", "replace") for p in request.postpath)
+        return start_iptv(request, name, only_kind=b"kind" in request.args)
 
 
 class TvPicture(resource.Resource):
@@ -525,11 +547,13 @@ class Root(resource.Resource):
         resource.Resource.__init__(self)
         self.putChild(b"api", Api())
         self.putChild(b"stream", Stream())
+        self.putChild(b"iptv", Iptv())
         self.putChild(b"upload", Upload())
         self.putChild(b"watch", StaticFile(WATCH_PAGE))
         self.putChild(b"remote", StaticFile(os.path.join(WEB_DIR, "remote.html")))
         self.putChild(b"screen", TvPicture())
         self.putChild(b"mpegts.js", StaticFile(os.path.join(WEB_DIR, "vendor", "mpegts.js"), cache=True))
+        self.putChild(b"hls.js", StaticFile(os.path.join(WEB_DIR, "vendor", "hls.js"), cache=True))
         self.putChild(b"icons", Icons())
         self.putChild(b"i18n.js", StaticFile(os.path.join(WEB_DIR, "i18n.js")))
         self.putChild(b"lang", Lang())

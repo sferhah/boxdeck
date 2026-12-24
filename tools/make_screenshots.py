@@ -42,8 +42,8 @@ CHANNELS = [("News", [("Morning News HD", "World Report", "The Weather"), ("Chan
             ("General", [("One HD", "Mountains of the World", "The Evening Show"), ("Two HD", "Cooking at Home", "Quiz Time"),
                          ("City TV", "Streets and Markets", "Local News")]),
             ("Documentaries", [("Planet HD", "Life in the Reef", "Deserts"), ("History One", "The Silk Road", "Castles")]),
-            ("Children", [("Kids Club", "The Little Robot", "Story Time")])]
-LISTS = [("userbouquet.home.tv", "Home", 8), ("userbouquet.news.tv", "News", 14), ("userbouquet.films.tv", "Films and series", 22),
+            ("Children", [("Kids Club", "The Little Robot", "Story Time")]), ("Internet", [("Festival TV", "Concert of the Week", "Backstage")])]
+LISTS = [("userbouquet.home.tv", "Home", 9), ("userbouquet.news.tv", "News", 14), ("userbouquet.films.tv", "Films and series", 22),
          ("userbouquet.sport.tv", "Sport", 17), ("userbouquet.kids.tv", "Children", 9), ("userbouquet.music.tv", "Music", 12)]
 
 
@@ -62,7 +62,7 @@ def channels():
         items.append({"type": "section", "name": section})
         for name, now, after in rows:
             first, second = programmes(n, now, after)
-            items.append({"type": "channel", "name": name, "ref": ref(n), "available": True, "now": first, "next": second})
+            items.append({"type": "channel", "name": name, "ref": "iptv:1" if section == "Internet" else ref(n), "available": True, "sat": 192, "number": n + 1, "now": first, "next": second})
             n += 1
     return items
 
@@ -107,7 +107,7 @@ def port(orbital):
 
 def answer(path, query):
     """The API's answer to a GET, or None."""
-    bouquets = [{"file": f, "name": n, "channels": c} for f, n, c in LISTS]
+    bouquets = [{"file": f, "name": n, "channels": c, "iptv": c if n == "Music" else 0} for f, n, c in LISTS]
     if path == "epg":
         items = [i for i in channels() if i.get("ref") == query.get("ref", [""])[0]]
         return {k: items[0][k] for k in ("name", "now", "next")} if items else {}

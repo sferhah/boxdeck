@@ -19,7 +19,7 @@ class WatchApi(unittest.TestCase):
         self.box.close()
 
     def test_lists_with_a_receivable_channel_and_clean_names(self):
-        self.assertEqual(watch.bouquets(), {"bouquets": [{"file": "userbouquet.fr.tv", "name": "19,2 E - TNT Fr", "channels": 2}]})
+        self.assertEqual(watch.bouquets(), {"bouquets": [{"file": "userbouquet.fr.tv", "name": "19,2 E - TNT Fr", "channels": 2, "iptv": 0}]})
 
     def test_channels_sections_and_availability(self):
         items = watch.channels("userbouquet.fr.tv")["items"]

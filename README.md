@@ -141,7 +141,7 @@ Timers and editing favourites lists aren't planned here: OpenWebif already does 
 
 ## Licence
 
-BoxDeck is under the [MIT licence](LICENSE); `mpegts.js`, which it includes, is under Apache-2.0
+BoxDeck is under the [MIT licence](LICENSE); `mpegts.js` and `hls.js`, which it includes, are under Apache-2.0
 (`plugin/BoxDeck/web/vendor/`).
 
 ---
@@ -420,7 +420,7 @@ arrows change channel. The page shows what's on now and next, and remembers the 
 quality: opened again, it resumes the last channel by itself (muted if the browser won't allow
 sound before a click; clicking the picture turns it on). The URL shows the list and channel
 (`watch#list=7-0-w-fav-algeria&ch=berbere-tv&id=1f4.3e8.2.e080000`, `id` being
-SID.TSID.ONID.namespace, or the whole service ref for IPTV entries); such a link opens that channel
+SID.TSID.ONID.namespace, or `iptv:` and BoxDeck's own id for IPTV entries); such a link opens that channel
 directly (by `id`, else by name), and back/forward move between channels.
 `watch#ref=SERVICEREF` plays a service that is in no list.
 
@@ -442,6 +442,20 @@ directly (by `id`, else by name), and back/forward move between channels.
   such as CNEWS work.
 - With one connected tuner, the box can show one transponder at a time: watching zaps it, so
   only one channel plays at once. Detection and scans refuse to start (409) while a stream is open.
+
+- **Channel numbers** are the receiver's: on from one list to the next, or from 1 in each list if the
+  receiver is set to alternative numbering. The search box takes a number too.
+- **IPTV entries** of the favourites lists (a web address instead of a satellite channel) are listed and
+  play too, in the page and in IPTV apps (`iptv.py`). The receiver passes the stream on as it is: no tuner, no
+  encoder, and the TV keeps its channel. An "IPTV" badge marks these channels, and the lists that hold nothing else; beside the
+  name of a satellite channel being watched is its satellite's position. An entry's address, which can hold a login, never leaves the receiver:
+  the page gets BoxDeck's own (`/iptv/ID.m3u8`), also for everything an HLS playlist names. Only the
+  lists' own entries are fetched, and an address from the internet can't lead to a device at home.
+  - The browser must be able to play the stream: HLS plays by itself in Safari and recent Chrome and
+    Edge; Firefox plays it with hls.js 1.7.5 (Apache-2.0, `web/vendor/`), loaded only where it is needed.
+  - Pluto TV's entries (`pluto://`...) hold no web address: BoxDeck asks the PlutoTV plugin that made them for it, as
+    Enigma2 does. Without that plugin they are left out.
+  - Left out too: other addresses that aren't web ones, and those that are a satellite channel after all (the receiver's own ports 8001, 8002, 9999 and 17999).
 
 ### IPTV profiles (Xtream login)
 

@@ -11,12 +11,13 @@ import xml.etree.ElementTree as ET
 
 from enigma import eEPGCache
 
+from . import iptv
 from .core import controller, fix_mojibake, log
 
 PICON_DIR = "/usr/share/enigma2/picon"
 QUALITIES = ("raw", "hd", "sd", "low")
 
-Channel = tuple[str, str]  # (service reference, name)
+Channel = tuple[str, str]  # (service reference, or "iptv:<id>" (iptv.py), and name)
 Group = tuple[str, str, list[Channel]]  # (favourites list file, its title, its channels)
 Attrs = Iterable[tuple[str, Optional[str]]]  # M3U attributes, in order; None: left out
 
@@ -52,9 +53,11 @@ def _selection(bouquets: list[str]) -> list[Group]:
         title, _, entries = ctl._parse_bouquet(name)
         chans = []
         for _, ref, desc in entries:
-            _, key = ctl._classify(ref)
+            kind, key = ctl._classify(ref)
             if key is not None and key in services:
                 chans.append((ref, services[key] or desc or ref))
+            elif kind == "iptv" and iptv.id_of(ref):
+                chans.append((iptv.PREFIX + iptv.id_of(ref), iptv.name_of(ref, desc)))
         if chans:
             out.append((name, _clean_title(title, name), chans))
     return out
@@ -217,9 +220,13 @@ def xmltv(base: str, bouquets: list[str]) -> str:
     programmes = 0
     refs = list(seen)
     covered = set()
-    for i in range(0, len(refs), 50):
+    known: dict[str, list[str]] = {}  # {what the EPG calls a channel: ours}: IPTV entries can share one
+    for r, k in iptv.epg_refs(refs).items():
+        known.setdefault(k, []).append(r)
+    names = list(known)
+    for i in range(0, len(names), 50):
         try:
-            rows = epg.lookupEvent(["RBDTSE"] + [(r, 0, -1, -1) for r in refs[i:i + 50]]) or []
+            rows = epg.lookupEvent(["RBDTSE"] + [(r, 0, -1, -1) for r in names[i:i + 50]]) or []
         except Exception as e:
             log("export EPG lookup: %s" % e)
             continue
@@ -231,9 +238,10 @@ def xmltv(base: str, bouquets: list[str]) -> str:
             ext = fix_mojibake(ext or "").strip()
             if ext and ext != desc:
                 desc = (desc + "\n" + ext).strip() if desc and not ext.startswith(desc) else ext
-            _programme(tv, ref, begin, duration, title, desc)
-            programmes += 1
-            covered.add(ref)
+            for r in known.get(ref, []):
+                _programme(tv, r, begin, duration, title, desc)
+                programmes += 1
+                covered.add(r)
     # Some channels (CNEWS, for one) only carry now/next, which the range query above doesn't return.
     from .watch import _epg_lookup
     missing = [r for r in refs if r not in covered]

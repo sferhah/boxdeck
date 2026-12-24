@@ -482,6 +482,12 @@ class Request(object):
         assert not self.finished
         self.written += data
 
+    def registerProducer(self, producer, streaming):
+        pass
+
+    def unregisterProducer(self):
+        pass
+
     def finish(self):
         assert not self.finished
         self.finished = True

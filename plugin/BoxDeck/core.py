@@ -821,6 +821,37 @@ class Controller(object):
                 entries.append((i, ref, desc))
         return title, lines, entries
 
+    def channel_numbers(self) -> dict[str, dict[int, int]]:
+        """{list file: {line index of an entry: its number}}, as the receiver numbers the TV lists: on from one
+        list to the next, every channel counting (those no longer broadcast too), the titles between them not.
+        With the "alternative numbering" setting, each list starts at 1."""
+        try:
+            alone = bool(config.usage.alternative_number_mode.value)
+        except AttributeError:
+            alone = False
+        out: dict[str, dict[int, int]] = {}
+        last = 0
+
+        def walk(name: str) -> None:
+            nonlocal last
+            if name in out or not os.path.exists(os.path.join(E2DIR, name)):
+                return
+            numbers = out[name] = {}
+            if alone:
+                last = 0
+            for i, ref, _ in self._parse_bouquet(name)[2]:
+                if 'FROM BOUQUET "' in ref:
+                    walk(ref.split('FROM BOUQUET "', 1)[1].split('"', 1)[0])
+                    continue
+                flags = ref.split(":")[1:2]
+                n = int(flags[0]) if flags and flags[0].isdigit() else 0
+                if n & 64 and not n & 256 or n & 7 == 7:  # a title (256: a numbered one), a folder
+                    continue
+                last += 1
+                numbers[i] = last
+        walk("bouquets.tv")
+        return out
+
     def _configured_positions(self) -> set[int]:
         pos: set[int] = set()
         for s in self.dvbs_slots():

@@ -7,7 +7,7 @@ OpenWebif's port (see web.register):
   player_api.php?username=U&password=P[&action=...]   account, categories, channels, short EPG
   get.php?username=U&password=P                       the same as an M3U, for apps without the login
   xmltv.php?username=U&password=P                     the guide (XMLTV) for the profile's lists
-  live/U/P/<stream id>.ts                             a channel, through the plugin's relay
+  live/U/P/<stream id>.ts                             a channel, through the plugin's relay (an IPTV entry: iptv.py)
 
 Profiles are for tidy lists, not for restricting what someone watches: the password only picks
 the profile (it travels in every stream link), so it must never be the receiver's root password.
@@ -26,7 +26,7 @@ import time
 from typing import TypedDict
 
 from .core import Json, controller, log
-from . import export
+from . import export, iptv
 
 PROFILES = "/etc/enigma2/boxdeck-profiles.json"
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")  # goes into URL paths as is
@@ -200,7 +200,8 @@ def stream_of(stream_id: str) -> tuple[str, str] | None:
     key = next((k for k, v in _load()["ids"].items() if v == n and k.startswith("ch:")), None)
     if quality is None or key is None:
         return None
-    return key[3:].replace("_", ":") + ":", quality
+    ref = key[3:].replace("_", ":")
+    return ref if ref.startswith(iptv.PREFIX) else ref + ":", quality
 
 
 # ---------------------------------------------------------------- the app's calls
@@ -262,7 +263,8 @@ def short_epg(stream_id: str, limit: int | None, everything: bool = False) -> Js
     events: list[tuple[int, int, str, str]] = []
     try:
         from enigma import eEPGCache
-        for row in eEPGCache.getInstance().lookupEvent(["RBDTSE", (ref, 0, -1, -1)]) or []:
+        known = iptv.epg_refs([ref]).get(ref)
+        for row in (eEPGCache.getInstance().lookupEvent(["RBDTSE", (known, 0, -1, -1)]) if known else None) or []:
             _, begin, duration, title, short, ext = (list(row) + [None] * 6)[:6]
             if begin and duration and title and begin + duration > now:
                 desc = (export._text(short) + "\n" + export._text(ext)).strip() if ext and ext != short else export._text(short)

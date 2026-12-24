@@ -13,8 +13,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Type check failed (or mypy is not installed): 
 $src = Join-Path $here 'plugin\BoxDeck'
 $dst = '/usr/lib/enigma2/python/Plugins/Extensions/BoxDeck'
 $puts = @()
-foreach ($f in 'plugin.py', 'core.py', 'web.py', 'worker.py', 'watch.py', 'export.py', 'softcam.py', 'qr.py', 'plugins.py', 'feed.py', 'ipk.py', 'uploads.py', 'xtream.py', 'signallog.py', 'remote.py', 'auth.py', 'acme.py', 'sshkeys.py', 'slots.py', 'images.py', 'i18n.py', 'return.sh', '__init__.py', 'web\index.html', 'web\login.html',
-               'web\watch.html', 'web\remote.html', 'web\i18n.js', 'web\vendor\mpegts.js', 'web\vendor\mpegts.js.LICENSE', 'plugin.png') {
+foreach ($f in 'plugin.py', 'core.py', 'web.py', 'worker.py', 'watch.py', 'export.py', 'softcam.py', 'qr.py', 'plugins.py', 'feed.py', 'ipk.py', 'uploads.py', 'xtream.py', 'signallog.py', 'remote.py', 'auth.py', 'acme.py', 'sshkeys.py', 'slots.py', 'images.py', 'i18n.py', 'iptv.py', 'return.sh', '__init__.py', 'web\index.html', 'web\login.html',
+               'web\watch.html', 'web\remote.html', 'web\i18n.js', 'web\vendor\mpegts.js', 'web\vendor\mpegts.js.LICENSE', 'web\vendor\hls.js', 'web\vendor\hls.js.LICENSE', 'plugin.png') {
     $remote = "/tmp/boxdeck-upload/" + ($f -replace '\\', '/')
     $puts += @('--put', (Join-Path $src $f), $remote)
 }
@@ -29,7 +29,7 @@ foreach ($f in Get-ChildItem (Join-Path $src 'lang') -File) {
 $puts += @('--put', (Join-Path $here 'tools\syntax_check.py'), '/tmp/boxdeck-syntax_check.py')
 $restart =if ($NoRestart) { 'echo restart skipped' } else { 'init 4; while pidof enigma2 >/dev/null; do sleep 1; done; init 3; echo GUI restarted' }
 $cmd = "set -e; rm -rf $dst.new; mkdir -p $dst.new/web/vendor $dst.new/web/icons $dst.new/lang; cp -r /tmp/boxdeck-upload/* $dst.new/; " +
-       "python3 /tmp/boxdeck-syntax_check.py $dst.new/plugin.py $dst.new/core.py $dst.new/web.py $dst.new/worker.py $dst.new/watch.py $dst.new/export.py $dst.new/softcam.py $dst.new/qr.py $dst.new/plugins.py $dst.new/feed.py $dst.new/ipk.py $dst.new/uploads.py $dst.new/xtream.py $dst.new/signallog.py $dst.new/remote.py $dst.new/auth.py $dst.new/acme.py $dst.new/sshkeys.py $dst.new/slots.py $dst.new/images.py $dst.new/i18n.py; " +
+       "python3 /tmp/boxdeck-syntax_check.py $dst.new/plugin.py $dst.new/core.py $dst.new/web.py $dst.new/worker.py $dst.new/watch.py $dst.new/export.py $dst.new/softcam.py $dst.new/qr.py $dst.new/plugins.py $dst.new/feed.py $dst.new/ipk.py $dst.new/uploads.py $dst.new/xtream.py $dst.new/signallog.py $dst.new/remote.py $dst.new/auth.py $dst.new/acme.py $dst.new/sshkeys.py $dst.new/slots.py $dst.new/images.py $dst.new/i18n.py $dst.new/iptv.py; " +
        "rm -rf $dst; mv $dst.new $dst; rm -rf /tmp/boxdeck-upload /tmp/boxdeck-syntax_check.py; echo installed to $dst; $restart"
 python (Join-Path $here 'sshrun.py') 'mkdir -p /tmp/boxdeck-upload/web/vendor /tmp/boxdeck-upload/web/icons /tmp/boxdeck-upload/lang'
 python (Join-Path $here 'sshrun.py') @puts $cmd

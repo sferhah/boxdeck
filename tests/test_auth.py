@@ -113,7 +113,7 @@ class Rule(Base):
 
     def test_outside_over_https_needs_the_password(self):
         kw = dict(client=OUTSIDE, port=8443, secure=True, host=b"home.example.org")
-        for path in ("/", "/watch", "/api/status", "/stream?ref=x", "/screen", "/mpegts.js"):
+        for path in ("/", "/watch", "/api/status", "/stream?ref=x", "/screen", "/mpegts.js", "/hls.js", "/iptv/x"):
             self.assertRefused(path, "login", **kw)
         for path in ("/login", "/api/login", "/api/session", "/icons/app.svg", "/get.php"):
             self.assertAllowed(path, **kw)

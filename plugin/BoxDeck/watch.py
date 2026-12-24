@@ -8,6 +8,7 @@ from typing import Any, TypedDict
 from enigma import eEPGCache, eServiceReference
 from twisted.internet import protocol, reactor
 
+from . import iptv
 from .core import Json, Later, controller, fix_mojibake, log
 
 STREAM_PORT = 8001
@@ -37,10 +38,12 @@ NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
 
 def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
     """{ref: (begin, duration, title)} for 'now' (0) or 'next' (1)."""
-    if not refs:
+    known = iptv.epg_refs(refs)  # what the EPG calls them: IPTV entries can share one
+    wanted = list(dict.fromkeys(known.values()))
+    if not wanted:
         return {}
     epg = eEPGCache.getInstance()
-    query: list[Any] = ["RBDT"] + [(r, which, -1) for r in refs]
+    query: list[Any] = ["RBDT"] + [(r, which, -1) for r in wanted]
     out: dict[str, EpgEvent] = {}
     try:
         for row in epg.lookupEvent(query) or []:
@@ -48,11 +51,11 @@ def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
                 out[row[0]] = (row[1], row[2], fix_mojibake(row[3]))
     except Exception as e:
         log("EPG lookup: %s" % e)
-    return out
+    return {r: out[k] for r, k in known.items() if k in out}
 
 
 def bouquets() -> Json:
-    """Favourites lists with at least one channel that is in the channel list."""
+    """Favourites lists with at least one channel to watch: in the channel list, or IPTV."""
     ctl = controller()
     services = ctl._load_services()
     out = []
@@ -60,10 +63,11 @@ def bouquets() -> Json:
         if not name.endswith(".tv"):
             continue
         title, _, entries = ctl._parse_bouquet(name)
-        keys = [ctl._classify(ref) for _, ref, _ in entries]
-        available = sum(1 for kind, key in keys if kind == "dvb" and key in services)
+        kinds = [(ref, *ctl._classify(ref)) for _, ref, _ in entries]
+        web = sum(1 for ref, kind, _ in kinds if kind == "iptv" and iptv.id_of(ref))
+        available = web + sum(1 for _, _, key in kinds if key in services)
         if available:
-            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": available})
+            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": available, "iptv": web})
     return {"bouquets": out}
 
 
@@ -73,24 +77,26 @@ def channels(bouquet: str) -> Json:
         raise ValueError("Unknown favourites list: %s" % bouquet)
     services = ctl._load_services()
     _, _, entries = ctl._parse_bouquet(bouquet)
+    numbers = ctl.channel_numbers().get(bouquet, {})
     items: list[Json] = []
-    for _, ref, desc in entries:
+    for i, ref, desc in entries:
         kind, key = ctl._classify(ref)
         if kind == "marker":
             items.append({"type": "section", "name": desc or ref.split(":")[-1]})
         elif key is not None:  # dvb
             name = services.get(key) or desc or ref
             items.append({"type": "channel", "ref": ref, "name": name, "available": key in services,
-                          "sat": ctl._sat_of(key)})
+                          "sat": ctl._sat_of(key), "number": numbers.get(i)})
+        elif kind == "iptv" and iptv.id_of(ref):  # never its address: it can hold a login
+            items.append({"type": "channel", "ref": iptv.PREFIX + iptv.id_of(ref), "name": iptv.name_of(ref, desc),
+                          "available": True, "sat": None, "number": numbers.get(i)})
     refs = [i["ref"] for i in items if i.get("available")]
     now, nxt = _epg_lookup(refs, 0), _epg_lookup(refs, 1)
-    for i in items:
-        if i.get("ref") in now:
-            b, d, t = now[i["ref"]]
-            i["now"] = {"begin": b, "duration": d, "title": t}
-        if i.get("ref") in nxt:
-            b, d, t = nxt[i["ref"]]
-            i["next"] = {"begin": b, "duration": d, "title": t}
+    for item in items:
+        if item.get("ref") in now:
+            item["now"] = _event(now[item["ref"]])
+        if item.get("ref") in nxt:
+            item["next"] = _event(nxt[item["ref"]])
     return {"bouquet": bouquet, "items": items, "time": int(time.time())}
 
 
@@ -102,7 +108,8 @@ def epg(ref: str) -> Json:
     ctl = controller()
     now, nxt = _epg_lookup([ref], 0), _epg_lookup([ref], 1)
     _, key = ctl._classify(ref)
-    name = ctl._load_services().get(key) if key is not None else None
+    found = iptv.find(ref)
+    name = found[1] if found else ctl._load_services().get(key) if key is not None else None
     return {"ref": ref, "name": name, "now": _event(now.get(ref)), "next": _event(nxt.get(ref)), "time": int(time.time())}
 
 
