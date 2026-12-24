@@ -177,8 +177,9 @@ with a dot on its screen's menu entry.
 1. **Detect dishes:** for every satellite tuner and port A–D it tunes transponders of common
    satellites until something locks, reads the network tables, then confirms the satellite by
    probing transponders only that satellite carries. Takes ~20 s per connected port and ~1 min per
-   empty port. Proposes a setup (DiSEqC A/B/C/D, single LNB, or not connected).
-2. **Apply:** writes the proposed setup live (no restart). Settings are backed up first to
+   empty port. Then shows a preview: the proposed setup (DiSEqC A/B/C/D, single LNB, or not connected)
+   beside the one in use. Nothing is changed.
+2. **Apply** (offered if something would change): writes the proposed setup live (no restart). Settings are backed up first to
    `/etc/enigma2/boxdeck-backup/`.
 3. **Scan:** runs Enigma2's own scanner on the configured satellites (network scan on by default,
    existing channels kept unless asked).

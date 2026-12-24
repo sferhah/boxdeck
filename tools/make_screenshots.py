@@ -97,7 +97,8 @@ def found(orbital, tried, services, snr):
 JOB = {"id": 1, "kind": "detect", "state": "done", "progress": 100, "message": "Detection finished", "params": {}, "log": [],
        "result": {"tuners": {"0": {"ports": {"A": found(130, 6, ["Morning News HD", "City TV"], 78), "B": found(192, 6, ["One HD", "Planet HD"], 84),
                                              "C": None, "D": None},
-                                   "proposal": {"summary": "DiSEqC A/B: port A 13.0°E, port B 19.2°E", "warnings": []}}}}}
+                                   "proposal": {"configMode": "simple", "diseqcMode": "diseqc_a_b_c_d", "diseqcA": 130, "diseqcB": 192, "diseqcC": 3601,
+                                                "diseqcD": 3601, "summary": "DiSEqC A/B/C/D: A=13.0°E, B=19.2°E"}}}}}
 
 
 def port(orbital):
@@ -113,8 +114,8 @@ def answer(path, query):
     return {
         "status": {"busy": False, "streams": 0, "job": JOB, "gui_started": 1, "own_port": {"port": 8099, "listening": True, "error": None},
                    "box": "Your receiver", "version": VERSION, "tuners": [
-                       {"slot": 0, "name": "Tuner A", "description": "DVB-S2X", "dvbs": True, "configMode": "simple", "diseqcMode": "diseqc_a_b",
-                        "ports": {"A": port(130), "B": port(192)}, "satellites": [130, 192]},
+                       {"slot": 0, "name": "Tuner A", "description": "DVB-S2X", "dvbs": True, "configMode": "simple", "diseqcMode": "diseqc_a_b_c_d",
+                        "ports": {"A": port(130), "B": None, "C": None, "D": None}, "satellites": [130]},
                        {"slot": 1, "name": "Tuner B", "description": "DVB-S2X", "dvbs": True, "configMode": "nothing", "satellites": []}]},
         "job": {"job": JOB},
         "satellites": {"satellites": [{"orbital": o, "name": n} for o, n in SATELLITES.items()]},
@@ -168,7 +169,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 # the drawing in place of the video, which needs a receiver
 PLAYING = "play(items.find(i => i.name === 'One HD')); setTimeout(() => { stopPlayer(); setOverlay(''); video.poster = 'picture.svg'; }, 1500);"
 SHOTS = [  # name, page, width, height, phone, JavaScript run once loaded
-    ("tuners", "#tuners", 1280, 890, False, ""),
+    ("tuners", "#tuners", 1280, 1080, False, ""),
     ("signal", "#signal", 1280, 1060, False, ""),
     ("iptv", "#iptv", 1280, 560, False, ""),
     ("watch", "watch", 1280, 720, False, PLAYING),

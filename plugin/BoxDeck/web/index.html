@@ -514,6 +514,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.b
 // a link to the screen already shown changes no hash: still close the menu
 document.getElementById('menu').addEventListener('click', e => { if (e.target.closest('a')) openMenu(false); });
 
+const tunerMode = t => t.configMode === 'simple' ? (t.diseqcMode === 'single' ? T`single LNB` : 'DiSEqC ' + (t.diseqcMode || '').replace('diseqc_', '').replace(/_/g, '/').toUpperCase())
+  : t.configMode === 'nothing' ? T`not connected` : t.configMode;
 function renderTuners() {
   const tb = document.getElementById('tuner-rows'); tb.replaceChildren();
   const dt = document.getElementById('detect-tuners'); dt.replaceChildren();
@@ -524,8 +526,7 @@ function renderTuners() {
       const p = t.ports && t.ports[x];
       return el('td', {}, p ? el('span', { title: p.name }, p.label, ' ', el('span', { class: 'tag' }, p.name.replace(/^[\d.]+[EW]\s*/, '').slice(0, 26))) : '—');
     });
-    const mode = t.configMode === 'simple' ? (t.diseqcMode === 'single' ? T`single LNB` : 'DiSEqC ' + (t.diseqcMode || '').replace('diseqc_', '').replace(/_/g, '/').toUpperCase())
-               : t.configMode === 'nothing' ? T`not connected` : t.configMode;
+    const mode = tunerMode(t);
     tb.append(el('tr', {}, el('td', {}, el('b', {}, tr(t.name)), ' ', el('span', { class: 'tag' }, t.description || '')), el('td', {}, mode), cells));
     dt.append(el('label', {}, el('input', { type: 'checkbox', value: t.slot, checked: '' }), tr(t.name)));
     for (const p of t.satellites || []) {
@@ -587,19 +588,36 @@ function renderDetect(job) {
         el('td', {}, (f.services || []).slice(0, 4).join(', '), f.network ? el('div', { class: 'msg' }, T`network: ${f.network}`) : null),
         el('td', { class: 'num' }, f.snr != null ? `SNR ${f.snr}%` : '')));
     }
-    if (r.proposal) proposals[slot] = r.proposal;
+    if (r.proposal && !r.error) proposals[slot] = r.proposal;  // a tuner that failed says nothing about its dishes
   }
   box.append(tbl);
-  if (job.state === 'done' && Object.keys(proposals).length) {
-    const list = el('ul');
-    for (const [slot, p] of Object.entries(proposals)) {
-      list.append(el('li', {}, el('b', {}, T`Tuner ${String.fromCharCode(65 + +slot)}`), ': ', tr(p.summary),
-        ...(p.warnings || []).map(w => el('div', { class: 'warn' }, tr(w)))));
-    }
-    const btn = el('button', { onclick: () => applySetup(proposals, btn) }, T`Apply this setup`);
-    box.append(el('h3', {}, T`Proposed setup`), list, el('div', { class: 'row' }, btn,
-      el('span', { class: 'msg' }, T`The current settings are backed up first.`)));
+  if (job.state === 'done' && Object.keys(proposals).length) previewSetup(box, job, proposals);
+}
+
+// What detection proposes beside the setup in use. Nothing is written before Apply, which is offered
+// only if something would change.
+function previewSetup(box, job, proposals) {
+  const rows = el('tbody'), warnings = [];
+  let changes = 0;
+  for (const [slot, p] of Object.entries(proposals)) {
+    const t = state.tuners.find(x => x.slot === +slot) || {}, name = T`Tuner ${String.fromCharCode(65 + +slot)}`;
+    const now = x => { const s = t.configMode === 'simple' && (t.ports || {})[x]; return s ? s.label : '—'; };
+    const then = x => { const o = p.configMode === 'simple' && (p.diseqcMode !== 'single' || x === 'A') ? +(p['diseqc' + x] ?? 3601) : 3601; return o < 3600 ? posLabel(o) : '—'; };
+    const lines = [[T`Mode`, tunerMode(t), tunerMode(p)], ...[['A', T`Port A`], ['B', T`Port B`], ['C', T`Port C`], ['D', T`Port D`]].map(([x, port]) => [port, now(x), then(x)])];
+    const changed = lines.filter(l => l[1] !== l[2]);
+    changes += changed.length;
+    if (!changed.length) rows.append(el('tr', {}, el('td', { class: 'nowrap' }, name), el('td', { colspan: 3 }, tr(p.summary), ' ', el('span', { class: 'tag' }, T`no change`))));
+    else for (const l of lines) rows.append(el('tr', {}, el('td', { class: 'nowrap' }, name), el('td', { class: 'nowrap' }, l[0]), el('td', {}, l[1]),
+      el('td', {}, l[1] === l[2] ? l[2] : el('b', { class: 'warn' }, l[2]))));
+    for (const w of p.warnings || []) warnings.push(el('div', { class: 'warn' }, `${name}: `, tr(w)));
   }
+  const applied = state.applied && state.applied.job === job.id;
+  const btn = el('button', { onclick: () => applySetup(job, proposals, btn) }, T`Apply this setup`);
+  box.append(el('h3', {}, T`Proposed setup`),
+    applied ? '' : el('p', { class: 'hint' }, changes ? T`This is a preview: nothing has been changed yet.` : T`This is already the setup in use: there is nothing to apply.`),
+    el('table', { id: 'setup-preview' }, el('thead', {}, el('tr', {}, [T`Tuner`, '', T`Now`, T`Proposed`].map(h => el('th', {}, h)))), rows), ...warnings,
+    applied ? el('p', { class: 'ok' }, T`Applied. Backup: ${state.applied.backup}`) : '',
+    changes ? el('div', { class: 'row' }, btn, el('span', { class: 'msg' }, T`The current settings are backed up first.`)) : '');
 }
 
 function renderScan(job) {
@@ -659,11 +677,11 @@ async function startDetect() {
   try { document.getElementById('detect-result').replaceChildren(); renderJob((await api('detect', { tuners })).job); poll(); }
   catch (e) { showError(e); }
 }
-async function applySetup(proposals, btn) {
+async function applySetup(job, proposals, btn) {
   btn.disabled = true;
   try {
     const r = await api('apply', { tuners: proposals });
-    btn.replaceWith(el('span', { class: 'ok' }, T`Applied. Backup: ${r.backup}`));
+    state.applied = { job: job.id, backup: r.backup };
     refresh();
   } catch (e) { btn.disabled = false; showError(e); }
 }
