@@ -1056,7 +1056,11 @@ document.getElementById('cam-dialog').addEventListener('close', () => {
 
 // Plugins: the installed ones, ticked ones removed as a job (each backed up first), backups restorable.
 let plug = { show: 'all', list: [], byId: {}, ticked: new Set(), backups: [], dir: '', restart: false, shownJob: null };
-const fmtSize = b => isolate(b >= 1048576 ? fmtNumber(b / 1048576, 1, { style: 'unit', unit: 'megabyte' }) : fmtNumber(b / 1024, b && b < 1024 ? 1 : 0, { style: 'unit', unit: 'kilobyte' }));
+function fmtSize(b) {
+  const [n, digits, unit, sign] = b >= 1048576 ? [b / 1048576, 1, 'megabyte', 'MB'] : [b / 1024, b && b < 1024 ? 1 : 0, 'kilobyte', 'kB'];
+  // Kabyle: numbers as in French, but MB, as in its texts (the user's choice)
+  return isolate(LANG === 'kab' ? `${fmtNumber(n, digits)}\u00a0${sign}` : fmtNumber(n, digits, { style: 'unit', unit }));
+}
 async function loadPlugins() {
   try {
     const s = await api('plugins');
