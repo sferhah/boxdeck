@@ -33,6 +33,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - BoxDeck is meant to be shared (decided 2026-12-23, MIT licence): nothing in `plugin/` may name this
   receiver or its address (a test checks it). `python tools/make_ipk.py` builds the package for a
   GitHub release; raise `VERSION` in `core.py` for each one.
+- The images' own lists (2026-12-24): `packaging/oe-alliance/` has the recipe for oe-alliance-core (openATV, OpenViX,
+  OpenHDF, OpenBH, OpenSPA, OpenDroid, teamBlue). It builds the branch `release`: after publishing a version, move it with
+  `git push origin "vX.Y.Z^{commit}:refs/heads/release"`, and never push anything else there. A new import may need a package in the
+  recipe (`tests/test_recipe.py` says so); once they have the recipe, a change to it must also be sent to them.
 - README screenshots come from `tools/make_screenshots.py` (made-up data, no receiver): run it again
   when a page's look changes, and never use pictures of the real box (channel lists, names, keys).
 - Images other than openATV: OpenPLi 9.2 (the box's slot 1) has Python 3.9, Twisted 21.2 and
