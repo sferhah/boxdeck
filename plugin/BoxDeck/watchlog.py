@@ -1,0 +1,120 @@
+"""What the receiver did to show a channel, step by step, for watch?debug: on a receiver nobody here has, the
+browser's half of the story doesn't say why there is no picture. Kept in memory only. No addresses, names or logins."""
+from __future__ import annotations
+import os
+import time
+from collections import deque
+from typing import Any
+
+from . import slots
+from .core import VERSION, Json, box_name, controller, log
+
+_steps: deque[str] = deque(maxlen=150)
+ENCODERS = ["/dev/encoder0", "/dev/bcm_enc0", "/proc/stb/encoder/0"]  # what receivers that can transcode have
+SYNC, PACKET = 0x47, 188
+# MPEG-TS stream types (ISO 13818-1 and its amendments), as a programme map lists them
+KINDS = {1: "MPEG-1 video", 2: "MPEG-2 video", 0x1B: "H.264 video", 0x24: "H.265 video", 3: "MP2 audio", 4: "MP2 audio",
+         0x0F: "AAC audio", 0x11: "AAC audio (LATM)", 0x81: "AC-3 audio"}
+PRIVATE = {0x6A: "AC-3 audio", 0x7A: "E-AC-3 audio", 0x59: "subtitles", 0x56: "teletext"}  # type 6, by its descriptor
+
+
+def step(msg: str) -> None:
+    now = time.time()
+    _steps.append("%s.%d  %s" % (time.strftime("%H:%M:%S", time.localtime(now)), int(now * 10) % 10, msg))
+    log("watch: " + msg)
+
+
+NO_LIST = "no list of its contents yet"
+
+
+def contents(data: bytes, ref: str = "") -> str:
+    """What a piece of MPEG-TS holds: "H.264 video, AAC audio", or why that can't be told. ref: the channel's, since
+    the table can name every channel of the frequency. Never fails."""
+    try:
+        return _contents(data, int((ref.split(":") + [""] * 4)[3] or "0", 16))
+    except Exception as e:
+        return "unreadable (%r)" % e
+
+
+def _contents(data: bytes, sid: int) -> str:
+    start = next((i for i in range(min(PACKET, len(data))) if data[i::PACKET][:5] == bytes([SYNC]) * 5), None)
+    if start is None:
+        return "not MPEG-TS, starts with %s" % data[:16].hex() if data else "nothing"
+    pmt, streams, scrambled, count = -1, "", 0, 0
+    for at in range(start, len(data) - PACKET + 1, PACKET):
+        p = data[at:at + PACKET]
+        count += 1
+        scrambled += p[3] >> 6 != 0
+        pid = (p[1] & 0x1F) << 8 | p[2]
+        if streams or not p[1] & 0x40 or not p[3] & 0x10 or pid not in (0, pmt):
+            continue
+        body = p[5 + p[4]:] if p[3] & 0x20 else p[4:]
+        section = body[1 + body[0]:] if body else b""
+        if len(section) < 12:
+            continue
+        end = min(len(section), 3 + ((section[1] & 0x0F) << 8 | section[2]) - 4)  # before its checksum
+        if pid == 0 and section[0] == 0:
+            for i in range(8, end - 3, 4):
+                number = section[i] << 8 | section[i + 1]
+                if number and (number == sid or pmt < 0):  # 0: the network's own table
+                    pmt = (section[i + 2] & 0x1F) << 8 | section[i + 3]
+        elif pid == pmt and section[0] == 2:
+            streams = ", ".join(_streams(section, end))
+    return "%s%s" % (streams or "MPEG-TS, " + NO_LIST,
+                     ", %d %% of it encrypted" % (100 * scrambled // count) if scrambled else "")
+
+
+def _streams(section: bytes, end: int) -> list[str]:
+    found = []
+    i = 12 + ((section[10] & 0x0F) << 8 | section[11])
+    while i + 5 <= end:
+        kind, size = section[i], (section[i + 3] & 0x0F) << 8 | section[i + 4]
+        name = KINDS.get(kind)
+        d = i + 5
+        while name is None and kind == 6 and d + 2 <= min(i + 5 + size, end):
+            name = PRIVATE.get(section[d])
+            d += 2 + section[d + 1]
+        found.append(name or "type %d" % kind)
+        i += 5 + size
+    return found
+
+
+def playing(nav: Any) -> str:
+    """What the receiver has on now, and whether its tuner receives it. Never fails: a channel must play without it."""
+    try:
+        return _playing(nav)
+    except Exception as e:
+        return "unknown (%r)" % e
+
+
+def _playing(nav: Any) -> str:
+    from enigma import iFrontendInformation
+    cur = nav.getCurrentlyPlayingServiceOrGroup()
+    if cur is None:
+        return "nothing on"
+    ref = cur.toString()
+    service = nav.getCurrentService()
+    info = service and service.frontendInfo()
+    # an IPTV entry's reference holds its address
+    return "%s on, %s" % (":".join(ref.split(":")[:10]), "no tuner" if not info else
+                          "locked" if info.getFrontendInfo(iFrontendInformation.lockState) else "not locked")
+
+
+def _encoder() -> str:
+    found = [p for p in ENCODERS if os.path.exists(p)]
+    try:
+        with open("/proc/stb/encoder/0/vcodec_choices", encoding="ascii", errors="replace") as f:
+            found.append("codecs: " + f.read().strip())
+    except OSError:
+        pass
+    return ", ".join(found) or "none found: this receiver may not be able to transcode"
+
+
+def report() -> Json:
+    from .signallog import in_standby
+    ctl = controller()
+    tuners = ["%s %s (%s)" % (t["name"], t["description"], t.get("configMode", "not satellite")) for t in ctl.tuners()]
+    return {"box": ["BoxDeck %s on %s, %s" % (VERSION, box_name(), slots.system_name("/", "unknown image")),
+                    "encoder: " + _encoder(), "tuners: " + (", ".join(tuners) or "none"),
+                    "now: %s%s, %d streams open" % (playing(ctl.session.nav), ", standby" if in_standby() else "", ctl.active_streams)],
+            "steps": list(_steps)}

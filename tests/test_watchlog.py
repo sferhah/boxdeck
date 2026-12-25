@@ -1,0 +1,96 @@
+"""watchlog.py: what a stream holds, and the receiver's half of watch?debug."""
+import unittest
+from unittest import mock
+
+from boxstubs import FakeBox
+from BoxDeck import watch, watchlog
+
+
+def packet(pid, section=b"", scrambled=False):
+    head = bytes([0x47, 0x40 | pid >> 8, pid & 255, (0x80 if scrambled else 0) | 0x10])
+    return (head + b"\0" + section).ljust(188, b"\xff")
+
+
+def table(kind, body):
+    return bytes([kind, 0xB0, len(body) + 9]) + b"\0\1\xc1\0\0" + body + b"CRC!"
+
+
+def stream(*kinds, scrambled=0):
+    """Its tables (each kind: a type, or a type and its descriptor), and a picture's packets."""
+    entries = b"".join(bytes([k, 0xE1, 0, 0xF0, 0]) if isinstance(k, int) else bytes([k[0], 0xE1, 0, 0xF0, 3, k[1], 1, 0]) for k in kinds)
+    pat = table(0, b"\0\0\xe0\x10" + b"\0\1\xe1\x23")  # the network's table first, then the programme
+    pmt = table(2, b"\xe1\0\xf0\0" + entries)
+    return packet(0, pat) + packet(0x123, pmt) + b"".join(packet(0x100, scrambled=i < scrambled) for i in range(8))
+
+
+class Contents(unittest.TestCase):
+    def test_transcoded_and_broadcast(self):
+        self.assertEqual(watchlog.contents(stream(0x1B, 0x0F)), "H.264 video, AAC audio")
+        self.assertEqual(watchlog.contents(stream(2, 3, (6, 0x6A), (6, 0x56), 0x99)),
+                         "MPEG-2 video, MP2 audio, AC-3 audio, teletext, type 153")
+
+    def test_starting_inside_a_packet(self):
+        self.assertEqual(watchlog.contents(b"\1\2\3" + stream(0x24)), "H.265 video")
+
+    def test_encrypted(self):
+        self.assertEqual(watchlog.contents(stream(0x1B, scrambled=5)), "H.264 video, 50 % of it encrypted")
+
+    def test_the_right_channel_of_the_frequency(self):
+        pat = table(0, b"\0\1\xe1\x23" + b"\x24\x68\xe1\x24")
+        maps = [packet(p, table(2, b"\xe1\0\xf0\0" + bytes([k, 0xE1, 0, 0xF0, 0]))) for p, k in ((0x123, 2), (0x124, 0x1B))]
+        data = packet(0, pat) + b"".join(maps) + packet(0x100) * 4
+        self.assertEqual(watchlog.contents(data, "1:0:19:2468:440:1:C00000:0:0:0:"), "H.264 video")
+        self.assertEqual(watchlog.contents(data, "1:0:19:1:440:1:C00000:0:0:0:"), "MPEG-2 video")
+
+    def test_anything_else_never_fails(self):
+        self.assertEqual(watchlog.contents(b""), "nothing")
+        self.assertIn("not MPEG-TS", watchlog.contents(b"<html>" * 400))
+        self.assertIn("no list", watchlog.contents(packet(0x100) * 8))
+        whole = stream(2, (6, 0x6A))
+        for cut in range(0, 376):  # damaged anywhere in its tables
+            self.assertNotIn("unreadable", watchlog.contents(whole[:cut] + b"\xff\xff\xff" + whole[cut + 3:]))
+
+
+class Relayed(unittest.TestCase):
+    def test_an_encrypted_start_is_looked_at_again(self):
+        relay = watch.Relay(mock.Mock(), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
+        locked, clear = stream(0x1B, scrambled=8), stream(0x1B)
+        relay.feed(locked * (watch.PREBUFFER // len(locked) + 1))
+        self.assertIn("encrypted", watchlog._steps[-1])
+        for _ in range(watch.LOOK_AGAIN // (100 * len(clear)) + 1):
+            relay.feed(clear * 100)
+        self.assertRegex(watchlog._steps[-1], "now: H.264 video$")
+        self.assertIsNone(relay.sample)  # not kept in memory
+
+
+class Report(unittest.TestCase):
+    def setUp(self):
+        self.box = FakeBox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def test_an_iptv_address_is_never_in_it(self):
+        class Nav:
+            def getCurrentlyPlayingServiceOrGroup(self):
+                return self
+
+            def toString(self):
+                return "4097:0:1:0:0:0:0:0:0:0:http%3a//me%3asecret@example.org/x:Name"
+
+            def getCurrentService(self):
+                return None
+        self.assertEqual(watchlog.playing(Nav()), "4097:0:1:0:0:0:0:0:0:0 on, no tuner")
+
+    def test_a_failure_to_look_is_only_told(self):
+        self.assertIn("unknown", watchlog.playing(object()))
+
+    def test_steps_are_timed_and_bounded(self):
+        for i in range(500):
+            watchlog.step("step %d" % i)
+        self.assertEqual(len(watchlog._steps), 150)
+        self.assertRegex(watchlog._steps[-1], r"^\d\d:\d\d:\d\d\.\d  step 499$")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -188,7 +188,7 @@ def _strings(tree: ast.Module) -> Iterator[str]:
     for n in ast.walk(tree):
         if isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.Module)) and n.body and isinstance(n.body[0], ast.Expr):
             skip.add(id(n.body[0].value))
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "log":
+        if isinstance(n, ast.Call) and ast.unparse(n.func) in ("log", "watchlog.step"):
             skip |= {id(x) for x in ast.walk(n)}
         for a in (getattr(n, "annotation", None), getattr(n, "returns", None)):
             if a is not None:
@@ -206,7 +206,7 @@ def box_texts() -> set[str]:
         if os.path.basename(path) == "plugin.py":  # the TV screen: what goes through _()
             out |= {key_of(n.args[0].value) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                     and n.func.id == "_" and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)}
-        elif os.path.basename(path) not in ("qr.py", "i18n.py"):
+        elif os.path.basename(path) not in ("qr.py", "i18n.py", "watchlog.py"):  # watchlog: the debug panel, in English
             for s in _strings(tree):
                 key = key_of(s)
                 if (re.search(r"[A-Za-z]{2,} +[A-Za-z{(]|[A-Z][a-z]+ |\} [a-z]{2}|^[A-Z][a-z]{3,}$|^[;,:] ", key) and not NOT_TEXTS.match(key)

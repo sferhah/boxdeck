@@ -125,10 +125,10 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 const dbgBox = document.getElementById('debug');
 const dbgLines = [];
 const dbgT0 = performance.now();
-let dbgState = '', dbgSpeed = '';
+let dbgState = '', dbgSpeed = '', dbgBoxLog = '';  // dbgBoxLog: the receiver's half
 // not while the box has the focus: the user may be selecting text in it
 function dbgRender() { if (document.activeElement !== dbgBox) dbgBox.value = dbgText(); }
-function dbgText() { return dbgState + '\n' + dbgLines.map(l => l.t + '  ' + l.msg + (l.n > 1 ? '  ×' + l.n : '')).join('\n'); }
+function dbgText() { return dbgState + '\n' + dbgLines.map(l => l.t + '  ' + l.msg + (l.n > 1 ? '  ×' + l.n : '')).join('\n') + dbgBoxLog; }
 function dbg(msg) {
   if (!DEBUG) return;
   if (dbgLines.length && dbgLines[0].msg === msg) dbgLines[0].n++;
@@ -174,6 +174,12 @@ if (DEBUG) {
     dbgState = `time ${video.currentTime.toFixed(1)}  buffered ${b.join(' ') || 'none'}  duration ${video.duration}  ready ${video.readyState}  ${video.paused ? 'paused' : 'playing'}${dbgSpeed}`;
     dbgRender();
   }, 1000);
+  // before Copy is pressed: Safari copies only at once
+  const askBox = () => api('watch/log').then(
+    d => { dbgBoxLog = '\n--- receiver ---\n' + [...d.box, ...d.steps.reverse()].join('\n'); },
+    e => { dbgBoxLog = '\n--- receiver ---\n' + e.message; });
+  askBox();
+  setInterval(askBox, 2000);
 }
 let player = null, items = [], current = null, epgTimer = null, errored = false;
 let bouquets = [], listFile = '', applying = false;  // listFile: the file of the list shown

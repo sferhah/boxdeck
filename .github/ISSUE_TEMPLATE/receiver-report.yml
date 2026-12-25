@@ -56,5 +56,5 @@ body:
     id: log
     attributes:
       label: The log, if there is one
-      description: The text under "Log" on the page. Take out anything private.
+      description: The text under "Log" on the page. For channels that don't play, open http://RECEIVER:8099/watch?debug instead, try a channel, wait 30 seconds, then "Copy log". Take out anything private.
       render: text

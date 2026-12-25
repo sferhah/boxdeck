@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 from enigma import eEPGCache, eServiceReference
 from twisted.internet import protocol, reactor
 
-from . import iptv
+from . import iptv, watchlog
 from .core import Json, Later, controller, fix_mojibake, log
 
 STREAM_PORT = 8001
@@ -33,6 +33,7 @@ ZAP_WAIT = 0.5  # seconds after switching channel before looking whether the tun
 LOCK_STEP, LOCK_STEPS = 0.25, 8  # then how often, and how many times; without a lock, the channel is played again
 LEAVE_STEP, LEAVE_STEPS = 0.25, 8  # how often, and how many times, to look whether the previous stream has ended
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
+LOOK_AGAIN = 1024 * 1024  # bytes after which the log looks again at a stream that began encrypted, or without saying what it holds
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
 
 
@@ -140,7 +141,7 @@ class _Upstream(protocol.Protocol):
             self.head = b""
             status = head.split(b"\r\n", 1)[0]
             if b" 200" not in status:
-                log("stream server answered %r" % status)
+                watchlog.step("the stream server answered %s" % status.decode("latin-1"))
                 self.relay.fail(502, "The receiver's stream server refused the channel (%s)" % status.decode("latin-1"))
                 self.transport.loseConnection()
                 return
@@ -182,6 +183,9 @@ class Relay(object):
     def __init__(self, request: Request, ref: str, quality: str) -> None:
         self.request = request
         self.ref = ref
+        self.began = time.time()
+        self.sent = 0  # bytes, to the browser
+        watchlog.step("asked for %s, %s" % (ref, quality))
         if quality == "raw":  # as broadcast, for IPTV apps (browsers can't play its sound)
             params = ""
         else:
@@ -198,12 +202,19 @@ class Relay(object):
         self.flowing = False
         self.prebuf: list[bytes] = []
         self.prebuf_len = 0
+        self.sample: list[bytes] | None = None  # the start of a stream the log looks at again
         self.watchdog: Later | None = None
         request.notifyFinish().addBoth(self._client_gone)
 
     def feed(self, data: bytes) -> None:
         if self.flowing:
+            self.sent += len(data)
             self.request.write(data)
+            if self.sample is not None:
+                self.sample.append(data)
+                if self.sent >= LOOK_AGAIN:
+                    watchlog.step("now: %s" % watchlog.contents(b"".join(self.sample)[-LOOK_AGAIN // 2:], self.ref))
+                    self.sample = None
             return
         self.prebuf.append(data)
         self.prebuf_len += len(data)
@@ -211,12 +222,18 @@ class Relay(object):
             self.flowing = True
             if self.watchdog:
                 self.watchdog.cancel()
-            self.request.write(b"".join(self.prebuf))
+            data = b"".join(self.prebuf)
+            holds = watchlog.contents(data, self.ref)
+            watchlog.step("sending after %.1f s: %s" % (time.time() - self.began, holds))
+            if watchlog.NO_LIST in holds or "encrypted" in holds:
+                self.sample = [data]
+            self.sent = len(data)
+            self.request.write(data)
             self.prebuf = []
 
     def _no_picture(self) -> None:
         if not self.flowing and not self.closed:
-            log("watch: no picture from %s (%d bytes)" % (self.ref, self.prebuf_len))
+            watchlog.step("no picture: %d bytes in %d s, %s" % (self.prebuf_len, NO_PICTURE_TIMEOUT, watchlog.contents(b"".join(self.prebuf), self.ref)))
             self.fail(504, "No picture from this channel: it is probably encrypted and the receiver can't unlock it, or the signal is too weak")
 
     def start(self) -> None:
@@ -239,7 +256,7 @@ class Relay(object):
         self.counted = True
         _open.add(self)
         if not tuned:
-            log("watch: switching to %s" % self.ref)
+            watchlog.step("switching, was: %s" % watchlog.playing(nav))
             self._play(nav)
             Later(ZAP_WAIT, self._await_lock)
         else:
@@ -262,19 +279,21 @@ class Relay(object):
             self._connect()
             return
         if self.looks == LOCK_STEPS:
-            log("watch: no lock on %s, trying again" % self.ref)
+            watchlog.step("no lock yet, switching again: %s" % watchlog.playing(nav))
             self._play(nav)
         Later(LOCK_STEP, self._await_lock)
 
     def _connect(self) -> None:
         if self.closed:
             return
+        watchlog.step("asking the stream server, %s" % watchlog.playing(controller().session.nav))
         self.watchdog = Later(NO_PICTURE_TIMEOUT, self._no_picture)
         reactor.connectTCP("127.0.0.1", STREAM_PORT, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:
         if self.closed:
             return
+        watchlog.step("answered %d: %s" % (code, msg))
         try:
             if not self.request.startedWriting:
                 self.request.setResponseCode(code)
@@ -285,11 +304,15 @@ class Relay(object):
         self._finish()
 
     def upstream_lost(self) -> None:
+        if self.flowing and not self.closed:
+            watchlog.step("the receiver ended the stream after %d kB" % (self.sent // 1000))
         if not self.flowing:
             self.fail(502, "The receiver's stream ended before any picture")
         self._finish()
 
     def _client_gone(self, _: Any) -> None:
+        if not self.closed:
+            watchlog.step("the browser left after %d kB" % (self.sent // 1000))
         self.closed = True
         if self.watchdog:
             self.watchdog.cancel()
