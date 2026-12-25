@@ -118,6 +118,7 @@ feature, not that it was tried on this receiver.
 | Channel scan | ✅ | ❌ |
 | Dish signal | ✅ now, and charts over days | ➖ now only |
 | Find and remove dead channels in favourites lists | ✅ | ❌ |
+| Add an IPTV provider's channels (M3U or Xtream), kept up to date | ✅ | ❌ |
 | Edit favourites lists (add, sort, rename) | ❌ | ✅ |
 | **Receiver** | | |
 | Switch the softcam, and see which one really runs | ✅ | ❌ |
@@ -181,7 +182,7 @@ Its language works the same way (see [Languages](#languages)).
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
 Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
-IPTV profiles, Softcam, Plugins, Images (on receivers that hold several), Security, and links to Watch
+IPTV sources, IPTV profiles, Softcam, Plugins, Images (on receivers that hold several), Security, and links to Watch
 channels and the Remote. The address names the screen
 (`/#plugins`), so a reload or a bookmark keeps it. A running job shows in the
 card it was started from, and at the top of the other screens, with a dot on its screen's menu entry.
@@ -285,6 +286,11 @@ root's password with HTTP Basic (user `root`).
 | `POST profiles` | `{"original":null, "username":"salon", "password":"…", "bouquets":["userbouquet.x.tv"], "qualities":["raw"]}` adds a profile (`original`: the username of one to change or rename). Returns all profiles |
 | `POST profiles/delete` | `{"username":"salon"}` |
 | `GET profiles/password` | A new random password (12 URL-safe characters) |
+| `GET sources` | The IPTV sources: name, server, categories, last reading. Never an address or a login |
+| `POST sources/read` | `{"kind":"m3u", "url":"…"}`, `{"kind":"xtream", "url":"http://server:port", "username":"…", "password":"…"}`, or `{"id":"…"}` for one kept (with what changes): starts reading its categories, gives a `token` |
+| `GET sources/read?token=…` | The categories and their number of channels, once `busy` is false |
+| `POST sources` | `{"token":"…", "name":"…", "groups":["News"]}` keeps the source and writes one favourites list per category |
+| `POST sources/refresh`, `POST sources/delete` | `{"id":"…"}` reads it again now; removes it with its lists |
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 | `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
@@ -512,6 +518,22 @@ stream link, so it must not be a real password (the page offers a random one).
   recently, plus those whose transponders carry the guide for other channels. In December 2026
   that was about 80 of ~1,000 channels.
 
+### IPTV sources
+
+The "IPTV sources" screen of the page brings the channels of an IPTV provider onto the receiver (`sources.py`; the
+"IPTV profiles" above go the other way). Give a playlist's address (M3U) or an Xtream login, press "Read the categories", tick those
+you want: each becomes a favourites list, on the TV, on the Watch page, in the app and in the profiles. Enigma2 shows
+and plays them by itself: no other plugin is needed.
+
+- Only live channels: films and series are left out. At most 10,000 channels per source.
+- The lists are read again every day (a failure leaves them as they were, and is tried again three hours later), or with "Read
+  again". A category that disappears at the provider keeps its list, and the page says so.
+- BoxDeck only writes and removes its own lists (`userbouquet.boxdeck_…`). New ones go to the end, so the other channels keep their
+  numbers. `bouquets.tv` is saved in `/etc/enigma2/boxdeck-backup` before each change. A list deleted on the TV or in OpenWebif
+  isn't made again.
+- The address and the login are kept in `/etc/enigma2/boxdeck-sources.json`, readable by root only, and never sent back to
+  the page. Enigma2 needs each channel's full address in the list's file, though, often with the login in it.
+
 ### Dish signal log
 
 The "Dish signal" screen of the page: one chart per satellite over 24 hours, 3 days or 14 days, a
@@ -566,7 +588,7 @@ To translate in Excel, or to see the languages side by side:
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `sources.py` (an IPTV provider's channels as favourites lists), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page), `lang/` (the translations), `i18n.py` and
   `web/i18n.js` (which use them, on the TV screen and in the pages).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the

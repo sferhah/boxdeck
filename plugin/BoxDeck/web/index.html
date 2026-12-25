@@ -124,14 +124,17 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   tr.gone b { color:var(--muted); }
   #plug-list td:nth-child(2) { overflow-wrap:anywhere; }
   #plug-list .tag { margin-inline-start:6px; }
+  #src-form .row label { display:flex; align-items:center; gap:8px; max-width:100%; } #src-form .row label input { min-width:0; }
+  @media (max-width: 600px) { #src-table thead { display:none; } #src-table tr { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--line); padding:6px 0; } #src-table td { border:0; padding:3px 6px; }
+    #src-table td:last-child { flex-basis:100%; } #src-table td:last-child button { padding:7px 10px; } }
   @media (max-width: 600px) { #plug-table .wide { display:none; } #plug-table th, #plug-table td { padding:7px 4px; } #plug-table button.icon { margin-inline-start:2px; } #plug-filter button { padding:7px 9px; } }
   .seg button[aria-pressed=true] { background:var(--accent); color:var(--on); }
   .seg button { border-radius:0; margin-inline-start:-1px; }
   .seg button:first-child { border-start-start-radius:7px; border-end-start-radius:7px; } .seg button:last-child { border-start-end-radius:7px; border-end-end-radius:7px; }
   /* right to left (Arabic): addresses, keys, logs and charts keep their own direction */
-  code, pre, .sig-fig svg, input[type=password], #xt-user, #xt-pass, #img-url, #img-page-url, #cert-name, #key-text { direction:ltr; }
+  code, pre, .sig-fig svg, input[type=password], #xt-user, #xt-pass, #src-url, #src-user, #img-url, #img-page-url, #cert-name, #key-text { direction:ltr; }
   code { unicode-bidi:isolate; }
-  [dir=rtl] :is(input[type=password], #xt-user, #xt-pass, #img-url, #img-page-url, #cert-name) { text-align:right; }
+  [dir=rtl] :is(input[type=password], #xt-user, #xt-pass, #src-url, #src-user, #img-url, #img-page-url, #cert-name) { text-align:right; }
   #menu .foot select { width:calc(100% - 20px); margin:0 10px 6px; font-size:13px; }
   .off { display:none !important; }
   select, input[type=search], input[type=text], input[type=password] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
@@ -174,6 +177,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#signal" data-screen="signal">Dish signal</a>
   <a href="#favourites" data-screen="favourites">Favourites lists</a>
+  <a href="#sources" data-screen="sources">IPTV sources</a>
   <a href="#iptv" data-screen="iptv">IPTV profiles</a>
   <a href="#softcam" data-screen="softcam">Softcam</a>
   <a href="#plugins" data-screen="plugins">Plugins</a>
@@ -269,6 +273,39 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <div class="row"><button class="secondary" onclick="loadFavourites()">Check favourites</button></div>
     <div data-errors="favourites"></div>
     <div id="fav-result"></div>
+  </section>
+
+  <section data-screen="sources">
+    <h2>IPTV sources</h2>
+    <p class="hint">Adds an IPTV provider's channels to the favourites lists, one list per category you choose: on the TV, on the Watch page and in the apps. The lists are read again every day. BoxDeck only ever changes the lists it made itself: what you edit in them is lost at the next reading.</p>
+    <table id="src-table"><thead><tr><th>Source</th><th>Categories</th><th class="num">Channels</th><th>Last read</th><th></th></tr></thead>
+      <tbody id="src-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
+    <div class="row"><button onclick="editSource(null)">Add a source</button></div>
+    <div data-errors="sources"></div>
+  </section>
+
+  <!-- shown while adding or editing a source -->
+  <section data-screen="sources" id="src-form" class="off">
+    <h2 id="src-form-title">New source</h2>
+    <div class="row seg" id="src-kinds" style="gap:0"><button class="secondary" data-kind="m3u" onclick="sourceKind('m3u')">Playlist (M3U)</button><button class="secondary" data-kind="xtream" onclick="sourceKind('xtream')">Xtream login</button></div>
+    <div class="row">
+      <label><span id="src-url-label"></span> <input type="text" id="src-url" autocomplete="off" spellcheck="false" maxlength="2000" size="48"></label>
+      <label class="src-login">Username <input type="text" id="src-user" autocomplete="off" spellcheck="false" maxlength="200"></label>
+      <label class="src-login">Password <input type="password" id="src-pass" autocomplete="new-password" maxlength="200"></label>
+      <button class="secondary" id="src-read" onclick="readSource()">Read the categories</button>
+    </div>
+    <p class="hint">The page never shows the address or the login again. Enigma2 needs them in its favourites files on the receiver, though.</p>
+    <div id="src-chosen" class="off">
+      <div class="row"><label>Name <input type="text" id="src-name" autocomplete="off" maxlength="40"></label></div>
+      <h3 class="part">Categories</h3>
+      <div class="row"><input type="search" id="src-search" placeholder="Search a category" aria-label="Search a category" oninput="sourceSearch()"><button class="secondary" onclick="sourceAll(true)">All</button><button class="secondary" onclick="sourceAll(false)">None</button><span class="msg" id="src-count"></span></div>
+      <div class="sats" id="src-groups" style="max-height:50vh; overflow:auto"></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="src-save" onclick="saveSource()" disabled>Save</button>
+      <button class="secondary" onclick="closeSource()">Cancel</button>
+      <span id="src-msg" class="msg" role="status"></span>
+    </div>
   </section>
 
   <section data-screen="iptv">
@@ -538,7 +575,7 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
 const SCREENS = { tuners: T`Tuners and channels`, signal: T`Dish signal`, favourites: T`Favourites lists`,
-                  iptv: T`IPTV profiles`, softcam: T`Softcam`, plugins: T`Plugins`, images: T`Images`, security: T`Security` };
+                  sources: T`IPTV sources`, iptv: T`IPTV profiles`, softcam: T`Softcam`, plugins: T`Plugins`, images: T`Images`, security: T`Security` };
 const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins', images: 'images' };
 let currentScreen = 'tuners';
 function showScreen() {
@@ -1060,6 +1097,133 @@ async function copyAddress(id, btn) {
   btn.title = ok ? T`Copied` : T`Copy failed: select the address and copy it by hand`;
   clearTimeout(btn.reset);
   btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = T`Copy`; }, 1500);
+}
+
+// IPTV sources (sources.py): a provider's channels as favourites lists. The address and the login only go to the
+// receiver; "Read the categories" gives a token for what it read, that Save then uses.
+const src = { list: [], editing: null, kind: 'm3u', token: '', timer: null, poll: null };
+async function loadSources() {
+  try { showSources(await api('sources')); } catch (e) { showError(e); }
+}
+function showSources(data) {
+  src.list = data.sources;
+  clearTimeout(src.timer);
+  if (src.list.some(s => s.busy)) src.timer = setTimeout(loadSources, 1500);
+  document.getElementById('src-list').replaceChildren(...(src.list.length ? src.list.map(s => {
+    const lists = s.groups.map(g => isolate(g || T`No category`));
+    return el('tr', {}, el('td', {}, el('b', {}, isolate(s.name)), el('div', { class: 'msg' }, isolate(s.server))),
+      el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : T`${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`,
+        s.missing.length ? el('div', { class: 'warn' }, T`No longer at the provider: ${s.missing.map(g => isolate(g || T`No category`)).join(', ')}`) : ''),
+      el('td', { class: 'num' }, fmtNumber(s.channels)),
+      el('td', {}, s.busy ? T`Reading…` : s.updated ? dayTime(s.updated) : '', s.error && !s.busy ? el('div', { class: 'bad' }, tr(s.error)) : ''),
+      el('td', { class: 'nowrap' }, el('button', Object.assign({ class: 'secondary', onclick: () => sourceAction('sources/refresh', s) }, s.busy ? { disabled: '' } : {}), T`Read again`), ' ',
+        el('button', { class: 'secondary', onclick: () => editSource(s) }, T`Edit`), ' ',
+        el('button', { class: 'danger', onclick: () => deleteSource(s) }, T`Delete`)));
+  }) : [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, T`No source yet.`))]));
+}
+async function sourceAction(path, s) {
+  try { showSources(await api(path, { id: s.id })); showError(null); } catch (e) { showError(e, 'sources'); }
+}
+async function deleteSource(s) {
+  if (!await askFirst(T`Delete the source ${s.name} and its favourites lists?`, T`Delete`, true)) return;
+  if (src.editing && src.editing.id === s.id) closeSource();
+  await sourceAction('sources/delete', s);
+  loadProfiles();  // its lists are gone from the choice there
+}
+function sourceKind(kind) {
+  src.kind = kind;
+  for (const b of document.querySelectorAll('#src-kinds button')) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
+  for (const l of document.querySelectorAll('.src-login')) l.classList.toggle('off', kind !== 'xtream');
+  document.getElementById('src-url-label').textContent = kind === 'xtream' ? T`Server` : T`Address`;
+}
+function editSource(s) {
+  closeSource();
+  src.editing = s;
+  document.getElementById('src-form-title').textContent = s ? T`Edit source ${s.name}` : T`New source`;
+  document.getElementById('src-kinds').classList.toggle('off', !!s);
+  sourceKind(s ? s.kind : 'm3u');
+  for (const id of ['src-url', 'src-user', 'src-pass']) {
+    const field = document.getElementById(id);
+    field.value = ''; field.placeholder = s ? T`unchanged` : '';
+  }
+  const form = document.getElementById('src-form');
+  form.classList.remove('off');
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (s) readSource(); else document.getElementById('src-url').focus({ preventScroll: true });
+}
+function sourceMessage(text, bad) {
+  const m = document.getElementById('src-msg');
+  m.textContent = text; m.className = bad ? 'bad' : 'msg';
+}
+async function readSource() {
+  const value = id => document.getElementById(id).value.trim(), button = document.getElementById('src-read');
+  clearTimeout(src.poll);
+  document.getElementById('src-chosen').classList.add('off');
+  document.getElementById('src-save').disabled = true;
+  button.disabled = true;
+  sourceMessage(T`Reading the provider's list: a big one can take a minute…`);
+  const mine = src.token = {};  // closed or read again meanwhile: this answer is no longer wanted
+  try {
+    const body = { kind: src.kind, url: value('src-url'), username: value('src-user'), password: value('src-pass') };
+    if (src.editing) body.id = src.editing.id;
+    const token = (await api('sources/read', body)).token;
+    if (src.token !== mine) return;
+    src.token = token;
+    pollSource(token);
+  } catch (e) { if (src.token === mine) { sourceMessage(e.message, true); button.disabled = false; } }
+}
+async function pollSource(token) {
+  let d;
+  try { d = await api('sources/read?token=' + token); } catch (e) { d = { error: e.message }; }
+  if (src.token !== token) return;
+  if (d.busy) { src.poll = setTimeout(() => pollSource(token), 1000); return; }
+  document.getElementById('src-read').disabled = false;
+  sourceMessage(d.error ? tr(d.error) : '', true);
+  if (d.error) return;
+  const chosen = new Set(d.chosen);
+  document.getElementById('src-name').value = d.name;
+  document.getElementById('src-search').value = '';
+  document.getElementById('src-groups').replaceChildren(...d.groups.map(g =>
+    el('label', {}, el('input', Object.assign({ type: 'checkbox', value: g.name, onchange: sourceCount }, chosen.has(g.name) || d.groups.length === 1 ? { checked: '' } : {})),
+      isolate(g.name || T`No category`), el('span', { class: 'tag', 'data-n': g.channels }, fmtNumber(g.channels)))));
+  src.most = d.most;
+  document.getElementById('src-chosen').classList.remove('off');
+  sourceCount();
+}
+function sourceSearch() {
+  const q = document.getElementById('src-search').value.trim().toLowerCase();
+  for (const l of document.querySelectorAll('#src-groups label')) l.classList.toggle('off', !l.textContent.toLowerCase().includes(q));
+}
+function sourceAll(on) {  // those the search shows
+  for (const i of document.querySelectorAll('#src-groups label:not(.off) input')) i.checked = on;
+  sourceCount();
+}
+function sourceCount() {
+  const ticked = [...document.querySelectorAll('#src-groups input:checked')];
+  const n = ticked.reduce((s, i) => s + +i.parentElement.querySelector('.tag').dataset.n, 0), much = n > src.most;
+  const c = document.getElementById('src-count');
+  c.textContent = much ? T`${n} channels: at most ${src.most}` : T`${n} channels`;
+  c.className = much ? 'bad' : 'msg';
+  document.getElementById('src-save').disabled = !ticked.length || much;
+}
+async function saveSource() {
+  const btn = document.getElementById('src-save'); btn.disabled = true;
+  const groups = [...document.querySelectorAll('#src-groups input:checked')].map(i => i.value);
+  try {
+    const data = await api('sources', { token: src.token, name: document.getElementById('src-name').value.trim(), groups });
+    closeSource(); showSources(data); showError(null);
+    loadProfiles();  // the new lists can be chosen there
+  } catch (e) { sourceMessage(e.message, true); btn.disabled = false; }
+}
+function closeSource() {
+  clearTimeout(src.poll);
+  src.token = ''; src.editing = null;
+  document.getElementById('src-pass').value = '';
+  document.getElementById('src-read').disabled = false;
+  document.getElementById('src-save').disabled = true;
+  document.getElementById('src-chosen').classList.add('off');
+  document.getElementById('src-form').classList.add('off');
+  sourceMessage('');
 }
 
 // Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
@@ -1909,6 +2073,7 @@ showScreen();
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
   refresh();
   loadProfiles();
+  loadSources();
   loadSoftcam();
   loadPlugins();
   loadSecurity();

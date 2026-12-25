@@ -91,6 +91,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   browser's `confirm()`/`alert()`/`prompt()` (user's request, 2026-12-24; a test checks it). An action that needs root's
   password asks for it in the same window, never in a field on the page: `if (!await withPassword(question, button, danger,
   async password => { ... })) return;` (it asks again after a wrong one).
+- IPTV sources (`sources.py`, 2026-12-25, README "IPTV sources"): a provider's M3U or Xtream login as favourites lists. It may only
+  ever write or remove its own `userbouquet.boxdeck_*` files; the address and login are never sent back or logged, nor sent to another
+  server than theirs. Files are written on the main loop, never in the reading thread. To try it: iptv-org's public lists
+  (`https://iptv-org.github.io/iptv/countries/fr.m3u`), and BoxDeck's own Xtream server at `127.0.0.1:8099`.
 - The app (`app/`, 2026-12-24, Flutter; its README): the Watch page as a native app, since IPTV apps don't reconnect and hide
   errors. Windows first, then Android, iOS. Watching only. Two player libraries, fvp and media_kit; the user wants only fvp
   tested until the look is good. Flutter is in `develop\flutter` in the user's home folder (not on PATH). `flutter test` and `dart analyze`

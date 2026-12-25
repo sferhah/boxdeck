@@ -279,7 +279,7 @@ class PageScreens(unittest.TestCase):
     def test_the_root_password_is_asked_for_in_the_window(self):
         # one field for every action, in the question's window; only changing the password has its own form
         fields = re.findall(r'<input type="password" id="([^"]+)"', self.text)
-        self.assertEqual(set(fields), {"ask-pass", "pw-current", "pw-new", "pw-again", "cert-token"})
+        self.assertEqual(set(fields), {"ask-pass", "pw-current", "pw-new", "pw-again", "cert-token", "src-pass"})
         calls = re.findall(r"(\w+) withPassword\([^)]", self.text)
         self.assertLessEqual(set(calls), {"await", "function"})
         self.assertIn("data.error === 'Wrong password'", self.text)  # auth.py's wording: the window then asks again

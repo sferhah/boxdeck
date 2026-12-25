@@ -64,7 +64,11 @@ class Source(NamedTuple):
 
 
 class Refused(Exception):
-    """The stream can't be had: the message is for the page."""
+    """The stream can't be had: the message is for the page. status: the server's answer, if it gave one."""
+
+    def __init__(self, message: str, status: int = 0) -> None:
+        Exception.__init__(self, message)
+        self.status = status
 
 
 # ---------------------------------------------------------------- addresses only a plugin understands
@@ -342,7 +346,7 @@ def fetch(url: str, source: Source, byte_range: str = "") -> Answer:
             continue
         if response.status not in (200, 206):
             answer.close()
-            raise Refused("The channel's server refused the stream (error %d)" % response.status)
+            raise Refused("The channel's server refused the stream (error %d)" % response.status, response.status)
         return answer
     raise Refused("The channel's server can't be reached")
 

@@ -189,6 +189,11 @@ def sessionstart(reason: int, session: Session = None, **kwargs: Any) -> None:
             SignalLog(controller())
         except Exception as e:
             log("signal log not started: %s" % e)
+        try:
+            from . import sources
+            sources.start()
+        except Exception as e:
+            log("IPTV sources not started: %s" % e)
 
 
 def Plugins(**kwargs: Any) -> list[Any]:

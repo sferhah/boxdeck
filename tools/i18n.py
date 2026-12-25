@@ -47,7 +47,8 @@ NOT_TEXTS = re.compile("|".join((
     r"Unknown (key|action|plugin|softcam)", r"BEGIN SSH2", r"PRIVATE KEY", r"Use /live", r"No such (endpoint|logo|icon|stream|language)", r"Give files",
     r"Failed, see", r"in use$", r"Body (must|is)", r"Send JSON", r"\{0\} has no", r"demux source", r"locked on", r"bouquets must be", r"Refused$",
     r"BoxDeck was removing or", r"worker exited", r"Ports must be among", r"No tuner selected", r"Not a satellite tuner", r"Wrong username or password$",
-    r"Log in first$", r"cut short$", r"another kind inside$", r"(not an|damaged) ar archive$", r"no package name$", r"This system has no trusted", r"exit \{0\}$", r"--force-reinstall")))
+    r"Log in first$", r"cut short$", r"another kind inside$", r"(not an|damaged) ar archive$", r"no package name$", r"This system has no trusted", r"exit \{0\}$", r"--force-reinstall",
+    r"#(NAME|SERVICE|DESCRIPTION) ", r"(Origin|Referer)$")))
 
 
 def clean(s: str) -> str:

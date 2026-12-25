@@ -197,6 +197,20 @@ class Api(resource.Resource):
                 return {"profiles": xtream.delete_profile(body.get("username"))}
             if route == ("GET", "profiles/password"):  # a new random one, for the page's form
                 return {"password": xtream.new_password()}
+        if route[1].startswith("sources"):
+            from . import sources
+            if route == ("GET", "sources"):  # never their address or login: only the server's name
+                return sources.summary()
+            if route == ("POST", "sources/read"):  # {"kind": "m3u", "url"} or {"kind": "xtream", "url", "username", "password"}, or {"id"}
+                return sources.start_reading(body)
+            if route == ("GET", "sources/read"):  # ?token=: the categories, once read
+                return sources.reading(body.get("token"))
+            if route == ("POST", "sources"):  # {"token", "name", "groups": [...]}: keep it, write its lists
+                return sources.save(body)
+            if route == ("POST", "sources/refresh"):  # {"id"}
+                return sources.refresh(body.get("id"))
+            if route == ("POST", "sources/delete"):  # {"id"}: with its lists
+                return sources.delete(body.get("id"))
         if route == ("GET", "softcam"):
             from . import softcam
             return softcam.summary()
