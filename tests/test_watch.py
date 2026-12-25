@@ -1,4 +1,5 @@
 """watch.py: the lists and channels the Watch page shows, with now/next from the EPG."""
+import os
 import types
 import unittest
 
@@ -28,6 +29,14 @@ class WatchApi(unittest.TestCase):
                          [("channel", "FRANCE 2", True), ("section", "Infos", None),
                           ("channel", GONE, False), ("channel", "TF1", True)])
         self.assertEqual(items[0]["sat"], 192)
+
+    def test_logos_by_reference_or_name(self):
+        self.box.picon(FR2.replace("1:0:19:", "1:0:1:", 1))  # logos are usually named with service type 1
+        open(os.path.join(self.box.picons, "tf1.png"), "wb").close()
+        self.box.channel(ref(0x2461), "ARTE")
+        self.box.favourites("userbouquet.logos.tv", "Logos", [FR2, TF1, ref(0x2461)])
+        self.assertEqual([i["logo"] for i in watch.channels("userbouquet.logos.tv")["items"]],
+                         ["1_0_1_245A_440_1_C00000_0_0_0.png", "tf1.png", None])
 
     def test_unknown_list_is_refused(self):
         with self.assertRaises(ValueError):

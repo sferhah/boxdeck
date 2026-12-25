@@ -278,7 +278,7 @@ root's password with HTTP Basic (user `root`).
 | `POST power` | `{"do":"restart"}` restarts the whole receiver; `"standby"`, `"wake"` |
 | `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
-| `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
+| `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (a file of `/picon/`, or null) |
 | `GET epg?ref=REF` | Name, now and next of one channel |
 | `GET watch/log` | What the receiver did for the last channels watched, and what it is: for the Watch page's log |
 | `GET qualities` | Transcoded qualities for the Watch page (`/stream` also takes `q=raw`) |

@@ -74,12 +74,14 @@ def bouquets() -> Json:
 
 
 def channels(bouquet: str) -> Json:
+    from . import export
     ctl = controller()
     if bouquet not in ctl._bouquet_files():
         raise ValueError("Unknown favourites list: %s" % bouquet)
     services = ctl._load_services()
     _, _, entries = ctl._parse_bouquet(bouquet)
     numbers = ctl.channel_numbers().get(bouquet, {})
+    logos = export._picon_files()
     items: list[Json] = []
     for i, ref, desc in entries:
         kind, key = ctl._classify(ref)
@@ -88,10 +90,13 @@ def channels(bouquet: str) -> Json:
         elif key is not None:  # dvb
             name = services.get(key) or desc or ref
             items.append({"type": "channel", "ref": ref, "name": name, "available": key in services,
-                          "sat": ctl._sat_of(key), "number": numbers.get(i)})
+                          "sat": ctl._sat_of(key), "number": numbers.get(i),
+                          "logo": export._picon(ref, name, logos)})
         elif kind == "iptv" and iptv.id_of(ref):  # never its address: it can hold a login
-            items.append({"type": "channel", "ref": iptv.PREFIX + iptv.id_of(ref), "name": iptv.name_of(ref, desc),
-                          "available": True, "sat": None, "number": numbers.get(i)})
+            name = iptv.name_of(ref, desc)
+            items.append({"type": "channel", "ref": iptv.PREFIX + iptv.id_of(ref), "name": name,
+                          "available": True, "sat": None, "number": numbers.get(i),
+                          "logo": export._picon(ref, name, logos)})  # found here: the page doesn't know its real ref
     refs = [i["ref"] for i in items if i.get("available")]
     now, nxt = _epg_lookup(refs, 0), _epg_lookup(refs, 1)
     for item in items:

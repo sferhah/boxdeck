@@ -33,7 +33,11 @@
   select, input[type=search] { width:100%; font:inherit; padding:7px 9px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
   #list { overflow-y:auto; flex:1; }
   .section { padding:10px 12px 4px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
-  .ch { padding:7px 12px; cursor:pointer; border-bottom:1px solid var(--line); }
+  .ch { display:flex; gap:10px; align-items:center; padding:7px 12px; cursor:pointer; border-bottom:1px solid var(--line); }
+  .ch .text { flex:1; min-width:0; }
+  .ch .logo { flex:none; width:52px; height:34px; border-radius:6px; overflow:hidden; background:#262c35; display:flex; align-items:center;
+              justify-content:center; font-size:12px; font-weight:700; color:rgba(255,255,255,.9); }
+  .ch .logo img { width:100%; height:100%; padding:3px; object-fit:contain; }
   .ch:hover { background:#1f252e; }
   .ch.sel { background:var(--sel); }
   .ch.na { opacity:.4; cursor:not-allowed; }
@@ -288,6 +292,24 @@ const hm = t => new Date(t * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit',
 function setOverlay(text, isErr) { overlay.textContent = text || ''; overlay.className = isErr ? 'err' : ''; overlay.style.display = text ? '' : 'none'; }
 function progress(e) { const now = Date.now() / 1000; return Math.max(0, Math.min(100, (now - e.begin) * 100 / e.duration)); }
 
+// The channel's logo from the receiver, or its initials on a colour of its own.
+function logoOf(it) {
+  const box = document.createElement('div');
+  box.className = 'logo';
+  const initials = () => {
+    const words = it.name.match(/[\p{L}\p{N}]+/gu) || ['·'];
+    box.textContent = (words.length === 1 || /^\d/.test(words[0]) ? [...words[0]].slice(0, 3).join('')
+                                                                 : words.slice(0, 2).map(w => [...w][0]).join('')).toUpperCase();
+    const hue = [...it.name].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7);
+    box.style.background = `linear-gradient(135deg, hsl(${hue} 34% 30%), hsl(${(hue + 25) % 360} 38% 19%))`;
+  };
+  if (!it.logo) { initials(); return box; }
+  const img = Object.assign(document.createElement('img'), { alt: '', loading: 'lazy', onerror: initials });
+  img.src = 'picon/' + encodeURIComponent(it.logo);  // after loading: it would start at once otherwise
+  box.append(img);
+  return box;
+}
+
 function renderList() {
   const q = document.getElementById('search').value.trim().toLowerCase();
   const list = document.getElementById('list');
@@ -304,11 +326,14 @@ function renderList() {
     const name = Object.assign(document.createElement('div'), { className: 'name', textContent: isolate(it.name) });
     if (it.number) name.prepend(Object.assign(document.createElement('span'), { className: 'num', textContent: it.number }));
     if (isIptv(it)) name.append(badge('IPTV'));
-    row.append(name);
+    const text = document.createElement('div');
+    text.className = 'text';
+    text.append(name);
+    row.append(logoOf(it), text);
     if (it.now) {
-      row.append(Object.assign(document.createElement('div'), { className: 'now', dir: 'auto', textContent: `${hm(it.now.begin)} ${it.now.title}` }));
+      text.append(Object.assign(document.createElement('div'), { className: 'now', dir: 'auto', textContent: `${hm(it.now.begin)} ${it.now.title}` }));
       const p = document.createElement('div'); p.className = 'prog';
-      const b = document.createElement('div'); b.style.width = progress(it.now) + '%'; p.append(b); row.append(p);
+      const b = document.createElement('div'); b.style.width = progress(it.now) + '%'; p.append(b); text.append(p);
     }
     if (it.available) row.onclick = () => play(it);
     list.append(row);
