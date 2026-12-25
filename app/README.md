@@ -14,16 +14,17 @@ A click on a channel plays it; a second click shows it in full screen (Esc comes
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back.
 
-On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote:
+On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote.
+It starts in the lists, with the last channel beside them:
 
-| Key | Watching | In the lists |
+| Key | Full screen | In the lists |
 |---|---|---|
 | Up, down | Previous, next channel | Move |
-| OK | Opens the channels | Plays the channel, opens the list |
-| Left | Opens the lists | From the channels to the lists |
-| Right | What is on now | From the lists to the channels |
+| OK | Shows the channels | Plays the channel, once more: full screen; opens the list |
+| Left | Shows the lists | From the channels to the lists |
+| Right | What is on now | From the lists to the channels, then full screen |
 | CH+, CH- | Next, previous channel | A page up, down |
-| Back | Leaves the app (the receiver's tuner is free then) | Puts the lists away |
+| Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |
 
 The quality, another user or receiver, and the log are under the lists.
 

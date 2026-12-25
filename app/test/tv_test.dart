@@ -69,7 +69,7 @@ void main() {
     addTearDown(() => tv = false);
   }
 
-  Future<void> show(WidgetTester tester, {bool playing = true}) async {
+  Future<void> show(WidgetTester tester, {bool playing = true, bool full = true}) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({});
     left = 0;
@@ -88,11 +88,25 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: TvPage(watch, Place(watch.api.base, ''), onSwitch: () => left++)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    if (playing && full) await press(tester, LogicalKeyboardKey.arrowRight);
   }
 
   bool open(WidgetTester tester) => tester.getTopLeft(find.text('Another user or receiver')).dx >= 0;
 
   Future<void> end(WidgetTester tester) => tester.pumpWidget(const SizedBox());
+
+  testWidgets('it starts in the lists, on the channel that plays', (tester) async {
+    await show(tester, full: false);
+    expect(open(tester), true);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(watch.did, ['play Channel 2']);
+    expect(open(tester), true); // beside the lists
+    await press(tester, LogicalKeyboardKey.select);
+    expect(open(tester), false); // once more: full screen
+    expect(watch.did, ['play Channel 2']);
+    await end(tester);
+  });
 
   testWidgets('watching: up and down change the channel', (tester) async {
     await show(tester);
@@ -116,7 +130,6 @@ void main() {
     expect(tester.getCenter(find.text('Channel 21')).dy, inInclusiveRange(100, 440)); // in view
     await press(tester, LogicalKeyboardKey.select);
     expect(watch.did, ['play Channel 21']);
-    expect(open(tester), false);
     await end(tester);
   });
 
@@ -154,17 +167,35 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('Back puts the lists away first', (tester) async {
+  testWidgets('Back opens the lists, and twice there leaves', (tester) async {
     await show(tester);
     bool mayLeave() => tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope)).canPop;
-    expect(mayLeave(), true);
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final question = find.text('Press Back again to leave');
+    await back();
+    expect(open(tester), true);
+    expect((mayLeave(), question.evaluate().length), (false, 0));
+    await back();
+    expect((mayLeave(), question.evaluate().length), (true, 1));
+    await press(tester, LogicalKeyboardKey.arrowDown); // staying after all
+    expect((mayLeave(), question.evaluate().length), (false, 0));
+    await back();
+    await tester.pump(const Duration(seconds: 5)); // too late: asked again
+    expect((mayLeave(), question.evaluate().length), (false, 0));
+    await end(tester);
+  });
+
+  testWidgets('right of the channels is the picture again', (tester) async {
+    await show(tester);
     await press(tester, LogicalKeyboardKey.select);
-    expect(mayLeave(), false);
-    await tester.binding.handlePopRoute();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await press(tester, LogicalKeyboardKey.arrowRight);
     expect(open(tester), false);
-    expect(mayLeave(), true);
+    expect(watch.did, isEmpty);
     await end(tester);
   });
 

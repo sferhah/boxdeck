@@ -14,10 +14,11 @@ import 'window.dart';
 
 enum _Column { lists, channels }
 
-/// On a television, with its remote only: the picture fills the screen, and the lists come over it.
+/// On a television, with its remote only: the lists with the picture beside them, or the picture alone.
 ///
-/// Watching: up and down change the channel, OK opens the channels, left the lists, right says what is on.
-/// In the lists: the arrows move, OK chooses, Back puts them away.
+/// In the lists, where it starts: the arrows move, OK plays a channel, and once more (or right) fills the screen; Back
+/// twice leaves the app.
+/// Full screen: up and down change the channel, OK and Back show the channels, left the lists, right says what is on.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
   final WatchController watch;
@@ -34,8 +35,8 @@ class _TvPageState extends State<TvPage> {
 
   final _listScroll = ScrollController(), _channelScroll = ScrollController(), _remote = FocusNode();
 
-  /// The column the arrows move in; null: nothing over the picture.
-  _Column? _open;
+  /// The column the arrows move in; null: full screen.
+  _Column? _open = _Column.channels;
 
   /// The line chosen among the lists, then the options under them; and the channel, by its reference: the list is
   /// read again now and then.
@@ -44,6 +45,10 @@ class _TvPageState extends State<TvPage> {
 
   bool _info = false, _offered = false;
   Timer? _hide;
+
+  /// Back was pressed in the lists: once more leaves the app.
+  bool _leaving = false;
+  Timer? _stay;
   String? _shown;
   Phase? _phase;
 
@@ -68,6 +73,7 @@ class _TvPageState extends State<TvPage> {
   void dispose() {
     watch.removeListener(_changed);
     _hide?.cancel();
+    _stay?.cancel();
     AppWindow.setAwake(false);
     _listScroll.dispose();
     _channelScroll.dispose();
@@ -93,8 +99,10 @@ class _TvPageState extends State<TvPage> {
     AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
     if (!_offered && watch.bouquets.isNotEmpty && !watch.loadingList) {
       _offered = true;
-      // the first time there is no last channel to play: the lists are the way to one
-      WidgetsBinding.instance.addPostFrameCallback((_) => mounted && watch.current == null && _open == null ? _show(_Column.lists) : null);
+      // on the last channel; the first time there is none, and the lists are the way to one
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _open != null) _show(watch.current == null ? _Column.lists : _Column.channels, afresh: true);
+      });
     }
   }
 
@@ -106,8 +114,8 @@ class _TvPageState extends State<TvPage> {
 
   // ---------------------------------------------------------------- moving
 
-  void _show(_Column column) => setState(() {
-        if (_open == null) {
+  void _show(_Column column, {bool afresh = false}) => setState(() {
+        if (_open == null || afresh) {
           _line = watch.bouquets.indexWhere((b) => b.file == watch.list).clamp(0, 1 << 30);
           _channel = watch.current?.ref;
         }
@@ -115,7 +123,23 @@ class _TvPageState extends State<TvPage> {
         _follow(jump: true);
       });
 
-  void _close() => setState(() => _open = null);
+  void _close() => setState(() {
+        _open = null;
+        _stop();
+      });
+
+  void _stop() {
+    _stay?.cancel();
+    _leaving = false;
+  }
+
+  /// From the picture to the lists; from there out of the app, but not by one press too many.
+  void _back() {
+    if (_open == null) return _show(_Column.channels);
+    _stay?.cancel();
+    _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
+    setState(() => _leaving = true);
+  }
 
   /// The chosen channel, or the first one where it isn't in the list.
   int _at(List<Entry> shown) {
@@ -178,9 +202,10 @@ class _TvPageState extends State<TvPage> {
     final shown = watch.shown, at = _at(shown);
     if (at < 0) return;
     final channel = shown[at] as Channel;
-    // the channel being watched needs no new start
-    if (channel.ref != watch.current?.ref || watch.phase == Phase.failed || watch.phase == Phase.idle) watch.play(channel);
-    _close();
+    // the channel being watched: full screen; one that failed is tried again
+    if (channel.ref == watch.current?.ref && watch.phase != Phase.failed && watch.phase != Phase.idle) return _close();
+    _channel = channel.ref;
+    watch.play(channel);
   }
 
   static final _ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA};
@@ -188,8 +213,10 @@ class _TvPageState extends State<TvPage> {
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final key = e.logicalKey, again = e is KeyRepeatEvent;
-    if (key == LogicalKeyboardKey.escape && _open != null) {
-      _close();
+    if (key == LogicalKeyboardKey.goBack) return KeyEventResult.ignored; // comes by PopScope
+    if (_leaving) setState(_stop); // another key: staying
+    if (key == LogicalKeyboardKey.escape) {
+      _back(); // on a computer
     } else if (_ok.contains(key)) {
       if (again) return KeyEventResult.handled; // held down since the screen before
       if (_open != null) {
@@ -215,6 +242,8 @@ class _TvPageState extends State<TvPage> {
         setState(_say);
       } else if (_open == _Column.lists && _line < watch.bouquets.length) {
         unawaited(_openList(watch.bouquets[_line]));
+      } else if (_open == _Column.channels && watch.current != null) {
+        _close();
       }
     } else if (key == LogicalKeyboardKey.info) {
       setState(_say);
@@ -230,35 +259,67 @@ class _TvPageState extends State<TvPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: _open == null,
-        onPopInvokedWithResult: (left, _) => left ? null : _close(),
+        canPop: _leaving,
+        onPopInvokedWithResult: (left, _) => left ? null : _back(),
         child: Focus(
           focusNode: _remote,
           onKeyEvent: _key,
           child: Scaffold(
-            backgroundColor: Colors.black,
+            backgroundColor: _open == null ? Colors.black : Look.back,
             body: ListenableBuilder(
               listenable: watch,
               builder: (_, _) => Stack(fit: StackFit.expand, children: [
-                watch.engine.view(),
-                Padding(
-                  padding: EdgeInsets.only(left: _open == null ? 0 : _panelWidth),
-                  child: StageStatus(watch, remote: true),
-                ),
+                _picture(MediaQuery.sizeOf(context)),
                 if (watch.current != null) _bar(),
                 if (watch.showLog)
                   Align(
-                    alignment: Alignment.topRight,
-                    child: Padding(padding: _edge, child: SizedBox(width: _open == null ? 480 : 250, child: LogPanel(watch, copy: false))),
+                    alignment: _open == null ? Alignment.topRight : Alignment.bottomRight,
+                    child: Padding(
+                      padding: _open == null ? _edge : const EdgeInsets.only(right: _gap, bottom: 24),
+                      child: SizedBox(width: _open == null ? 480 : 330, child: LogPanel(watch, copy: false)),
+                    ),
                   ),
                 _panel(),
+                if (_leaving) _goodbye(),
               ]),
             ),
           ),
         ),
       );
 
-  static const _panelWidth = 640.0;
+  static const _panelWidth = 590.0, _gap = 20.0;
+
+  /// The whole screen, or beside the lists with what is on under it.
+  Widget _picture(Size screen) {
+    final full = _open == null, width = full ? screen.width : screen.width - _panelWidth - 2 * _gap, height = full ? screen.height : width * 9 / 16;
+    const time = Duration(milliseconds: 160);
+    return Stack(children: [
+      AnimatedPositioned(
+        duration: time,
+        curve: Curves.easeOut,
+        left: full ? 0 : _panelWidth + _gap,
+        top: full ? 0 : 60,
+        width: width,
+        height: height,
+        child: ColoredBox(
+          color: Colors.black,
+          child: Stack(fit: StackFit.expand, children: [watch.engine.view(), StageStatus(watch, remote: true)]),
+        ),
+      ),
+      if (!full && watch.current != null)
+        Positioned(left: _panelWidth + _gap, right: _gap, top: 60 + height + 16, child: NowPlaying(watch, small: true)),
+    ]);
+  }
+
+  Widget _goodbye() => Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+          decoration: BoxDecoration(color: const Color(0xFFEDF0F4), borderRadius: BorderRadius.circular(30)),
+          child: const Text('Press Back again to leave', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF10151C))),
+        ),
+      );
 
   Widget _bar() => AnimatedOpacity(
         opacity: _info && _open == null ? 1 : 0,
@@ -282,8 +343,8 @@ class _TvPageState extends State<TvPage> {
         bottom: 0,
         width: _panelWidth,
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 270, color: const Color(0xF50E1217), padding: const EdgeInsets.fromLTRB(28, 24, 8, 20), child: _lists()),
-          Expanded(child: Container(color: const Color(0xEB12161C), padding: const EdgeInsets.fromLTRB(12, 24, 14, 0), child: _channels())),
+          Container(width: 245, color: const Color(0xFF0E1217), padding: const EdgeInsets.fromLTRB(28, 24, 8, 20), child: _lists()),
+          Expanded(child: Container(color: Look.panel, padding: const EdgeInsets.fromLTRB(8, 24, 8, 0), child: _channels())),
         ]),
       );
 
