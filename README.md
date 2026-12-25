@@ -524,7 +524,7 @@ stream link, so it must not be a real password (the page offers a random one).
 
 The "IPTV sources" screen of the page brings the channels of an IPTV provider onto the receiver (`sources.py`; the
 "IPTV profiles" above go the other way). Give a playlist's address (M3U) or an Xtream login, press "Read the categories", tick those
-you want: each becomes a favourites list, on the TV, on the Watch page, in the app and in the profiles. Enigma2 shows
+you want: each becomes a favourites list ("My provider | Sport"), on the TV, on the Watch page, in the app and in the profiles. Enigma2 shows
 and plays them by itself: no other plugin is needed.
 
 - Only live channels: films and series are left out. At most 10,000 channels per source.

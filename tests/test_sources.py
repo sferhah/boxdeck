@@ -177,7 +177,7 @@ class Lists(Base):
         self.assertEqual(len(self.ours()), 2)
         self.assertEqual(self.text("userbouquet.fr.tv"), before)
         lists = watch.bouquets()["bouquets"]
-        self.assertEqual([(b["name"], b["channels"]) for b in lists], [("TNT", 1), ("Mine - News", 2), ("Mine", 1)])
+        self.assertEqual([(b["name"], b["channels"]) for b in lists], [("TNT", 1), ("Mine | News", 2), ("Mine", 1)])
         items = watch.channels(lists[1]["file"])["items"]
         self.assertEqual([i["name"] for i in items], ["News: 24, live", "Two"])
         self.assertEqual(self.reloads, [1])
@@ -206,7 +206,7 @@ class Lists(Base):
 
     def test_choosing_other_categories(self):
         self.add("News", "Sport")
-        news = [b["file"] for b in watch.bouquets()["bouquets"] if b["name"] == "Mine - News"]
+        news = [b["file"] for b in watch.bouquets()["bouquets"] if b["name"] == "Mine | News"]
         token, _ = self.read(id=sources.load()[0]["id"])
         self.api("POST", "sources", token=token, name="Mine", groups=["News"])
         self.assertEqual(self.ours(), news)
@@ -218,7 +218,7 @@ class Lists(Base):
         self.add("News", name="A")
         self.add("Sport", name="B")
         self.api("POST", "sources/delete", id=sources.load()[0]["id"])
-        self.assertEqual([b["name"] for b in watch.bouquets()["bouquets"]], ["TNT", "B - Sport"])
+        self.assertEqual([b["name"] for b in watch.bouquets()["bouquets"]], ["TNT", "B | Sport"])
         self.api("POST", "sources/delete", id=sources.load()[0]["id"])
         self.assertEqual((self.ours(), self.text("bouquets.tv")), ([], before))
 

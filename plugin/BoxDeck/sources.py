@@ -299,7 +299,7 @@ def _ref(c: Channel) -> str:
 
 
 def _list_text(source: Json, group: str, channels: list[Channel]) -> str:
-    lines = ["#NAME %s" % (" - ".join(x for x in (source["name"], group) if x))]
+    lines = ["#NAME %s" % (" | ".join(x for x in (source["name"], group) if x))]
     for c in channels:
         lines += ["#SERVICE %s" % _ref(c), "#DESCRIPTION %s" % c.name]
     return "\n".join(lines) + "\n"
