@@ -54,12 +54,16 @@ class Channel extends Entry {
         number = j['number'] as int?,
         sat = j['sat'] as int?,
         now = Programme.of(j['now']),
+        _logo = j['logo'] as String?,
+        _logoKnown = j.containsKey('logo'),
         super(j['name'] as String? ?? '');
 
   final String ref;
   final bool available;
   final int? number, sat;
   final Programme? now;
+  final String? _logo; // its file in the receiver's folder
+  final bool _logoKnown; // false: a BoxDeck that doesn't say
 
   bool get isIptv => ref.startsWith('iptv:');
 
@@ -70,11 +74,11 @@ class Channel extends Entry {
     return '${((s <= 1800 ? s : 3600 - s) / 10).toStringAsFixed(1)}°${s <= 1800 ? 'E' : 'W'}';
   }
 
-  /// The names its logo may have in the receiver's folder, the most precise first: the ones BoxDeck itself looks for
-  /// (`_picon` in the plugin's `export.py`).
-  late final List<String> logos = _logos();
+  /// Its logo's file in the receiver's folder, as the receiver says (none: it has no logo). BoxDeck 1.3.2 and older don't
+  /// say: then the names it may have, the most precise first, as `_picon` in the plugin's `export.py` looks for them.
+  late final List<String> logos = _logoKnown ? [?_logo] : _guesses();
 
-  List<String> _logos() {
+  List<String> _guesses() {
     final names = <String>{};
     final f = ref.split(':').take(10).toList();
     if (!isIptv && f.length == 10) {

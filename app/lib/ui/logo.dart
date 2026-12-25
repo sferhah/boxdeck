@@ -19,7 +19,7 @@ class _ChannelLogoState extends State<ChannelLogo> {
 
   @override
   Widget build(BuildContext context) {
-    final url = widget.channel.logos.map((n) => '${widget.base}picon/$n').where((u) => !_missing.contains(u)).firstOrNull;
+    final url = widget.channel.logos.map((n) => '${widget.base}picon/${Uri.encodeComponent(n)}').where((u) => !_missing.contains(u)).firstOrNull;
     return Container(
       width: widget.width,
       height: widget.height,

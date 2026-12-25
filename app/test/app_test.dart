@@ -136,6 +136,9 @@ void main() {
       expect(c.logos, ['1_0_19_51C_D_800_DCA0000_0_0_0.png', '1_0_1_51C_D_800_DCA0000_0_0_0.png', 'x.png']);
       expect(Channel({'ref': 'iptv:a', 'name': 'Ciné+ Émotion HD'}).logos, ['cineplusemotionhd.png', 'cineplusemotion.png']);
       expect(Channel({'ref': 'iptv:a', 'name': 'الجزيرة'}).logos, isEmpty);
+    // a receiver that says which file it is, or that there is none
+    expect(Channel({'ref': 'iptv:a', 'name': 'x', 'logo': '5002_0_1_41_104_0_0_0_0_0.png'}).logos, ['5002_0_1_41_104_0_0_0_0_0.png']);
+    expect(Channel({'ref': 'iptv:a', 'name': 'x', 'logo': null}).logos, isEmpty);
     });
   });
 
