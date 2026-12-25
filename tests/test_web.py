@@ -199,7 +199,7 @@ class OwnPortConflict(Base):
     def test_port_80_sends_browsers_to_the_own_port(self):
         self.listen()
         for uri, to in ((b"/boxdeck/", b"/"), (b"/boxdeck", b"/"), (b"/boxdeck?x=1", b"/?x=1"),
-                        (b"/boxdeck/watch?debug", b"/watch?debug"), (b"/boxdeck/api/status", b"/api/status"),
+                        (b"/boxdeck/watch?worker=0", b"/watch?worker=0"), (b"/boxdeck/api/status", b"/api/status"),
                         (b"/boxdeck/#plugins", b"/#plugins")):
             req = Request("GET", postpath=uri.split(b"?")[0].decode().split("/")[2:], uri=uri)
             self.assertEqual(web.ToOwnPort(web.Root()).render(req), b"")

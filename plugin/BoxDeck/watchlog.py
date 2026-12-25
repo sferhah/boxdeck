@@ -1,4 +1,4 @@
-"""What the receiver did to show a channel, step by step, for watch?debug: on a receiver nobody here has, the
+"""What the receiver did to show a channel, step by step, for the Watch page's log: on a receiver nobody here has, the
 browser's half of the story doesn't say why there is no picture. Kept in memory only. No addresses, names or logins."""
 from __future__ import annotations
 import os

@@ -119,9 +119,12 @@
 const video = document.getElementById('video');
 const overlay = document.getElementById('overlay');
 
-// Diagnostics: watch?debug shows what the player and the video element do, for browsers that can't
+// Diagnostics, turned on in BoxDeck's menu ("Log on the Watch page"): what the player and the video element do, for browsers that can't
 // be tested from a PC (iPhone Safari). The first line is the state each second, then the newest event.
-const DEBUG = new URLSearchParams(location.search).has('debug');
+const DEBUG = (() => {
+  try { return localStorage.getItem('boxdeck.debug') === '1'; } catch (e) { return false; }
+})();
+window.addEventListener('storage', e => { if (e.key === 'boxdeck.debug') location.reload(); });  // chosen in another tab
 const dbgBox = document.getElementById('debug');
 const dbgLines = [];
 const dbgT0 = performance.now();
@@ -156,7 +159,7 @@ if (DEBUG) {
   dbg(navigator.userAgent);
   dbg('address: ' + location.pathname + location.search);
   // the experiments asked in the address, shown beside the Copy button before anything plays
-  const asked = [...new URLSearchParams(location.search)].filter(([k]) => k !== 'debug').map(([k, v]) => k + '=' + v);
+  const asked = [...new URLSearchParams(location.search)].map(([k, v]) => k + '=' + v);
   document.getElementById('debug-copied').textContent = asked.length ? 'Test: ' + asked.join(', ') : 'No test switch';
   dbg('MediaSource: ' + typeof self.MediaSource + ', ManagedMediaSource: ' + typeof self.ManagedMediaSource
       + (window.mpegts ? ', mpegts ' + (mpegts.version || '') + ' ' + JSON.stringify(mpegts.getFeatureList()) : ', mpegts not loaded'));
@@ -420,7 +423,7 @@ function playTs(it, iptvUrl) {
   const source = { type: 'mpegts', isLive: true, url };
   const config = { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
                    liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1 };
-  // with ?debug, experiments for a browser that fails: &fixgap=0 &worker=0 &chase=0 (mpegts.js ignores hasAudio/hasVideo for MPEG-TS)
+  // with the log on, experiments for a browser that fails: watch?fixgap=0&worker=0&chase=0 (mpegts.js ignores hasAudio/hasVideo for MPEG-TS)
   const tries = [];
   if (DEBUG) {
     const qs = new URLSearchParams(location.search);

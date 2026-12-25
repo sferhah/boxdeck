@@ -278,7 +278,7 @@ root's password with HTTP Basic (user `root`).
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next |
 | `GET epg?ref=REF` | Name, now and next of one channel |
-| `GET watch/log` | What the receiver did for the last channels watched, and what it is: for `watch?debug` |
+| `GET watch/log` | What the receiver did for the last channels watched, and what it is: for the Watch page's log |
 | `GET qualities` | Transcoded qualities for the Watch page (`/stream` also takes `q=raw`) |
 | `GET profiles` | The IPTV profiles, the lists and qualities to choose from, the server address for the apps |
 | `POST profiles` | `{"original":null, "username":"salon", "password":"…", "bouquets":["userbouquet.x.tv"], "qualities":["raw"]}` adds a profile (`original`: the username of one to change or rename). Returns all profiles |
@@ -435,7 +435,7 @@ directly (by `id`, else by name), and back/forward move between channels.
   "Media failed to decode": the box's encoder sends a different SPS from its 2nd keyframe on
   (same decoding fields, but its VUI block dropped), and mpegts.js passes in-band SPS/PPS on
   to the decoder. On Safari they are now left out (the init segment's SPS stays in force), and
-  AAC is declared as plain AAC (`mp4a.40.2`) instead of HE-AAC, as on Android. `watch?debug` shows the player's log
+  AAC is declared as plain AAC (`mp4a.40.2`) instead of HE-AAC, as on Android. "Log on the Watch page" in the menu shows the player's log
   under the picture, then what the receiver did (`watchlog.py`), with a Copy button: for browsers that can't be inspected
   from a PC, and receivers we don't have.
 - A channel starts in about 2–3 s. If the encoder produces nothing within 8 s, the stream answers

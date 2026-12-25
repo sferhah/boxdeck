@@ -238,7 +238,7 @@ class Api(resource.Resource):
         if route == ("GET", "epg"):
             from . import watch
             return watch.epg(body["ref"])
-        if route == ("GET", "watch/log"):  # for watch?debug
+        if route == ("GET", "watch/log"):  # for the Watch page's log
             from . import watchlog
             return watchlog.report()
         if route == ("GET", "qualities"):

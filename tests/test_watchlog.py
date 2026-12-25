@@ -1,4 +1,4 @@
-"""watchlog.py: what a stream holds, and the receiver's half of watch?debug."""
+"""watchlog.py: what a stream holds, and the receiver's half of the Watch page's log."""
 import unittest
 from unittest import mock
 

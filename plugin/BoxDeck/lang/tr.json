@@ -170,6 +170,7 @@
   "Log": "Günlük",
   "Log in": "Oturum aç",
   "Log in with the box's root password: the one used for SSH. You stay logged in for 30 days on this browser.": "Alıcının root parolasıyla oturum açın: SSH için kullanılan parola. Bu tarayıcıda oturumunuz 30 gün açık kalır.",
+  "Log on the Watch page": "“İzle” sayfasında günlük",
   "Log out": "Oturumu kapat",
   "Log out every browser, this one included?": "Bu tarayıcı dahil tüm tarayıcılarda oturum kapatılsın mı?",
   "Log out everywhere": "Tüm oturumları kapat",
