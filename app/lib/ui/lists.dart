@@ -112,8 +112,9 @@ class _ListsPanelState extends State<ListsPanel> {
 
 /// The channels of the list, with the search.
 class ChannelsPanel extends StatefulWidget {
-  const ChannelsPanel(this.watch, this.searchFocus, {super.key});
+  const ChannelsPanel(this.watch, this.searchFocus, {super.key, required this.onFull});
   final WatchController watch;
+  final VoidCallback onFull;
   final FocusNode searchFocus;
 
   @override
@@ -123,7 +124,7 @@ class ChannelsPanel extends StatefulWidget {
 class _ChannelsPanelState extends State<ChannelsPanel> {
   static const _channel = 66.0, _section = 38.0;
   final _scroll = ScrollController();
-  final _search = TextEditingController();
+  late final _search = TextEditingController(text: widget.watch.query); // back from full screen, the search is still on
   String _seen = '';
   String? _seenChannel;
 
@@ -142,7 +143,7 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
     final newList = _seen != watch.list;
     _seen = watch.list;
     _seenChannel = watch.current?.ref;
-    if (newList) _search.clear();
+    if (newList && _search.text != watch.query) _search.text = watch.query;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
       final at = shown.indexWhere((e) => e is Channel && e.ref == _seenChannel);
@@ -225,7 +226,7 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
               child: Line(s.title.toUpperCase(),
                   style: const TextStyle(fontSize: 11, color: Look.faint, fontWeight: FontWeight.w600, letterSpacing: .8)),
             ),
-          final Channel c => _ChannelRow(watch, c, now, plain: plain),
+          final Channel c => _ChannelRow(watch, c, now, plain: plain, onFull: widget.onFull),
         },
       ),
     );
@@ -233,8 +234,9 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
 }
 
 class _ChannelRow extends StatelessWidget {
-  const _ChannelRow(this.watch, this.channel, this.time, {required this.plain});
+  const _ChannelRow(this.watch, this.channel, this.time, {required this.plain, required this.onFull});
   final bool plain;
+  final VoidCallback onFull;
   final WatchController watch;
   final Channel channel;
   final DateTime time;
@@ -250,7 +252,8 @@ class _ChannelRow extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           focusColor: chosen ? const Color(0x1AFFFFFF) : null, // still blue
-          onTap: () => watch.play(channel),
+          // the channel being watched: full screen; one that failed is tried again
+          onTap: () => chosen && watch.phase != Phase.failed ? onFull() : watch.play(channel),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(children: [

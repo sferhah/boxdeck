@@ -87,7 +87,7 @@ class _WatchPageState extends State<WatchPage> {
             return LayoutBuilder(
               builder: (_, size) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 SizedBox(width: size.maxWidth < 1150 ? 200 : 244, child: ListsPanel(watch, onDisconnect: widget.onDisconnect)),
-                SizedBox(width: size.maxWidth < 1150 ? 300 : 360, child: ChannelsPanel(watch, _search)),
+                SizedBox(width: size.maxWidth < 1150 ? 300 : 360, child: ChannelsPanel(watch, _search, onFull: () => _setFull(true))),
                 Expanded(child: _picture(stage)),
               ]),
             );

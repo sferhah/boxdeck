@@ -9,6 +9,8 @@ In progress: Windows first, then Android and iOS. The receiver needs the BoxDeck
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
 - `lib/ui/`: the screens.
 
+A click on a channel plays it; a second click shows it in full screen (Esc comes back).
+
     flutter test
     flutter run -d windows
 
