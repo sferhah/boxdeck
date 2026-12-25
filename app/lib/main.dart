@@ -58,13 +58,22 @@ class BoxDeckApp extends StatefulWidget {
 class _BoxDeckAppState extends State<BoxDeckApp> {
   WatchController? _watch;
   Place? _place, _again;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
     super.initState();
+    // a computer's window plays on when it is minimised
+    if (touch) _life = AppLifecycleListener(onHide: () => _watch?.leave(), onShow: () => _watch?.comeBack());
     final given = widget.receiver == null ? null : Place.read(widget.receiver!);
     final place = given ?? widget.logins.places.firstOrNull;
     if (place != null) _start(place);
+  }
+
+  @override
+  void dispose() {
+    _life?.dispose();
+    super.dispose();
   }
 
   void _start(Place place) {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../watch.dart';
 import 'logo.dart';
 import 'theme.dart';
+import 'window.dart';
 
 /// The picture, what is happening to it, and its controls, which hide while nobody moves the mouse.
 class Stage extends StatefulWidget {
@@ -32,6 +33,13 @@ class _StageState extends State<Stage> {
     if (!_controls) setState(() => _controls = true);
   }
 
+  /// A finger shows the controls, and puts them away.
+  void _tap() {
+    if (!touch || !_controls) return _show();
+    _hide?.cancel();
+    setState(() => _controls = false);
+  }
+
   @override
   void didUpdateWidget(Stage old) {
     super.didUpdateWidget(old);
@@ -57,7 +65,7 @@ class _StageState extends State<Stage> {
         onExit: (_) => widget.full ? null : setState(() => _controls = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _show,
+          onTap: _tap,
           onDoubleTap: widget.onFull,
           child: ColoredBox(
             color: Colors.black,
@@ -78,7 +86,9 @@ class _StageState extends State<Stage> {
       );
 
   Widget _bar(BuildContext context) => Container(
-        padding: EdgeInsets.fromLTRB(widget.full ? 36 : 16, 60, widget.full ? 28 : 10, widget.full ? 26 : 8),
+        // beside a phone's camera, not under it
+        padding: EdgeInsets.fromLTRB(widget.full ? 36 : 16, 60, widget.full ? 28 : 10, widget.full ? 26 : 8) +
+            (widget.full ? MediaQuery.paddingOf(context).copyWith(top: 0) : EdgeInsets.zero),
         decoration: const BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -94,7 +104,7 @@ class _StageState extends State<Stage> {
                   : watch.volume < .5
                       ? Icons.volume_down_rounded
                       : Icons.volume_up_rounded)),
-          SizedBox(
+          if (!touch) SizedBox( // a phone has its own buttons for it
             width: 110,
             height: 40,
             child: SliderTheme(
@@ -148,7 +158,7 @@ class _Status extends StatelessWidget {
             : Center(child: _Appear(child: ChannelLogo(channel, watch.api.base, width: 190, height: 124))), // a radio
       );
     }
-    return Center(child: body);
+    return Padding(padding: const EdgeInsets.all(8), child: FittedBox(fit: BoxFit.scaleDown, child: body)); // a phone's picture is small
   }
 
   Widget _box(Widget top, String title, String? more, {Widget? button}) => Container(
@@ -206,24 +216,27 @@ class _Spinner extends StatelessWidget {
 
 /// The channel, its programme now and the next one.
 class NowPlaying extends StatelessWidget {
-  const NowPlaying(this.watch, {super.key, this.big = false});
+  const NowPlaying(this.watch, {super.key, this.big = false, this.small = false});
   final WatchController watch;
   final bool big;
+
+  /// On a phone: without the next programme.
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
     final c = watch.current, now = watch.now, next = watch.next, time = DateTime.now();
     if (c == null) return const SizedBox();
     // always as high as with a programme: the picture above must not move when one arrives
-    return ConstrainedBox(constraints: BoxConstraints(minHeight: big ? 84 : 76), child: Row(children: [
-      ChannelLogo(c, watch.api.base, width: big ? 104 : 88, height: big ? 68 : 58),
-      const SizedBox(width: 18),
+    return ConstrainedBox(constraints: BoxConstraints(minHeight: big ? 84 : small ? 66 : 76), child: Row(children: [
+      ChannelLogo(c, watch.api.base, width: big ? 104 : small ? 66 : 88, height: big ? 68 : small ? 44 : 58),
+      SizedBox(width: small ? 12 : 18),
       Expanded(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             if (c.number != null)
               Padding(padding: const EdgeInsets.only(right: 9), child: Text('${c.number}', style: TextStyle(fontSize: big ? 20 : 17, color: Look.muted))),
-            Flexible(child: Line(c.title, style: TextStyle(fontSize: big ? 24 : 19, fontWeight: FontWeight.w700, height: 1.25))),
+            Flexible(child: Line(c.title, style: TextStyle(fontSize: big ? 24 : small ? 16.5 : 19, fontWeight: FontWeight.w700, height: 1.25))),
             const SizedBox(width: 10),
             if (c.isIptv) const SourceBadge.iptv() else if (c.position != null) SourceBadge(c.position!),
           ]),
@@ -239,7 +252,7 @@ class NowPlaying extends StatelessWidget {
               Flexible(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: ProgressLine(now.progress(time)))),
               const SizedBox(width: 10),
               Text(clock(now.end), style: _small),
-              if (next != null) ...[
+              if (next != null && !small) ...[
                 const SizedBox(width: 22),
                 Text('Next ${clock(next.begin)}  ', style: _small),
                 Flexible(child: Line(next.title, style: _small)),

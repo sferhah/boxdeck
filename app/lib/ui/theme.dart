@@ -70,6 +70,9 @@ class SourceBadge extends StatelessWidget {
       );
 }
 
+/// For logs and fingerprints.
+const mono = TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['monospace']);
+
 /// How far a programme is.
 class ProgressLine extends StatelessWidget {
   const ProgressLine(this.value, {super.key, this.height = 3});

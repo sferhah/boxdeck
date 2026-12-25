@@ -4,6 +4,8 @@
 - plugin/BoxDeck/web/icons/: for the page (app), Watch and Remote, an SVG for the browser tab, a
   512x512 PNG for phone home screens (full square: iOS and Android round the corners themselves),
   and a web app manifest.
+- app/android/: the Android app's (the Watch icon), in two layers the phone cuts to its own shape, and whole for
+  Android 7.
 The PNGs are rendered by headless Microsoft Edge (no imaging library needed)."""
 import json
 import os
@@ -13,6 +15,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "..", "plugin", "BoxDeck")
 ICONS = os.path.join(PLUGIN, "web", "icons")
+ANDROID = os.path.join(HERE, "..", "app", "android", "app", "src", "main", "res")
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 
 BLUE = ("#3a7ee6", "#1a4fae")   # the page's accent (#1f5fbf), as a gradient
@@ -85,7 +88,27 @@ def png_size(path: str) -> tuple[int, int]:
     return int.from_bytes(d[16:20], "big"), int.from_bytes(d[20:24], "big")
 
 
+def android() -> None:
+    (top, bottom), glyph = GLYPHS["watch"]
+    big = os.path.join(ANDROID, "mipmap-xxxhdpi")
+    render(svg("watch", rounded=True).replace("<svg ", '<svg width="192" height="192" ', 1), 192, 192, os.path.join(big, "ic_launcher.png"))
+    # a layer is 108 wide, of which the phone shows the middle 72
+    render('<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="-128 -128 768 768">%s</svg>' % glyph, 432, 432,
+           os.path.join(big, "ic_front.png"))
+    head = '<?xml version="1.0" encoding="utf-8"?>\n<!-- Made by tools/make_icons.py -->\n'
+    files = {"drawable/ic_back.xml": '<shape xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                                     '    <gradient android:angle="315" android:startColor="%s" android:endColor="%s"/>\n</shape>\n' % (top, bottom),
+             "mipmap-anydpi-v26/ic_launcher.xml": '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                                                  '    <background android:drawable="@drawable/ic_back"/>\n'
+                                                  '    <foreground android:drawable="@mipmap/ic_front"/>\n</adaptive-icon>\n'}
+    for name, text in files.items():
+        os.makedirs(os.path.dirname(os.path.join(ANDROID, name)), exist_ok=True)
+        with open(os.path.join(ANDROID, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(head + text)
+
+
 def main() -> None:
+    android()
     os.makedirs(ICONS, exist_ok=True)
     for name, (title, start) in NAMES.items():
         with open(os.path.join(ICONS, name + ".svg"), "w", encoding="utf-8", newline="\n") as f:

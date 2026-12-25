@@ -5,20 +5,24 @@ import '../models.dart';
 import '../watch.dart';
 import 'logo.dart';
 import 'theme.dart';
+import 'window.dart';
 
 /// The favourites lists, on the left.
 class ListsPanel extends StatefulWidget {
-  const ListsPanel(this.watch, this.place, {super.key, required this.onSwitch});
+  const ListsPanel(this.watch, this.place, {super.key, required this.onSwitch, this.onChosen});
   final WatchController watch;
   final Place place;
   final VoidCallback onSwitch;
+
+  /// A list was chosen: on a phone, the panel goes away.
+  final VoidCallback? onChosen;
 
   @override
   State<ListsPanel> createState() => _ListsPanelState();
 }
 
 class _ListsPanelState extends State<ListsPanel> {
-  static const _height = 40.0;
+  final _height = touch ? 48.0 : 40.0;
   final _scroll = ScrollController();
   String _seen = '';
 
@@ -109,7 +113,10 @@ class _ListsPanelState extends State<ListsPanel> {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => watch.openList(b.file),
+          onTap: () {
+            watch.openList(b.file);
+            widget.onChosen?.call();
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 11),
             child: Row(children: [
@@ -132,10 +139,13 @@ class _ListsPanelState extends State<ListsPanel> {
 
 /// The channels of the list, with the search.
 class ChannelsPanel extends StatefulWidget {
-  const ChannelsPanel(this.watch, this.searchFocus, {super.key, required this.onFull});
+  const ChannelsPanel(this.watch, this.searchFocus, {super.key, required this.onFull, this.onLists});
   final WatchController watch;
   final VoidCallback onFull;
   final FocusNode searchFocus;
+
+  /// Shows the lists, where they aren't beside the channels.
+  final VoidCallback? onLists;
 
   @override
   State<ChannelsPanel> createState() => _ChannelsPanelState();
@@ -184,10 +194,21 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
     return ColoredBox(
       color: const Color(0xFF0F1318),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
-          child: Line(list?.title ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-        ),
+        if (widget.onLists == null)
+          Padding(padding: const EdgeInsets.fromLTRB(18, 20, 18, 12), child: _title(list))
+        else
+          InkWell(
+            onTap: widget.onLists,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 13, 14, 13),
+              child: Row(children: [
+                const Icon(Icons.menu_rounded, size: 22, color: Look.accent),
+                const SizedBox(width: 14),
+                Expanded(child: _title(list)),
+                const Icon(Icons.expand_more_rounded, color: Look.muted),
+              ]),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
           child: TextField(
@@ -221,6 +242,8 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
     );
   }
 
+  Widget _title(Bouquet? list) => Line(list?.title ?? 'Lists', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600));
+
   Widget _body(List<Entry> shown) {
     if (watch.loadingList && shown.isEmpty) return const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)));
     if (shown.isEmpty) {
@@ -237,7 +260,7 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
       controller: _scroll,
       child: ListView.builder(
         controller: _scroll,
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: EdgeInsets.only(bottom: 14 + MediaQuery.paddingOf(context).bottom), // above a phone's gesture bar
         itemCount: shown.length,
         itemExtentBuilder: (i, _) => i >= shown.length ? null : shown[i] is Section ? _section : _channel,
         itemBuilder: (_, i) => switch (shown[i]) {

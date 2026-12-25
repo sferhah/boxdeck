@@ -20,8 +20,8 @@ class WatchPage extends StatefulWidget {
 }
 
 class _WatchPageState extends State<WatchPage> {
-  final _search = FocusNode(), _stage = GlobalKey();
-  bool _full = false;
+  final _search = FocusNode(), _stage = GlobalKey(), _page = GlobalKey<ScaffoldState>();
+  bool _full = false, _lists = false;
   String _title = '';
 
   WatchController get watch => widget.watch;
@@ -38,12 +38,14 @@ class _WatchPageState extends State<WatchPage> {
     HardwareKeyboard.instance.removeHandler(_key);
     watch.removeListener(_changed);
     _search.dispose();
+    AppWindow.setAwake(false);
     super.dispose();
   }
 
   void _changed() {
     final name = watch.current?.title, title = name == null ? 'BoxDeck' : '$name — BoxDeck';
     if (title != _title) AppWindow.setTitle(_title = title);
+    AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
   }
 
   Future<void> _setFull(bool on) async {
@@ -80,22 +82,66 @@ class _WatchPageState extends State<WatchPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+        // a phone's back button. Android is told beforehand whether the app has a use for it: the open lists too
+        canPop: !_full && !_lists,
+        onPopInvokedWithResult: (left, _) => left ? null : _lists ? _page.currentState?.closeDrawer() : _setFull(false),
+        child: _watching(),
+      );
+
+  Widget _watching() => Scaffold(
+        key: _page,
+        drawerEdgeDragWidth: 28,
+        onDrawerChanged: (open) => setState(() => _lists = open),
+        drawer: _full
+            ? null
+            : Drawer(
+                backgroundColor: Look.panel,
+                shape: const RoundedRectangleBorder(),
+                child: SafeArea(
+                  child: ListenableBuilder(
+                    listenable: watch,
+                    builder: (_, _) => ListsPanel(watch, widget.place, onSwitch: widget.onSwitch, onChosen: () => _page.currentState?.closeDrawer()),
+                  ),
+                ),
+              ),
         body: ListenableBuilder(
           listenable: watch,
           builder: (context, _) {
             final stage = Stage(watch, key: _stage, full: _full, onFull: () => _setFull(!_full));
             if (_full) return stage;
             return LayoutBuilder(
-              builder: (_, size) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              builder: (_, size) => size.maxWidth < 900 ? (size.maxHeight < 480 && size.maxWidth > size.maxHeight ? stage : _upright(stage)) : SafeArea(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 SizedBox(width: size.maxWidth < 1150 ? 200 : 244, child: ListsPanel(watch, widget.place, onSwitch: widget.onSwitch)),
                 SizedBox(width: size.maxWidth < 1150 ? 300 : 360, child: ChannelsPanel(watch, _search, onFull: () => _setFull(true))),
                 Expanded(child: _picture(stage)),
-              ]),
+              ])),
             );
           },
         ),
       );
+
+  /// A phone, or a tablet held upright: the picture, then the channels; the lists come from the side. (A phone that is
+  /// just being turned has room for the picture only.)
+  Widget _upright(Widget stage) {
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0; // its keyboard leaves little room
+    return SafeArea(
+      bottom: false,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AspectRatio(aspectRatio: 16 / 9, child: stage),
+        if (watch.current != null && !typing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              NowPlaying(watch, small: true),
+              if (watch.qualities.isNotEmpty && !watch.current!.isIptv) ...[const SizedBox(height: 8), _Qualities(watch)],
+            ]),
+          ),
+        if (watch.showLog && !typing) LogPanel(watch),
+        Expanded(child: ChannelsPanel(watch, _search, onFull: () => _setFull(true), onLists: () => _page.currentState?.openDrawer())),
+      ]),
+    );
+  }
 
   Widget _picture(Widget stage) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),

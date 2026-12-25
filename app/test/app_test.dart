@@ -237,6 +237,20 @@ void main() {
       await until(() => box.streams == 2 && watch.phase == Phase.playing, seconds: 12);
     }, timeout: const Timeout(Duration(seconds: 25)));
 
+    test('in the background nothing is asked for; it comes back with the same channel', () async {
+      box.stream = send;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      watch.leave();
+      watch.zap(1); // from a headset, say
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      expect((box.streams, engine.opened), (1, 1));
+      watch.comeBack();
+      await until(() => watch.phase == Phase.playing && box.streams == 2);
+      expect(watch.current!.name, 'Two');
+    });
+
     test('a refused channel says why, and is not tried for ever', () async {
       box.stream = (r) async {
         r.response.statusCode = 504;

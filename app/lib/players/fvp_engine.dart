@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:fvp/mdk.dart' as mdk;
 
@@ -25,6 +26,7 @@ class FvpEngine extends PlayerEngine {
     _player.value = p;
     bool current() => _player.value == p;
     p.volume = _volume;
+    if (defaultTargetPlatform == TargetPlatform.android) p.videoDecoders = const ['AMediaCodec', 'FFmpeg', 'dav1d']; // the phone's own first
     // a live stream: little is read before it starts, and up to 8 s are kept
     p.setProperty('avformat.analyzeduration', '1000000');
     p.setProperty('avformat.probesize', '1000000');

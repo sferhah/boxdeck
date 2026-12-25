@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../logins.dart';
 import 'theme.dart';
+import 'window.dart';
 
 /// Who watches, and on which receiver: those known here, one click each, and a form for another one.
 class ConnectPage extends StatefulWidget {
@@ -132,7 +133,7 @@ class _ConnectPageState extends State<ConnectPage> {
         child: TextField(
           controller: text,
           focusNode: focus,
-          autofocus: text == _address,
+          autofocus: text == _address && !touch, // a phone's keyboard would hide the rest
           enabled: !_busy,
           obscureText: secret,
           enableSuggestions: false,
@@ -172,7 +173,7 @@ class _ConnectPageState extends State<ConnectPage> {
         const Text('Compare it with the fingerprint on BoxDeck\'s Security screen, from the home network. Trust it only if they are the same:',
             textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 13, height: 1.45)),
         const SizedBox(height: 10),
-        SelectableText(fingerprint, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Consolas', fontSize: 12.5, height: 1.5)),
+        SelectableText(fingerprint, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 12.5, height: 1.5)),
         const SizedBox(height: 12),
         OutlinedButton(onPressed: () => _trust(fingerprint), child: const Text('They are the same: trust it')),
       ]);
@@ -182,11 +183,11 @@ class _ConnectPageState extends State<ConnectPage> {
         body: DecoratedBox(
           decoration: const BoxDecoration(
               gradient: RadialGradient(center: Alignment(0, -.5), radius: 1.1, colors: [Color(0xFF17233A), Look.back])),
-          child: Center(
+          child: SafeArea(child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 30),
-              child: SizedBox(
-                width: 380,
+              padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
                   const SizedBox(height: 16),
@@ -224,7 +225,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 ]),
               ),
             ),
-          ),
+          )),
         ),
       );
 }

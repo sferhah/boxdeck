@@ -94,7 +94,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - The app (`app/`, 2026-12-24, Flutter; its README): the Watch page as a native app, since IPTV apps don't reconnect and hide
   errors. Windows first, then Android, iOS. Watching only. Two player libraries, fvp and media_kit; the user wants only fvp
   tested until the look is good. Flutter is in `develop\flutter` in the user's home folder (not on PATH). `flutter test` and `dart analyze`
-  before each commit. `testWidgets` fakes the network of its whole file: tests that need it go in `app_test.dart`.
+  before each commit. Android (2026-12-25): its SDK is `develop\android-sdk` in the user's home folder (Visual Studio's own can't be
+  written to); tried in the emulator only so far. The application ID `io.github.sferhah.boxdeck` can't change once published, and publishing
+  needs a signing key of its own. `flutter create` cuts `pubspec.lock` short: restore it. `testWidgets` fakes the network of its whole file: tests that need it go in `app_test.dart`.
   Still to do: the login (outside use), the plugin's translations, a way to publish it (a plugin release holds one file only).
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.

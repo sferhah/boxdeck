@@ -72,7 +72,7 @@ class WatchController extends ChangeNotifier {
   late String quality = settings.getString(_own('quality')) ?? 'hd';
 
   int _play = 0, _failures = 0, _drops = 0, _refused = -1;
-  bool _hasPlayed = false, _closed = false;
+  bool _hasPlayed = false, _closed = false, _away = false, _wanted = false;
   int _lastPosition = 0;
   final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start();
   Timer? _tick, _again, _epg, _refresh, _zap;
@@ -232,6 +232,25 @@ class WatchController extends ChangeNotifier {
     _changed();
   }
 
+  /// Another app is in front, or the screen is off: the receiver's tuner is free meanwhile.
+  void leave() {
+    if (_away || _closed) return;
+    trace('in the background');
+    _away = true;
+    _wanted = current != null && phase != Phase.failed;
+    _stopStream();
+  }
+
+  void comeBack() {
+    if (!_away || _closed) return;
+    trace('in front again');
+    _away = false;
+    _drops = 0;
+    if (_wanted) unawaited(_open());
+    unawaited(_reload());
+    unawaited(_loadEpg());
+  }
+
   void tryAgain() {
     final c = current;
     if (c != null) play(c);
@@ -265,6 +284,10 @@ class WatchController extends ChangeNotifier {
   Future<void> _open() async {
     final channel = current;
     if (channel == null || _closed) return;
+    if (_away) {
+      _wanted = true;
+      return;
+    }
     _stopStream();
     final play = _play;
     phase = _hasPlayed ? Phase.reconnecting : Phase.tuning;

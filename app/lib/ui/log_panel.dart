@@ -62,7 +62,7 @@ class _LogPanelState extends State<LogPanel> {
         Expanded(
           child: ListView.builder(
             itemCount: lines.length,
-            itemBuilder: (_, i) => Text(lines[i], style: const TextStyle(fontSize: 11, height: 1.45, fontFamily: 'Consolas', color: Color(0xFFB4BCC9))),
+            itemBuilder: (_, i) => Text(lines[i], style: mono.copyWith(fontSize: 11, height: 1.45, color: const Color(0xFFB4BCC9))),
           ),
         ),
       ]),
