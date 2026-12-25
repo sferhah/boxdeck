@@ -86,6 +86,10 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   @media (prefers-reduced-motion: reduce) { #menu { transition:none; } #menu a.busy::after { animation:none; } }
   section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
   section h2 { font-size:17px; margin:0 0 4px; }
+  section #job-card { background:var(--bg); padding:12px 14px; margin:12px 0; }  /* in the card it was started from */
+  section #job-card h2 { font-size:15px; }
+  section #job-card pre { background:var(--card); }
+  section #global-error { margin:8px 0; }
   section h3.part { font-size:15px; margin:18px 0 4px; padding-top:14px; border-top:1px solid var(--line); }
   .hint { color:var(--muted); margin:0 0 12px; font-size:14px; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -194,7 +198,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <div id="port-warning" class="error" role="alert" hidden></div>
   <div id="global-error" class="error" hidden></div>
 
-  <!-- the running job, on every screen while it runs -->
+  <!-- the running job: in the card it was started from (its data-job place), or here on the other screens -->
   <section id="job-card" hidden>
     <h2 id="job-title">Job</h2>
     <div class="row"><div class="bar"><div id="job-bar"></div></div><span id="job-pct" class="num">0%</span>
@@ -212,6 +216,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <p class="hint">Tries every DiSEqC switch port, recognises the satellite from what it broadcasts, and proposes a setup. Live TV stops while it runs (about 1 minute per empty port).</p>
     <div class="row" id="detect-tuners"></div>
     <div class="row"><button id="detect-btn" onclick="startDetect()">Detect</button></div>
+    <div data-job="detect"></div>
     <div id="detect-result"></div>
   </section>
 
@@ -226,6 +231,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <button class="danger" id="cam-stop" onclick="stopAllCams()" title="Kill every softcam program running now; the choice is kept" disabled>Stop all</button>
     </div>
     <div id="cam-warn" class="warn" role="status"></div>
+    <div data-job="softcam"></div>
   </section>
 
   <section data-screen="tuners">
@@ -238,6 +244,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <label><input type="checkbox" id="scan-free"> Free-to-air only</label>
     </div>
     <div class="row"><button id="scan-btn" onclick="startScan()">Scan</button></div>
+    <div data-job="scan"></div>
     <div id="scan-result"></div>
   </section>
 
@@ -318,6 +325,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <button id="plug-restart" onclick="restartGui()" hidden>Restart the TV interface</button>
       <span id="plug-state" role="status"></span>
     </div>
+    <div data-job="plugins"></div>
     <table id="plug-table"><thead><tr><th></th><th>Plugin</th><th class="wide">Package</th><th class="num">Size</th><th></th></tr></thead>
       <tbody id="plug-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
   </section>
@@ -355,6 +363,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <div class="row"><button id="img-save"></button><button type="button" class="secondary" id="img-cancel" onclick="openImageForm(null)">Cancel</button></div>
     </form>
     <div class="msg" id="img-msg" role="status"></div>
+    <div data-job="images"></div>
   </section>
 
   <section data-screen="security">
@@ -479,8 +488,10 @@ async function api(path, body) {
 function toLogin() {
   location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
 }
-function showError(e) {
+// kind: the job it is about, to show it in that job's card
+function showError(e, kind) {
   const g = document.getElementById('global-error');
+  if (e) (jobPlace(kind) || document.querySelector('main')).prepend(g);
   g.textContent = e ? String(e.message || e) : ''; g.hidden = !e;
 }
 // Asks before an action, in the page's own window: true for its button (yes: what the action is called), false for
@@ -540,10 +551,16 @@ function showScreen() {
   openMenu(false);
   window.scrollTo(0, 0);
 }
-// The job card: on every screen while the job runs (with a dot on its screen's menu entry), then on its own screen only
+// Where a job shows on the screen it belongs to: under the button that starts it. Null on the other screens.
+const jobPlace = kind => kind && JOB_SCREEN[kind] === currentScreen ? document.querySelector(`[data-job=${kind}]`) : null;
+// The job card: on its own screen in the card it was started from; on the others at the top, while the job runs (with a
+// dot on its screen's menu entry)
 function showJobCard() {
   const job = state.job, running = !!job && job.state === 'running';
-  document.getElementById('job-card').hidden = !job || (!running && JOB_SCREEN[job.kind] !== currentScreen);
+  const card = document.getElementById('job-card'), place = job && jobPlace(job.kind);
+  card.hidden = !job || (!running && !place);
+  if (place) { if (card.parentNode !== place) place.append(card); }
+  else if (card.parentNode.tagName !== 'MAIN') document.querySelector('main > section').before(card);
   for (const a of document.querySelectorAll('#menu a[data-screen]')) {
     const busy = running && JOB_SCREEN[job.kind] === a.dataset.screen;
     a.classList.toggle('busy', busy);
@@ -619,6 +636,12 @@ function renderJob(job) {
   camChanged();
   pluginsChanged();
   renderSystems();
+}
+
+// A job started here: its card comes into view, wherever the button was
+function startJob(job) {
+  renderJob(job); poll();
+  document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function renderDetect(job) {
@@ -719,7 +742,7 @@ async function poll() {
       // a softcam switch takes seconds: follow its steps closely
       await new Promise(r => setTimeout(r, state.job && state.job.kind === 'softcam' ? 400 : 1000));
       let j;
-      try { j = (await api('job')).job; } catch (e) { showError(e); continue; }
+      try { j = (await api('job')).job; } catch (e) { showError(e, state.job && state.job.kind); continue; }
       showError(null);
       state.job = j; renderJob(j);
       if (!j || j.state !== 'running') break;
@@ -730,9 +753,9 @@ async function poll() {
 
 async function startDetect() {
   const tuners = [...document.querySelectorAll('#detect-tuners input:checked')].map(i => +i.value);
-  if (!tuners.length) return showError(T`Choose at least one tuner.`);
-  try { document.getElementById('detect-result').replaceChildren(); renderJob((await api('detect', { tuners })).job); poll(); }
-  catch (e) { showError(e); }
+  if (!tuners.length) return showError(T`Choose at least one tuner.`, 'detect');
+  try { document.getElementById('detect-result').replaceChildren(); showError(null); startJob((await api('detect', { tuners })).job); }
+  catch (e) { showError(e, 'detect'); }
 }
 async function applySetup(job, proposals, btn) {
   btn.disabled = true;
@@ -740,18 +763,18 @@ async function applySetup(job, proposals, btn) {
     const r = await api('apply', { tuners: proposals });
     state.applied = { job: job.id, backup: r.backup };
     refresh();
-  } catch (e) { btn.disabled = false; showError(e); }
+  } catch (e) { btn.disabled = false; showError(e, 'detect'); }
 }
 async function startScan() {
   const positions = [...document.querySelectorAll('#scan-sats input:checked')].map(i => +i.value);
-  if (!positions.length) return showError(T`Choose at least one satellite.`);
+  if (!positions.length) return showError(T`Choose at least one satellite.`, 'scan');
   const body = { positions, network: document.getElementById('scan-network').checked,
                  clear: document.getElementById('scan-clear').checked, onlyfree: document.getElementById('scan-free').checked };
   if (body.clear && !await askFirst(T`Remove the existing channels of the selected satellites before scanning?`, T`Scan`, true)) return;
-  try { document.getElementById('scan-result').replaceChildren(); renderJob((await api('scan', body)).job); poll(); }
-  catch (e) { showError(e); }
+  try { document.getElementById('scan-result').replaceChildren(); showError(null); startJob((await api('scan', body)).job); }
+  catch (e) { showError(e, 'scan'); }
 }
-async function cancelJob() { try { await api('cancel', {}); } catch (e) { showError(e); } }
+async function cancelJob() { try { await api('cancel', {}); } catch (e) { showError(e, state.job && state.job.kind); } }
 
 async function loadFavourites() {
   const box = document.getElementById('fav-result');
@@ -1079,7 +1102,7 @@ async function stopAllCams() {
     const r = await api('softcam/stop', {});
     await loadSoftcam();
     document.getElementById('cam-warn').textContent = r.stopped.length ? T`Stopped: ${r.stopped.join(', ')}` : T`Nothing was running.`;
-  } catch (e) { showError(e); camChanged(); }
+  } catch (e) { showError(e, 'softcam'); camChanged(); }
 }
 async function switchCam() {
   const name = document.getElementById('cam-list').value;
@@ -1087,7 +1110,7 @@ async function switchCam() {
     const job = (await api('softcam', { name })).job;
     cam.dialogJob = job.id;  // the popup follows this switch until it ends or is hidden
     renderJob(job); poll();
-  } catch (e) { showError(e); }
+  } catch (e) { showError(e, 'softcam'); }
 }
 
 // The popup: the three steps, progress, the scripts' output, Abort while it can still go back.
@@ -1123,7 +1146,7 @@ async function abortCam() {
   try { await api('cancel', {}); } catch (e) { showError(e); }
 }
 function closeCamDialog() { document.getElementById('cam-dialog').close(); }
-// Hide, Close or Escape: a switch still running carries on, shown in the job card at the top
+// Hide, Close or Escape: a switch still running carries on, shown in the job card
 window.addEventListener('focus', () => loadSoftcam());  // back on the page: check again what runs
 document.getElementById('cam-dialog').addEventListener('close', () => {
   if (state.job && state.job.state === 'running') cam.hiddenJob = state.job.id;
@@ -1294,14 +1317,13 @@ async function removePlugins() {
   try {
     const job = (await api('plugins/remove', { ids: ticked.map(p => p.id) })).job;
     plug.ticked.clear();
-    renderJob(job); poll();
-    document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } catch (e) { showError(e); }
+    startJob(job);
+  } catch (e) { showError(e, 'plugins'); }
 }
 async function restorePlugin(b) {
   if (!await askFirst(T`Restore ${backupTitle(b)}, as it was on ${b.created || b.file}? It works again once the TV interface restarts.` +
       (b.package ? T` opkg won't list the package ${b.package} any more: it comes back as files.` : ''), T`Restore ${backupTitle(b)} (backup of ${b.created || b.file})`)) return;
-  try { renderJob((await api('plugins/restore', { backup: b.file })).job); poll(); } catch (e) { showError(e); }
+  try { startJob((await api('plugins/restore', { backup: b.file })).job); } catch (e) { showError(e, 'plugins'); }
 }
 async function deleteBackup(b) {
   if (!await askFirst(T`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`, T`Delete`, true)) return;
@@ -1325,9 +1347,8 @@ async function installPlugin(p) {
       (p.present ? T`\n\nA plugin of this name is already there, from elsewhere: its files may be replaced, without a backup.` : '') +
       T`\n\nIt is checked first: nothing already installed is upgraded or removed. It works once the TV interface restarts.`, T`Install`)) return;
   try {
-    renderJob((await api('plugins/install', { package: p.package })).job); poll();
-    document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } catch (e) { showError(e); }
+    startJob((await api('plugins/install', { package: p.package })).job);
+  } catch (e) { showError(e, 'plugins'); }
 }
 async function installPluginFile(event) {
   event.preventDefault();
@@ -1342,8 +1363,7 @@ async function installPluginFile(event) {
       job = (await api('plugins/install', { upload: await sendFile('plugins/upload', file, password, msg) })).job;
     })) return;
     msg.textContent = $('plug-file').value = '';
-    renderJob(job); poll();
-    $('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    startJob(job);
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { plug.sending = false; pluginsChanged(); }
 }
@@ -1626,8 +1646,7 @@ async function saveImage(event) {
       job = (await api('images/' + what, { ...body, password })).job;
     })) return;
     openImageForm(null);
-    renderJob(job); poll();
-    document.getElementById('job-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    startJob(job);
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
   finally { img.sending = false; renderSystems(); }
 }

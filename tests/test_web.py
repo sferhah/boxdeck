@@ -338,6 +338,18 @@ class Icons(unittest.TestCase):
                 self.assertTrue(os.path.exists(os.path.join(web.ICON_DIR, icon["src"])), icon)
             self.assertEqual(manifest["start_url"], "../" if name == "app" else "../" + name)
 
+    def test_every_job_has_its_place_on_its_screen(self):
+        import re
+        with open(web.PAGE, encoding="utf-8") as f:
+            text = f.read()
+        screens = dict(re.findall(r"(\w+): '(\w+)'", re.search(r"const JOB_SCREEN = \{(.*?)\}", text).group(1)))
+        places = {}
+        for section in re.findall(r"<section .*?</section>", text, re.S):
+            for kind in re.findall(r'data-job="(\w+)"', section):
+                places[kind] = re.search(r'data-screen="(\w+)"', section).group(1)
+        self.assertEqual(places, screens)
+        self.assertGreaterEqual(set(screens), {"detect", "scan", "softcam", "plugins", "images"})
+
     def test_served_with_their_types(self):
         for name, ctype in (("app.svg", b"image/svg+xml"), ("watch.png", b"image/png"),
                             ("remote.webmanifest", b"application/manifest+json")):
