@@ -237,19 +237,23 @@ class Proxy(Base):
 
 
 class Pluto(Base):
-    """pluto:// entries: the PlutoTV plugin gives their address, as it does to Enigma2."""
+    """pluto:// and other codes: a plugin gives their address, as it does to Enigma2."""
     CODE = "pluto://5e46ae80?ip=1.2.3.4"
 
-    def plugin(self, answer, name="PlutoTV"):
+    def plugin(self, *answers):
         self.asked = []
         class Plugin(object):
-            def __call__(_, service):
+            def __init__(self, answer):
+                self.answer, self.name = answer, "Any"
+
+            def __call__(plugin, service):
                 self.asked.append(service)
-                return answer
-        p = Plugin()
-        p.name = name
+                if isinstance(plugin.answer, Exception):
+                    raise plugin.answer
+                return plugin.answer
+        found = [Plugin(a) for a in answers]
         descriptor = types.SimpleNamespace(WHERE_PLAYSERVICE=99)
-        component = types.SimpleNamespace(plugins=types.SimpleNamespace(getPlugins=lambda where: [p] if where == 99 else []))
+        component = types.SimpleNamespace(plugins=types.SimpleNamespace(getPlugins=lambda where: found if where == 99 else []))
         for patch in (mock.patch.dict("sys.modules", {"Components.PluginComponent": component}),
                       mock.patch.object(sys.modules["Plugins.Plugin"], "PluginDescriptor", descriptor),
                       mock.patch.object(iptv, "_allowed", return_value=True)):  # the test's server is on this machine
@@ -278,14 +282,23 @@ class Pluto(Base):
     def test_a_plugins_address_cannot_lead_home(self):
         self.assertFalse(iptv._allowed("127.0.0.1", "http://127.0.0.1/x", iptv.Source(self.CODE, (), "x")))
 
-    def test_a_failure_and_other_plugins(self):
+    def test_a_failure(self):
         self.box.favourites("userbouquet.web.tv", "Web", [entry(self.CODE)])
         self.plugin((None, "no token"))
         r = self.get(iptv.id_of(entry(self.CODE)), args={"kind": "1"})
         self.assertEqual((r.code, json.loads(r.written)), (502, {"error": "The channel's server can't be reached"}))
-        self.plugin(("http://a.example/", None), name="Another")
-        self.assertIsNone(iptv.parse(entry(self.CODE)))
-        self.assertIsNone(iptv.parse(entry("other://x")))
+
+    def test_the_plugins_are_asked_in_turn_whatever_the_code(self):
+        self.plugin((None, None), RuntimeError("broken"), (None, "not mine"), ("file:///etc/shadow", None), ("http://a.example/", None), ("http://b.example/", None))
+        self.assertEqual(iptv.resolve(iptv.parse(entry("other://x"))), "http://a.example/")
+        self.assertEqual(len(self.asked), 5)
+
+    def test_what_a_player_understands_is_never_asked(self):
+        self.plugin(("http://a.example/", None))
+        self.assertEqual(iptv.resolve(iptv.parse(entry("https://tv.example/1"))), "https://tv.example/1")
+        for url in ("rtmp://tv.example/1", "udp://239.0.0.1:1234", "file://x/etc/shadow"):
+            self.assertIsNone(iptv.parse(entry(url)), url)
+        self.assertEqual(self.asked, [])
 
 
 class HomeNetwork(unittest.TestCase):

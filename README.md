@@ -290,8 +290,7 @@ root's password with HTTP Basic (user `root`).
 | `POST sources/read` | `{"kind":"m3u", "url":"…"}`, `{"kind":"xtream", "url":"http://server:port", "username":"…", "password":"…"}`, or `{"id":"…"}` for one kept (with what changes): starts reading its categories, gives a `token` |
 | `GET sources/read?token=…` | The categories and their number of channels, once `busy` is false |
 | `POST sources` | `{"token":"…", "name":"…", "groups":["News"]}` keeps the source and writes one favourites list per category |
-| `POST sources/list` | `{"file":"userbouquet.x.tv", "password":"…"}` (root's): the web addresses of a list that isn't a source's, and a `token` |
-| `POST sources/address` | `{"token":"…", "line":12, "url":"…"}` changes one of them |
+| `POST sources/download` | `{"file":"userbouquet.x.tv", "as":"m3u", "password":"…"}` (root's; `"as":"list"` for Enigma2's own file): a list that isn't a source's, in base64 (`data`) |
 | `POST sources/refresh`, `POST sources/delete` | `{"id":"…"}` reads it again now; removes it with its lists |
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
@@ -474,8 +473,9 @@ directly (by `id`, else by name), and back/forward move between channels.
   lists' own entries are fetched, and an address from the internet can't lead to a device at home.
   - The browser must be able to play the stream: HLS plays by itself in Safari and recent Chrome and
     Edge; Firefox plays it with hls.js 1.7.5 (Apache-2.0, `web/vendor/`), loaded only where it is needed.
-  - Pluto TV's entries (`pluto://`...) hold no web address: BoxDeck asks the PlutoTV plugin that made them for it, as
-    Enigma2 does. Without that plugin they are left out, and also on images whose Enigma2 can't ask plugins (OpenPLi 9.2).
+  - Some entries hold a code instead of a web address (Pluto TV's `pluto://`...): BoxDeck asks the receiver's plugins for the address
+    each time the channel is played, as Enigma2 itself does (`WHERE_PLAYSERVICE`), whichever plugin it is. Without such a plugin, or
+    on an image without that feature, these entries aren't shown.
   - Left out too: other addresses that aren't web ones, and those that are a satellite channel after all (the receiver's own ports 8001, 8002, 9999 and 17999).
 
 ### IPTV profiles (Xtream login)
@@ -536,10 +536,11 @@ and plays them by itself: no other plugin is needed.
 - The address and the login are kept in `/etc/enigma2/boxdeck-sources.json`, readable by root only, and never sent back to
   the page. Enigma2 needs each channel's full address in the list's file, though, often with the login in it.
 
-Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). "Web addresses"
-shows each channel's address, after root's password since an address can hold a login, and lets you change it: the channel keeps
-its name, and the list is copied to `boxdeck-backup` first. If a plugin writes the list again by
-itself, the change is lost.
+Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). Each can be
+downloaded, after root's password since an address can hold a login: as M3U, with the channels' own addresses, for an app that plays
+them without the receiver; or as Enigma2's own file (`.tv`), exactly as it is. Lists whose channels
+hold a code for a plugin instead of an address (Pluto TV's, see "Watch in the browser") aren't there: an IPTV profile's M3U has
+them, through BoxDeck.
 
 ### Dish signal log
 

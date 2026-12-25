@@ -1,4 +1,5 @@
 """sources.py: a provider's channels as favourites lists; against a real HTTP server on this machine."""
+import base64
 import gzip
 import http.server
 import json
@@ -247,48 +248,41 @@ class OtherLists(Base):
         with open(self.path, "rb") as f:
             self.before = f.read()
 
-    def open(self, name="userbouquet.web.tv", password=ROOT_PASSWORD):
-        return self.api("POST", "sources/list", file=name, password=password)
+    def get(self, name="userbouquet.web.tv", kind="m3u", password=ROOT_PASSWORD):
+        return base64.b64decode(self.api("POST", "sources/download", file=name, password=password, **{"as": kind}).get("data", ""))
 
     def test_which(self):
         self.add("News")
         answer = self.api("GET", "sources")
-        self.assertEqual([(b["name"], b["channels"]) for b in answer["lists"]], [("Radios", 1), ("Pluto", 1)])
+        self.assertEqual([(b["name"], b["channels"]) for b in answer["lists"]], [("Radios", 1)])
         self.assertNotIn("s3cret", json.dumps(answer))
 
-    def test_the_addresses_need_the_password(self):
-        self.assertNotIn("items", self.open(password="wrong"))
-        self.assertEqual(self.code, 403)
-        self.assertEqual([(i["name"], i["url"]) for i in self.open()["items"]], [("Radio A", "http://joe:s3cret@r.example/a%20b")])
+    def test_the_password_is_needed(self):
+        for kind in ("m3u", "list"):
+            self.assertEqual((self.get(kind=kind, password="wrong"), self.code), (b"", 403))
+            self.assertIn(b"s3cret", self.get(kind=kind))
+
+    def test_what_can_be_had(self):
         self.add("News")
-        self.open(self.ours()[0])  # a source's own list: never
-        self.assertEqual(self.code, 400)
+        for name, kind in ((self.ours()[0], "m3u"), (self.ours()[0], "list"), ("../shadow", "list"), ("lamedb5", "list"),
+                           ("userbouquet.fr.tv", "list"), ("userbouquet.pluto_tv_fr.tv", "list"), ("userbouquet.web.tv", "x")):
+            self.assertEqual((self.get(name, kind), self.code), (b"", 400), name)
 
-    def test_changing_one(self):
-        d = self.open()
-        new = "https://new.example:8443/x%20y?a=1"
-        self.assertEqual(self.api("POST", "sources/address", token=d["token"], line=d["items"][0]["line"], url=new), {"url": new})
-        with open(self.path, "rb") as f:
-            after = f.read()
-        self.assertEqual(after, self.before.replace(b"http%3a//joe%3as3cret@r.example/a%2520b", b"https%3a//new.example%3a8443/x%2520y?a=1"))
-        self.assertEqual(self.reloads, [1])
-        copies = os.listdir(os.path.join(self.box.dir, "boxdeck-backup"))
-        self.assertEqual(len(copies), 1)
-        self.assertEqual(self.open()["items"][0]["url"], new)
-        self.api("POST", "sources/address", token=d["token"], line=d["items"][0]["line"], url="http://third.example/")  # once more
-        self.assertEqual(self.code, 200)
-
-    def test_refused(self):
-        d = self.open()
-        line = d["items"][0]["line"]
-        for change in ({"token": "x"}, {"line": 0}, {"line": "1"}, {"url": ""}, {"url": "file:///etc/shadow"}, {"url": "http://a b/"}, {"url": "http://a/\nb"}):
-            self.api("POST", "sources/address", **dict({"token": d["token"], "line": line, "url": "http://a.example/"}, **change))
-            self.assertEqual(self.code, 400, change)
+    def test_enigma2s_own_file_as_it_is(self):
+        self.assertEqual(self.get(kind="list"), self.before)
         with open(self.path, "rb") as f:
             self.assertEqual(f.read(), self.before)
-        with open(self.path, "wb") as f:
-            f.write(b"#NAME Radios\n" + self.before)
-        self.assertIn("changed", self.api("POST", "sources/address", token=d["token"], line=line, url="http://a.example/")["error"])
+
+    def test_as_m3u(self):
+        self.box.favourites("userbouquet.h.tv", ':: A "B" ::', ["4097:0:1:0:0:0:0:0:0:0:http%3a//t.example/1#User-Agent=X&Referer=http%3a//r/&X-Key=a%250ab:One, two",
+                                                             "4097:0:1:0:0:0:0:0:0:0:http%3a//t.example/a b%0a2:Three"])
+        m3u = self.get("userbouquet.h.tv").decode()
+        self.assertEqual(m3u.split("\n"), ["#EXTM3U", "#EXTINF:-1 group-title=\"A 'B'\",One, two", "#EXTVLCOPT:http-user-agent=X",
+                                                "#EXTVLCOPT:http-referrer=http://r/", '#EXTHTTP:{"X-Key": "a%0ab"}', "http://t.example/1",
+                                                "#EXTINF:-1 group-title=\"A 'B'\",Three", "http://t.example/a%20b%0A2", ""])
+        a, b = sources.parse_m3u(iter(m3u.split("\n")))  # BoxDeck reads it back
+        self.assertEqual((a.name, a.group, a.url, dict(a.headers)["User-Agent"]), ("One, two", "A 'B'", "http://t.example/1", "X"))
+        self.assertEqual(b.name, "Three")
 
 
 class Refreshing(Base):

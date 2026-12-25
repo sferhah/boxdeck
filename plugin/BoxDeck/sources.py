@@ -4,14 +4,15 @@ A source is a playlist's address (M3U) or an Xtream login. Its lists are ordinar
 Enigma2 shows and plays by itself; only files named userbouquet.boxdeck_<source>_<category>.tv are ever
 written or removed, and their lines in bouquets.tv.
 
-The lists that were there already can be looked into: their channels' web addresses, shown and changed one by
-one, only after root's password (an address can hold a login).
+The lists that were there already can be downloaded, as they are or as an M3U playlist, only after root's
+password (an address can hold a login).
 
 The page never gets a source's address, username or password back: only the server's name. Enigma2 needs each
 channel's full address in the list's file, though, often with the login in it.
 
 A source is read in a thread; files are written on the main loop, which Enigma2's own list editor uses."""
 from __future__ import annotations
+import base64
 import hashlib
 import http.client
 import json
@@ -72,13 +73,13 @@ def load() -> list[Json]:
     return [s for s in data["sources"] if re.match(r"^[0-9a-f]{8}$", s["id"])]
 
 
-def _write(path: str, text: str, mode: int = 0o644, errors: str = "replace") -> None:
+def _write(path: str, text: str, mode: int = 0o644) -> None:
     """Whole or not at all, whatever happens meanwhile."""
     tmp = path + ".tmp"
     if os.path.exists(tmp):
         os.remove(tmp)  # its rights would stay
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
-    with os.fdopen(fd, "w", encoding="utf-8", errors=errors, newline="\n") as f:
+    with os.fdopen(fd, "w", encoding="utf-8", errors="replace", newline="\n") as f:
         f.write(text)
     os.replace(tmp, path)
 
@@ -475,29 +476,24 @@ def delete(sid: object) -> Json:
 
 # ---------------------------------------------------------------- the lists that were there already
 
-OPEN_SECONDS = 3600.0
-_opened: dict[str, tuple[float, str, dict[int, str]]] = {}  # {token: (until when, list file, {line: its text})}
-
-
-def _split(line: str) -> tuple[list[str], str, str] | None:
-    """(the reference's fields, web address, headers after it) of a list's line; None if it has no address, or one of the
-    receiver's own programs (a satellite channel by a detour)."""
-    if not line.startswith("#SERVICE ") or "//" not in line:
+def _split(ref: str) -> tuple[str, dict[str, str]] | None:
+    """(address, the headers it asks for) of a list's entry; None if it has none, a code that only a plugin of the
+    receiver can turn into one (pluto://...), or one of the receiver's own programs (a satellite channel by a detour)."""
+    f = ref.split(":")
+    if "//" not in ref or len(f) < 11 or controller()._classify(ref)[0] != "iptv":
         return None
-    f = line[9:].rstrip("\r").split(":")
-    if len(f) < 11 or controller()._classify(":".join(f))[0] != "iptv":
-        return None
-    url, mark, headers = unquote(f[10], errors="surrogateescape").strip().partition("#")
+    url, _, more = unquote(f[10]).strip().partition("#")
+    if not url.isprintable() or " " in url:
+        url = quote(url, safe="%/:=&?~+!$,;'@()*[]")
     own = re.match(r"^\w+://([^/?]*@)?(localhost|127\.[\d.]+|0\.0\.0\.0):(\d+)", url)
-    if "://" not in url or own and int(own.group(3)) in iptv.DISH_PORTS:
+    if not _playable(url) or own and int(own.group(3)) in iptv.DISH_PORTS:
         return None
-    return f, url, mark + headers
+    headers = (part.partition("=") for part in more.split("&"))
+    return url, {k: v for k, eq, v in headers if eq and re.match(r"^[A-Za-z][A-Za-z0-9-]*$", k) and v.isprintable()}
 
 
-def _raw_lines(name: str) -> list[str]:
-    """Every byte kept, whatever the encoding, so that the rest of the file is written back as it was."""
-    with open(os.path.join(core.E2DIR, name), encoding="utf-8", errors="surrogateescape", newline="") as f:
-        return f.read().split("\n")
+def _title(title: str, name: str) -> str:
+    return title.replace("::", "").strip(" |:") or name
 
 
 def others() -> list[Json]:
@@ -505,63 +501,45 @@ def others() -> list[Json]:
     out = []
     for name in controller()._bouquet_files():
         if not name.startswith("userbouquet.boxdeck_"):
-            title, lines, _ = controller()._parse_bouquet(name)
-            count = sum(1 for line in lines if _split(line))
+            title, _, entries = controller()._parse_bouquet(name)
+            count = sum(1 for _, ref, _ in entries if _split(ref))
             if count:
-                out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": count})
+                out.append({"file": name, "name": _title(title, name), "channels": count})
     return out
 
 
-def open_list(name: object) -> Json:
-    """The addresses of a list, and the token to change them with. After root's password only."""
+def download(name: object, kind: object) -> Json:
+    """A list as a file, in base64: Enigma2's own ("list": as it is, byte for byte) or an M3U playlist ("m3u"). After
+    root's password only."""
     if name not in [b["file"] for b in others()]:
         raise ValueError("Unknown favourites list: %s" % name)
-    lines, items = _raw_lines(str(name)), []
-    known: dict[int, str] = {}
-    for i, line in enumerate(lines):
-        parts = _split(line)
-        if parts:
-            known[i] = line
-            after = lines[i + 1] if i + 1 < len(lines) else ""
-            desc = after[13:].strip() if after.startswith("#DESCRIPTION ") else ""
-            items.append({"line": i, "name": _shown(iptv.name_of(":".join(parts[0]), desc)), "url": _shown(parts[1])})
-    now = time.monotonic()
-    for old in [t for t, (until, _, _) in _opened.items() if until < now]:
-        del _opened[old]
-    token = secrets.token_hex(16)
-    _opened[token] = (now + OPEN_SECONDS, str(name), known)
-    return {"token": token, "file": name, "items": items}
+    if kind == "list":
+        with open(os.path.join(core.E2DIR, str(name)), "rb") as f:
+            data = f.read()
+    elif kind == "m3u":
+        data = _m3u(str(name)).encode("utf-8", "replace")
+    else:
+        raise ValueError("Give {as: list or m3u}")
+    return {"data": base64.b64encode(data).decode("ascii")}
 
 
-def _shown(text: str) -> str:
-    return text.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
-
-
-def change_address(body: Json) -> Json:
-    """{"token", "line", "url"}: another web address for a channel. Its name, numbers and headers stay."""
-    until, name, known = _opened.get(str(body.get("token")), (0.0, "", {}))
-    line = body.get("line")
-    if until < time.monotonic() or not isinstance(line, int) or line not in known:
-        raise ValueError("The list was opened too long ago: open it again")
-    url = str(body.get("url") or "").strip().partition("#")[0]
-    if " " in url or not _playable(url):
-        raise ValueError("Give the address in full, as http://server:port/...")
-    if controller().busy():
-        raise Busy("Another job is running: try again when it has ended")
-    lines = _raw_lines(name) if name in controller()._bouquet_files() else []
-    parts = _split(lines[line]) if line < len(lines) and lines[line] == known[line] else None
-    if parts is None:
-        raise ValueError("The list has changed meanwhile: open it again")
-    f, old, headers = parts
-    if url != old:
-        f[10] = _escape(url + headers)
-        lines[line] = known[line] = "#SERVICE " + ":".join(f) + ("\r" if lines[line].endswith("\r") else "")
-        path = os.path.join(core.E2DIR, name)
-        _backup(path)
-        _write(path, "\n".join(lines), errors="surrogateescape")
-        eDVBDB.getInstance().reloadBouquets()
-        log("sources: an address changed in %s" % name)
-    return {"url": url}
+def _m3u(name: str) -> str:
+    title, _, entries = controller()._parse_bouquet(name)
+    group = _clean(_title(title, name)).replace('"', "'")
+    lines = ["#EXTM3U"]
+    for _, ref, desc in entries:
+        found = _split(ref)
+        if not found:
+            continue
+        url, headers = found
+        lines.append('#EXTINF:-1 group-title="%s",%s' % (group, _clean(iptv.name_of(ref, desc))))
+        for key, option in (("user-agent", "http-user-agent"), ("referer", "http-referrer")):
+            lines += ["#EXTVLCOPT:%s=%s" % (option, v) for k, v in headers.items() if k.lower() == key]
+        rest = {k: v for k, v in headers.items() if k.lower() not in ("user-agent", "referer")}
+        if rest:  # no common way: some apps read this one, the others take it for a remark
+            lines.append("#EXTHTTP:%s" % json.dumps(rest))
+        lines.append(url)
+    return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------- every day

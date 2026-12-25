@@ -73,22 +73,19 @@ class Refused(Exception):
 
 # ---------------------------------------------------------------- addresses only a plugin understands
 
-# {how the address starts: the plugin}. Its lists hold a code (pluto://5e46ae80...) that it turns into a web address
-# when Enigma2 plays the channel. No other plugin is asked.
-RESOLVERS = {"pluto": "PlutoTV"}
+# What a player understands by itself: no plugin is asked for it
+STANDARD = ("http", "https", "rtsp", "rtmp", "rtmps", "rtp", "udp", "mms", "srt", "ftp", "file")
 
 
-def resolver(scheme: str) -> Any:
-    """The installed plugin Enigma2 asks for such an address; None if there is none."""
-    if scheme not in RESOLVERS:
-        return None
+def resolvers() -> list[Any]:
+    """The installed plugins that turn a list's code (pluto://5e46ae80...) into a web address when the channel is played.
+    Enigma2 asks them all in turn (Navigation.serviceHook), and each knows its own codes; BoxDeck does the same."""
     try:
         from Components.PluginComponent import plugins
         from Plugins.Plugin import PluginDescriptor
-        where = PluginDescriptor.WHERE_PLAYSERVICE  # not in every image
+        return list(plugins.getPlugins(PluginDescriptor.WHERE_PLAYSERVICE))  # not in every image
     except (ImportError, AttributeError):
-        return None
-    return next((p for p in plugins.getPlugins(where) if p.name == RESOLVERS[scheme]), None)
+        return []
 
 
 def resolve(source: Source) -> str:
@@ -97,15 +94,16 @@ def resolve(source: Source) -> str:
     if not source.ref:
         return source.url
     from enigma import eServiceReference
-    plugin = resolver(urlsplit(source.url).scheme.lower())
-    try:
-        url, error = plugin(service=eServiceReference(source.ref))
-    except Exception as e:
-        url, error = None, type(e).__name__
-    if error or not url or urlsplit(url).scheme.lower() not in ("http", "https"):
-        log("iptv: the plugin gave no address: %s" % error)
-        raise Refused("The channel's server can't be reached")
-    return str(url)
+    for plugin in resolvers():
+        try:
+            url, error = plugin(service=eServiceReference(source.ref))
+        except Exception as e:
+            url, error = None, type(e).__name__
+        if error:  # it is this one's code, or it broke: the next may still know it
+            log("iptv: the plugin %s gave no address: %s" % (getattr(plugin, "name", "?"), error))
+        elif url and urlsplit(str(url)).scheme.lower() in ("http", "https"):
+            return str(url)
+    raise Refused("The channel's server can't be reached")
 
 
 # ---------------------------------------------------------------- the entries
@@ -125,7 +123,7 @@ def parse(ref: str) -> Source | None:
         host, port = u.hostname, u.port
     except ValueError:
         return None
-    if host and resolver(u.scheme.lower()) is not None:
+    if host and u.scheme.lower() not in STANDARD and resolvers():  # which plugin knows it shows when it is played
         return Source(url, (), ":".join(f[:11]))
     if u.scheme.lower() not in ("http", "https") or not host:
         return None
@@ -187,7 +185,7 @@ def name_of(ref: str, desc: str) -> str:
 def entries() -> dict[str, tuple[str, str]]:
     ctl = controller()
     files = [f for f in ctl._bouquet_files() if f.endswith(".tv")]
-    seen = (core.E2DIR, [resolver(s) is not None for s in RESOLVERS], [(f, os.stat(os.path.join(core.E2DIR, f)).st_mtime_ns) for f in files])
+    seen = (core.E2DIR, bool(resolvers()), [(f, os.stat(os.path.join(core.E2DIR, f)).st_mtime_ns) for f in files])
     if seen != _Index.seen:
         _Index.ids = {}
         found: dict[str, tuple[str, str]] = {}
