@@ -1,0 +1,409 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../logins.dart';
+import '../models.dart';
+import '../watch.dart';
+import 'log_panel.dart';
+import 'logo.dart';
+import 'stage.dart';
+import 'theme.dart';
+import 'window.dart';
+
+enum _Column { lists, channels }
+
+/// On a television, with its remote only: the picture fills the screen, and the lists come over it.
+///
+/// Watching: up and down change the channel, OK opens the channels, left the lists, right says what is on.
+/// In the lists: the arrows move, OK chooses, Back puts them away.
+class TvPage extends StatefulWidget {
+  const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
+  final WatchController watch;
+  final Place place;
+  final VoidCallback onSwitch;
+
+  @override
+  State<TvPage> createState() => _TvPageState();
+}
+
+class _TvPageState extends State<TvPage> {
+  static const _listHeight = 44.0, _channelHeight = 60.0, _sectionHeight = 36.0;
+  static const _edge = EdgeInsets.symmetric(horizontal: 40, vertical: 24); // some televisions cut the borders
+
+  final _listScroll = ScrollController(), _channelScroll = ScrollController(), _remote = FocusNode();
+
+  /// The column the arrows move in; null: nothing over the picture.
+  _Column? _open;
+
+  /// The line chosen among the lists, then the options under them; and the channel, by its reference: the list is
+  /// read again now and then.
+  int _line = 0;
+  String? _channel;
+
+  bool _info = false, _offered = false;
+  Timer? _hide;
+  String? _shown;
+  Phase? _phase;
+
+  WatchController get watch => widget.watch;
+
+  late final _options = <({IconData icon, String Function() text, VoidCallback run})>[
+    (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
+    (icon: Icons.swap_horiz_rounded, text: () => 'Another user or receiver', run: widget.onSwitch),
+    (icon: Icons.article_outlined, text: () => watch.showLog ? 'Hide the log' : 'Show the log', run: watch.toggleLog),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    watch.addListener(_changed);
+    _changed();
+    // not autofocus: it does nothing while the screen before still has the focus
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _remote.requestFocus() : null);
+  }
+
+  @override
+  void dispose() {
+    watch.removeListener(_changed);
+    _hide?.cancel();
+    AppWindow.setAwake(false);
+    _listScroll.dispose();
+    _channelScroll.dispose();
+    _remote.dispose();
+    super.dispose();
+  }
+
+  String _quality() => 'Quality: ${watch.qualities.where((q) => q.id == watch.quality).firstOrNull?.label ?? watch.quality}';
+
+  void _nextQuality() {
+    final all = watch.qualities;
+    if (all.isNotEmpty) watch.setQuality(all[(all.indexWhere((q) => q.id == watch.quality) + 1) % all.length].id);
+  }
+
+  void _changed() {
+    final channel = watch.current?.ref;
+    // another channel says its name, and once more when its picture comes
+    if (channel != _shown || watch.phase == Phase.playing && _phase == Phase.tuning) {
+      if (channel != null) _say();
+    }
+    _shown = channel;
+    _phase = watch.phase;
+    AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
+    if (!_offered && watch.bouquets.isNotEmpty && !watch.loadingList) {
+      _offered = true;
+      // the first time there is no last channel to play: the lists are the way to one
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted && watch.current == null && _open == null ? _show(_Column.lists) : null);
+    }
+  }
+
+  void _say() {
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 5), () => setState(() => _info = false));
+    _info = true;
+  }
+
+  // ---------------------------------------------------------------- moving
+
+  void _show(_Column column) => setState(() {
+        if (_open == null) {
+          _line = watch.bouquets.indexWhere((b) => b.file == watch.list).clamp(0, 1 << 30);
+          _channel = watch.current?.ref;
+        }
+        _open = column;
+        _follow(jump: true);
+      });
+
+  void _close() => setState(() => _open = null);
+
+  /// The chosen channel, or the first one where it isn't in the list.
+  int _at(List<Entry> shown) {
+    final at = shown.indexWhere((e) => e is Channel && e.ref == _channel);
+    return at >= 0 ? at : shown.indexWhere((e) => e is Channel);
+  }
+
+  void _move(int step, {required bool again}) {
+    if (_open == _Column.lists) {
+      final count = watch.bouquets.length + _options.length, to = _line + step;
+      // held down, it stops at the end; pressed there once more, it goes round
+      _line = again || step.abs() > 1 ? to.clamp(0, count - 1) : to % count;
+    } else {
+      final channels = watch.shown.whereType<Channel>().toList();
+      if (channels.isEmpty) return;
+      final at = channels.indexWhere((c) => c.ref == _channel), to = (at < 0 ? 0 : at) + step;
+      _channel = channels[again || step.abs() > 1 ? to.clamp(0, channels.length - 1) : to % channels.length].ref;
+    }
+    setState(() {});
+    _follow(jump: again);
+  }
+
+  /// Keeps the chosen line in the middle, so one sees where one is going.
+  void _follow({bool jump = false}) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _open == null) return;
+        if (_line < watch.bouquets.length) _bring(_listScroll, _line * _listHeight, _listHeight, jump);
+        final shown = watch.shown, at = _at(shown);
+        if (at < 0) return;
+        _bring(_channelScroll, shown.take(at).fold(0.0, (y, e) => y + _height(e)), _channelHeight, jump);
+      });
+
+  static double _height(Entry e) => e is Section ? _sectionHeight : _channelHeight;
+
+  void _bring(ScrollController scroll, double top, double height, bool jump) {
+    if (!scroll.hasClients) return;
+    final view = scroll.position, to = (top - (view.viewportDimension - height) / 2).clamp(0.0, view.maxScrollExtent);
+    if (jump) return scroll.jumpTo(to);
+    unawaited(scroll.animateTo(to, duration: const Duration(milliseconds: 140), curve: Curves.easeOut));
+  }
+
+  Future<void> _openList(Bouquet b) async {
+    if (b.file != watch.list || watch.trouble != null) {
+      final opened = watch.openList(b.file);
+      setState(() {
+        _open = _Column.channels;
+        _channel = watch.current?.ref;
+      });
+      await opened;
+      if (!mounted) return;
+    }
+    setState(() => _open = _open == null ? null : _Column.channels);
+    _follow(jump: true);
+  }
+
+  void _choose() {
+    if (_open == _Column.lists) {
+      final option = _line - watch.bouquets.length;
+      return option >= 0 ? _options[option].run() : unawaited(_openList(watch.bouquets[_line]));
+    }
+    final shown = watch.shown, at = _at(shown);
+    if (at < 0) return;
+    final channel = shown[at] as Channel;
+    // the channel being watched needs no new start
+    if (channel.ref != watch.current?.ref || watch.phase == Phase.failed || watch.phase == Phase.idle) watch.play(channel);
+    _close();
+  }
+
+  static final _ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA};
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final key = e.logicalKey, again = e is KeyRepeatEvent;
+    if (key == LogicalKeyboardKey.escape && _open != null) {
+      _close();
+    } else if (_ok.contains(key)) {
+      if (again) return KeyEventResult.handled; // held down since the screen before
+      if (_open != null) {
+        _choose();
+      } else if (watch.phase == Phase.failed) {
+        watch.tryAgain();
+      } else {
+        _show(_Column.channels);
+      }
+    } else if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
+      final step = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      _open == null ? watch.zap(step) : _move(step, again: again);
+    } else if (key == LogicalKeyboardKey.channelUp || key == LogicalKeyboardKey.channelDown) {
+      final up = key == LogicalKeyboardKey.channelUp;
+      _open == null ? watch.zap(up ? 1 : -1) : _move(up ? -7 : 7, again: again); // a page of the list
+    } else if (key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown) {
+      final step = key == LogicalKeyboardKey.pageDown ? 1 : -1;
+      _open == null ? watch.zap(step) : _move(step * 7, again: again);
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      if (_open != _Column.lists) _show(_Column.lists);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      if (_open == null) {
+        setState(_say);
+      } else if (_open == _Column.lists && _line < watch.bouquets.length) {
+        unawaited(_openList(watch.bouquets[_line]));
+      }
+    } else if (key == LogicalKeyboardKey.info) {
+      setState(_say);
+    } else if (key == LogicalKeyboardKey.contextMenu || key == LogicalKeyboardKey.guide) {
+      _open == null ? _show(_Column.lists) : _close();
+    } else {
+      return KeyEventResult.ignored; // Back, the sound: the television's
+    }
+    return KeyEventResult.handled;
+  }
+
+  // ---------------------------------------------------------------- the screen
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: _open == null,
+        onPopInvokedWithResult: (left, _) => left ? null : _close(),
+        child: Focus(
+          focusNode: _remote,
+          onKeyEvent: _key,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: ListenableBuilder(
+              listenable: watch,
+              builder: (_, _) => Stack(fit: StackFit.expand, children: [
+                watch.engine.view(),
+                Padding(
+                  padding: EdgeInsets.only(left: _open == null ? 0 : _panelWidth),
+                  child: StageStatus(watch, remote: true),
+                ),
+                if (watch.current != null) _bar(),
+                if (watch.showLog)
+                  Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(padding: _edge, child: SizedBox(width: _open == null ? 480 : 250, child: LogPanel(watch, copy: false))),
+                  ),
+                _panel(),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  static const _panelWidth = 640.0;
+
+  Widget _bar() => AnimatedOpacity(
+        opacity: _info && _open == null ? 1 : 0,
+        duration: const Duration(milliseconds: 200),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            padding: _edge.copyWith(top: 70),
+            decoration: const BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
+            child: NowPlaying(watch, big: true),
+          ),
+        ),
+      );
+
+  Widget _panel() => AnimatedPositioned(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        left: _open == null ? -_panelWidth : 0,
+        top: 0,
+        bottom: 0,
+        width: _panelWidth,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(width: 270, color: const Color(0xF50E1217), padding: const EdgeInsets.fromLTRB(28, 24, 8, 20), child: _lists()),
+          Expanded(child: Container(color: const Color(0xEB12161C), padding: const EdgeInsets.fromLTRB(12, 24, 14, 0), child: _channels())),
+        ]),
+      );
+
+  Widget _lists() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 6, 12),
+          child: Row(children: [
+            const Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
+            const SizedBox(width: 10),
+            Expanded(child: Line(widget.place.user.isEmpty ? 'BoxDeck' : widget.place.user, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+          ]),
+        ),
+        Expanded(
+          child: ListView.builder(
+            controller: _listScroll,
+            padding: EdgeInsets.zero,
+            itemExtent: _listHeight,
+            itemCount: watch.bouquets.length,
+            itemBuilder: (_, i) {
+              final b = watch.bouquets[i], here = b.file == watch.list, chosen = _open == _Column.lists && _line == i;
+              return _Row(
+                chosen: chosen,
+                current: here,
+                child: Row(children: [
+                  Icon(b.onlyIptv ? Icons.public_rounded : Icons.satellite_alt_rounded, size: 16, color: chosen ? Colors.white : b.onlyIptv ? Look.web : here ? Look.accent : Look.faint),
+                  const SizedBox(width: 10),
+                  Expanded(child: Line(b.title, style: TextStyle(fontSize: 14.5, fontWeight: here ? FontWeight.w600 : FontWeight.w400))),
+                ]),
+              );
+            },
+          ),
+        ),
+        const Padding(padding: EdgeInsets.fromLTRB(8, 6, 8, 6), child: Divider(height: 1, color: Look.line)),
+        for (final (i, o) in _options.indexed)
+          SizedBox(
+            height: 38,
+            child: _Row(
+              chosen: _open == _Column.lists && _line == watch.bouquets.length + i,
+              child: Row(children: [
+                Icon(o.icon, size: 17, color: Look.muted),
+                const SizedBox(width: 10),
+                Expanded(child: Line(o.text(), style: const TextStyle(fontSize: 13.5))),
+              ]),
+            ),
+          ),
+      ]);
+
+  Widget _channels() {
+    final shown = watch.shown, at = _at(shown), time = DateTime.now();
+    final list = watch.bouquets.where((b) => b.file == watch.list).firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 1, 10, 12),
+        child: Line(list?.title ?? 'Lists', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      ),
+      Expanded(
+        child: shown.isEmpty
+            ? Center(
+                child: watch.loadingList
+                    ? const SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 2.4))
+                    : Text(watch.trouble ?? 'No channel of this list can be received', textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: Look.muted)))
+            : ListView.builder(
+                controller: _channelScroll,
+                padding: const EdgeInsets.only(bottom: 24),
+                itemCount: shown.length,
+                itemExtentBuilder: (i, _) => i >= shown.length ? null : _height(shown[i]),
+                itemBuilder: (_, i) => switch (shown[i]) {
+                  final Section s => Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 13, 10, 0),
+                      child: Line(s.title.toUpperCase(), style: const TextStyle(fontSize: 12, color: Look.muted, fontWeight: FontWeight.w600, letterSpacing: .8)),
+                    ),
+                  final Channel c => _Row(
+                      chosen: _open == _Column.channels && i == at,
+                      current: c.ref == watch.current?.ref,
+                      child: _channelLine(c, time, allIptv: list?.onlyIptv ?? false, chosen: _open == _Column.channels && i == at),
+                    ),
+                },
+              ),
+      ),
+    ]);
+  }
+
+  Widget _channelLine(Channel c, DateTime time, {required bool allIptv, required bool chosen}) => Row(children: [
+        SizedBox(
+          width: 34,
+          child: Text('${c.number ?? ''}',
+              style: TextStyle(fontSize: 13.5, color: chosen ? const Color(0xFFD6E2F7) : Look.muted, fontFeatures: const [FontFeature.tabularFigures()])),
+        ),
+        ChannelLogo(c, watch.api.base, width: 60, height: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Line(c.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600))),
+              if (c.isIptv && !allIptv) const Padding(padding: EdgeInsets.only(left: 8), child: SourceBadge.iptv()),
+            ]),
+            if (c.now case final now?) ...[
+              Line(now.title, style: TextStyle(fontSize: 12.5, color: chosen ? const Color(0xFFD6E2F7) : const Color(0xFFAAB2BF))),
+              const SizedBox(height: 4),
+              ProgressLine(now.progress(time), height: 2),
+            ],
+          ]),
+        ),
+      ]);
+}
+
+/// A line of a column: [chosen] by the remote (seen from the sofa), or [current], the one in use.
+class _Row extends StatelessWidget {
+  const _Row({required this.chosen, this.current = false, required this.child});
+  final bool chosen, current;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(vertical: 1.5),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: chosen ? Look.chosen : current ? Look.selected : null,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: child,
+      );
+}

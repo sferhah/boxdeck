@@ -5,7 +5,7 @@
   512x512 PNG for phone home screens (full square: iOS and Android round the corners themselves),
   and a web app manifest.
 - app/android/: the Android app's (the Watch icon), in two layers the phone cuts to its own shape, and whole for
-  Android 7.
+  Android 7; and the banner (320x180) a television's home screen shows.
 The PNGs are rendered by headless Microsoft Edge (no imaging library needed)."""
 import json
 import os
@@ -95,6 +95,12 @@ def android() -> None:
     # a layer is 108 wide, of which the phone shows the middle 72
     render('<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="-128 -128 768 768">%s</svg>' % glyph, 432, 432,
            os.path.join(big, "ic_front.png"))
+    os.makedirs(os.path.join(ANDROID, "drawable-xhdpi"), exist_ok=True)
+    render('<div style="display:flex;align-items:center;justify-content:center;gap:14px;width:320px;height:180px;'
+           'background:linear-gradient(135deg,%s,%s)">%s<span style="font:700 44px \'Segoe UI\',sans-serif;color:#fff;'
+           'letter-spacing:-0.5px">BoxDeck</span></div>'
+           % (top, bottom, svg("watch", rounded=False).replace("<svg ", '<svg width="92" height="92" ', 1)
+              .replace('fill="url(#bg)"', 'fill="none"')), 320, 180, os.path.join(ANDROID, "drawable-xhdpi", "tv_banner.png"))
     head = '<?xml version="1.0" encoding="utf-8"?>\n<!-- Made by tools/make_icons.py -->\n'
     files = {"drawable/ic_back.xml": '<shape xmlns:android="http://schemas.android.com/apk/res/android">\n'
                                      '    <gradient android:angle="315" android:startColor="%s" android:endColor="%s"/>\n</shape>\n' % (top, bottom),

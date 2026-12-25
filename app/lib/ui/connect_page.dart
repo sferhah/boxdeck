@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -21,8 +22,14 @@ class ConnectPage extends StatefulWidget {
 class _ConnectPageState extends State<ConnectPage> {
   final _address = TextEditingController(), _user = TextEditingController(), _password = TextEditingController();
   final _passwordFocus = FocusNode(), _question = GlobalKey();
+
+  /// The first user, or the address: where a remote starts. (autofocus does nothing while the screen before still has the focus.)
+  final _firstFocus = FocusNode();
   String? _error;
   bool _busy = false;
+
+  /// On a television: the field being written, with the keyboard on the screen. The arrows only go through the others.
+  TextEditingController? _writing;
   late bool _form = widget.logins.places.isEmpty;
 
   /// The fingerprint of a certificate to accept or not.
@@ -32,12 +39,13 @@ class _ConnectPageState extends State<ConnectPage> {
   void initState() {
     super.initState();
     final again = widget.again;
+    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
     if (again != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(again));
   }
 
   @override
   void dispose() {
-    for (final c in [_address, _user, _password, _passwordFocus]) {
+    for (final c in [_address, _user, _password, _passwordFocus, _firstFocus]) {
       c.dispose();
     }
     super.dispose();
@@ -130,10 +138,11 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: TextField(
+        child: _remote(text, TextField(
           controller: text,
-          focusNode: focus,
-          autofocus: text == _address && !touch, // a phone's keyboard would hide the rest
+          focusNode: focus ?? (tv && text == _address && widget.logins.places.isEmpty ? _firstFocus : null),
+          readOnly: tv && _writing != text,
+          autofocus: text == _address && !touch && !tv, // a phone's keyboard would hide the rest
           enabled: !_busy,
           obscureText: secret,
           enableSuggestions: false,
@@ -147,35 +156,65 @@ class _ConnectPageState extends State<ConnectPage> {
             filled: true,
             fillColor: Look.raised,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            focusedBorder: tv ? OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Look.accent, width: 2.5)) : null,
           ),
-        ),
+        )),
       );
+
+  /// A field takes the arrows for itself: with a remote one would never leave it.
+  Widget _remote(TextEditingController text, Widget field) {
+    if (!tv) return field;
+    void write() => setState(() => _writing = text);
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (on) => !on && _writing == text ? setState(() => _writing = null) : null,
+      child: CallbackShortcuts(bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => FocusScope.of(context).nextFocus(),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => FocusScope.of(context).previousFocus(),
+        if (_writing != text) ...{
+          const SingleActivator(LogicalKeyboardKey.select): write,
+          const SingleActivator(LogicalKeyboardKey.enter): write,
+          const SingleActivator(LogicalKeyboardKey.gameButtonA): write,
+        },
+      }, child: field),
+    );
+  }
 
   Widget _known(Place p) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Material(
+        // a remote's arrows don't find a button inside a line: beside it
+        child: tv ? Row(children: [Expanded(child: _line(p)), const SizedBox(width: 6), _forgetButton(p)]) : _line(p),
+      );
+
+  Widget _forgetButton(Place p) => IconButton(
+      onPressed: _busy ? null : () => _forget(p), tooltip: 'Log out and forget', icon: const Icon(Icons.close_rounded, size: 18), color: tv ? Look.muted : Look.faint);
+
+  Widget _line(Place p) => Material(
           color: Look.raised,
           borderRadius: BorderRadius.circular(10),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             enabled: !_busy,
+            focusNode: tv && p == widget.logins.places.first ? _firstFocus : null,
             onTap: () => _connect(p),
             leading: Icon(p.user.isEmpty ? Icons.tv_rounded : Icons.person_rounded, color: Look.accent),
             title: Text(p.title, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(p.host, style: const TextStyle(color: Look.muted, fontSize: 12.5)),
-            trailing: IconButton(
-                onPressed: _busy ? null : () => _forget(p), tooltip: 'Log out and forget', icon: const Icon(Icons.close_rounded, size: 18), color: Look.faint),
+            trailing: tv ? null : _forgetButton(p),
           ),
-        ),
-      );
+        );
 
   Widget _trustBox(String fingerprint) => Column(key: _question, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('Compare it with the fingerprint on BoxDeck\'s Security screen, from the home network. Trust it only if they are the same:',
             textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 13, height: 1.45)),
         const SizedBox(height: 10),
-        SelectableText(fingerprint, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 12.5, height: 1.5)),
+        if (tv) // nothing to select with
+          Text(fingerprint, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 12.5, height: 1.5))
+        else
+          SelectableText(fingerprint, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 12.5, height: 1.5)),
         const SizedBox(height: 12),
-        OutlinedButton(onPressed: () => _trust(fingerprint), child: const Text('They are the same: trust it')),
+        OutlinedButton(autofocus: tv, onPressed: () => _trust(fingerprint), child: const Text('They are the same: trust it')),
       ]);
 
   @override
@@ -210,7 +249,8 @@ class _ConnectPageState extends State<ConnectPage> {
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                              minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))
+                          .copyWith(side: tv ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : null) : null),
                       child: const Text('Connect'),
                     ),
                   ],

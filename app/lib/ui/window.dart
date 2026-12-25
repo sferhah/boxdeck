@@ -10,7 +10,10 @@ import 'package:window_manager/legacy.dart';
 
 import 'theme.dart';
 
-/// A phone or a tablet: fingers, no window, and other apps come in front.
+/// A television: a remote with arrows, OK and Back, seen from the sofa. Known before the first screen.
+bool tv = false;
+
+/// A phone, a tablet or a television: no window, and other apps come in front.
 bool get touch => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
 class _Closing with WindowListener {
@@ -33,8 +36,18 @@ abstract final class AppWindow {
     return view.physicalSize.shortestSide / view.devicePixelRatio < 600;
   }
 
+  /// Asks Android whether this is a television.
+  static Future<bool> isTv() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _screen.invokeMethod<bool>('tv') ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   static Future<void> open({required VoidCallback onClose}) async {
-    if (touch) return setFull(false);
+    if (touch) return setFull(tv);
     await windowManager.ensureInitialized();
     windowManager.addListener(_Closing(onClose));
     await windowManager.setPreventClose(true); // so that onClose has its turn
@@ -51,6 +64,7 @@ abstract final class AppWindow {
   static Future<void> setFull(bool on) async {
     if (!touch) return windowManager.setFullScreen(on);
     await SystemChrome.setEnabledSystemUIMode(on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+    if (tv) return; // it can't be turned
     await SystemChrome.setPreferredOrientations(on
         ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
         : _phone ? const [DeviceOrientation.portraitUp] : const []);

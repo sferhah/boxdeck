@@ -71,7 +71,7 @@ class _StageState extends State<Stage> {
             color: Colors.black,
             child: Stack(fit: StackFit.expand, children: [
               watch.engine.view(),
-              _Status(watch),
+              StageStatus(watch),
               IgnorePointer(
                 ignoring: !_controls,
                 child: AnimatedOpacity(
@@ -133,9 +133,12 @@ class _StageState extends State<Stage> {
 }
 
 /// Over the picture: tuning, reconnecting, or why it doesn't play.
-class _Status extends StatelessWidget {
-  const _Status(this.watch);
+class StageStatus extends StatelessWidget {
+  const StageStatus(this.watch, {super.key, this.remote = false});
   final WatchController watch;
+
+  /// On a television: no button to click, the remote's OK.
+  final bool remote;
 
   @override
   Widget build(BuildContext context) {
@@ -146,8 +149,8 @@ class _Status extends StatelessWidget {
           : _box(const Icon(Icons.live_tv_rounded, size: 40, color: Look.faint), 'Choose a channel', null),
       Phase.tuning => _box(const _Spinner(), channel?.title ?? '', reason == null ? 'Tuning…' : '$reason\nTrying again…'),
       Phase.reconnecting => _box(const _Spinner(), 'Reconnecting…', reason),
-      Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', reason,
-          button: FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Try again'))),
+      Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', remote ? '$reason\nPress OK to try again' : reason,
+          button: remote ? null : FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Try again'))),
       Phase.playing => null,
     };
     if (body == null) {

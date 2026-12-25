@@ -6,7 +6,14 @@ abstract final class Look {
   static const line = Color(0xFF222932), ink = Color(0xFFEDF0F4), muted = Color(0xFF8E97A6), faint = Color(0xFF5E6775);
   static const accent = Color(0xFF5B9BFF), selected = Color(0xFF1C2B44), web = Color(0xFF4FD1B5), bad = Color(0xFFFF7B72);
 
-  static ThemeData theme() {
+  /// The line a television's remote is on.
+  static const chosen = Color(0xFF2B5BB0);
+
+  /// [tv]: what the remote is on must be seen from the sofa.
+  static ThemeData theme({bool tv = false}) {
+    final button = tv
+        ? ButtonStyle(overlayColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const Color(0x803B7BE8) : null))
+        : null;
     final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark)
         .copyWith(primary: accent, surface: panel, onSurface: ink, error: bad);
     return ThemeData(
@@ -16,7 +23,10 @@ abstract final class Look {
       fontFamilyFallback: const ['Segoe UI', 'Roboto', 'Segoe UI Historic', 'Ebrima', 'Segoe UI Symbol'],
       splashFactory: NoSplash.splashFactory,
       hoverColor: hover,
-      focusColor: const Color(0xFF2A3A57),
+      focusColor: tv ? chosen : const Color(0xFF2A3A57),
+      textButtonTheme: TextButtonThemeData(style: button),
+      iconButtonTheme: IconButtonThemeData(style: button),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: button),
       scrollbarTheme: ScrollbarThemeData(
         thickness: const WidgetStatePropertyAll(6),
         radius: const Radius.circular(3),

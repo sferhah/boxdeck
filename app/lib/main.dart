@@ -10,12 +10,13 @@ import 'logins.dart';
 import 'players/engine.dart';
 import 'ui/connect_page.dart';
 import 'ui/theme.dart';
+import 'ui/tv_page.dart';
 import 'ui/watch_page.dart';
 import 'ui/window.dart';
 import 'trace.dart';
 import 'watch.dart';
 
-/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver="ADDRESS USER", --muted.
+/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver="ADDRESS USER", --muted, --tv (a television's screens).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -36,6 +37,12 @@ Future<void> main(List<String> args) async {
     trace('error: $e\n$stack');
     return true;
   };
+  tv = args.contains('--tv') || await AppWindow.isTv();
+  if (tv) {
+    trace('a television');
+    // Flutter takes it for a phone, and wouldn't show where the remote is
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+  }
   final logins = Logins(settings);
   await logins.load();
   HttpOverrides.global = TrustedCertificates(logins);
@@ -109,10 +116,12 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
     return MaterialApp(
       title: 'BoxDeck',
       debugShowCheckedModeBanner: false,
-      theme: Look.theme(),
+      theme: Look.theme(tv: tv),
       home: watch == null
           ? ConnectPage(widget.logins, again: _again, onConnected: _connected)
-          : WatchPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave),
+          : tv
+              ? TvPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave)
+              : WatchPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave),
     );
   }
 }

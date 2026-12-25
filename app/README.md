@@ -1,7 +1,7 @@
 # BoxDeck app
 
 Watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
-In progress: Windows and Android (7 or later), then iOS. The receiver needs the BoxDeck plugin.
+In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS. The receiver needs the BoxDeck plugin.
 
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
   channel fails, and an end to connections that went silent.
@@ -14,6 +14,19 @@ A click on a channel plays it; a second click shows it in full screen (Esc comes
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back.
 
+On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote:
+
+| Key | Watching | In the lists |
+|---|---|---|
+| Up, down | Previous, next channel | Move |
+| OK | Opens the channels | Plays the channel, opens the list |
+| Left | Opens the lists | From the channels to the lists |
+| Right | What is on now | From the lists to the channels |
+| CH+, CH- | Next, previous channel | A page up, down |
+| Back | Leaves the app (the receiver's tuner is free then) | Puts the lists away |
+
+The quality, another user or receiver, and the log are under the lists.
+
 A user is one of BoxDeck's IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
 shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with: the
 button under the lists changes between them. A login lasts 30 days; the password itself is never kept. Outside the home
@@ -22,7 +35,9 @@ own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 
     flutter test
     flutter run -d windows
-    flutter build apk --release --target-platform android-arm64
+    flutter build apk --release --target-platform android-arm,android-arm64
+
+Many television sticks are 32-bit (`android-arm`), even recent ones; phones are `android-arm64`.
 
 Android needs its SDK in a folder without spaces that can be written to (`flutter config --android-sdk FOLDER`). For now the
 package is signed with this computer's debug key: good for trying, not for publishing.

@@ -9,8 +9,11 @@ import 'theme.dart';
 
 /// The log under the picture: the app's half on screen, both halves with "Copy log".
 class LogPanel extends StatefulWidget {
-  const LogPanel(this.watch, {super.key});
+  const LogPanel(this.watch, {super.key, this.copy = true});
   final WatchController watch;
+
+  /// A television has nowhere to paste it.
+  final bool copy;
 
   @override
   State<LogPanel> createState() => _LogPanelState();
@@ -49,7 +52,7 @@ class _LogPanelState extends State<LogPanel> {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(color: Look.panel, borderRadius: BorderRadius.circular(10)),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(
+        if (widget.copy) SizedBox(
           width: 118,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             FilledButton.tonal(onPressed: _copy, child: const Text('Copy log')),
@@ -58,7 +61,7 @@ class _LogPanelState extends State<LogPanel> {
                 style: const TextStyle(fontSize: 11.5, color: Look.muted)),
           ]),
         ),
-        const SizedBox(width: 12),
+        if (widget.copy) const SizedBox(width: 12),
         Expanded(
           child: ListView.builder(
             itemCount: lines.length,
