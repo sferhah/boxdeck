@@ -253,6 +253,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <p class="hint">How well each dish receives, over time, to see what rain does. While the TV is on, the channel being watched is read every minute. In standby, every 10 minutes, the receiver briefly tunes each satellite on the same transponder each time and checks its network ID. A drop that comes and goes with the rain is the weather; a cut that lasts after the rain points to water in a connector or the switch.</p>
     <div class="row"><span id="sig-state" class="msg" role="status"></span>
       <button class="secondary" id="sig-measure" onclick="measureSignal()">Measure now</button></div>
+    <div data-errors="signal"></div>
     <div class="row seg" role="group" aria-label="Time range">
       <button class="secondary" data-hours="24" onclick="signalRange(24)">24 hours</button><button class="secondary" data-hours="72" onclick="signalRange(72)">3 days</button><button class="secondary" data-hours="336" onclick="signalRange(336)">14 days</button>
     </div>
@@ -266,6 +267,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <h2>Favourites lists</h2>
     <p class="hint">Checks which entries of each favourites list still exist in the channel list. Dead entries are channels that are no longer broadcast where the list expects them.</p>
     <div class="row"><button class="secondary" onclick="loadFavourites()">Check favourites</button></div>
+    <div data-errors="favourites"></div>
     <div id="fav-result"></div>
   </section>
 
@@ -276,6 +278,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <table><thead><tr><th>Username</th><th>Password</th><th>Favourites lists</th><th>Streams</th><th></th></tr></thead>
       <tbody id="xt-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
     <div class="row"><button onclick="editProfile(null)">Add a profile</button></div>
+    <div data-errors="iptv"></div>
   </section>
 
   <!-- shown while adding or editing a profile (class off hides it, whatever the screen) -->
@@ -488,10 +491,10 @@ async function api(path, body) {
 function toLogin() {
   location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
 }
-// kind: the job it is about, to show it in that job's card
-function showError(e, kind) {
+// where: the job it is about, or a screen's name (its data-errors place), to show it in that card instead of at the top
+function showError(e, where) {
   const g = document.getElementById('global-error');
-  if (e) (jobPlace(kind) || document.querySelector('main')).prepend(g);
+  if (e) (jobPlace(where) || (where === currentScreen && document.querySelector(`[data-errors=${where}]`)) || document.querySelector('main')).prepend(g);
   g.textContent = e ? String(e.message || e) : ''; g.hidden = !e;
 }
 // Asks before an action, in the page's own window: true for its button (yes: what the action is called), false for
@@ -795,13 +798,13 @@ async function loadFavourites() {
         T`"Dead" entries are on these satellites but no longer broadcast; entries for other satellites are left alone.`),
       el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, T`Favourites list`), el('th', { class: 'num' }, T`Playable`), el('th', {}, T`Dead`), el('th', {}, T`Other satellites`), el('th', { class: 'num' }, 'IPTV'), el('th', {}, ''))),
         el('tbody', {}, sorted)));
-  } catch (e) { box.replaceChildren(); showError(e); }
+  } catch (e) { box.replaceChildren(); showError(e, 'favourites'); }
 }
 async function cleanFav(b, btn) {
   if (!await askFirst(T`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`, T`Remove dead`, true)) return;
   btn.disabled = true;
-  try { await api('favourites/clean', { files: [b.file] }); loadFavourites(); }
-  catch (e) { btn.disabled = false; showError(e); }
+  try { await api('favourites/clean', { files: [b.file] }); showError(null); loadFavourites(); }
+  catch (e) { btn.disabled = false; showError(e, 'favourites'); }
 }
 
 // Dish signal: the signal log's readings (signallog.py), one chart per satellite. "probe": the
@@ -816,7 +819,7 @@ function svgEl(tag, attrs = {}) { const e = document.createElementNS(SVGNS, tag)
 const hhmm = t => new Date(t * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 const dayTime = t => new Date(t * 1000).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 async function loadSignal() {
-  try { SIG.data = await api('signal?hours=' + SIG.hours); renderSignal(); showError(null); } catch (e) { showError(e); }
+  try { SIG.data = await api('signal?hours=' + SIG.hours); renderSignal(); showError(null); } catch (e) { showError(e, 'signal'); }
 }
 function signalScreen(on) {
   clearInterval(SIG.timer); SIG.timer = null;
@@ -828,7 +831,7 @@ async function measureSignal() {
   if (d && !d.standby && !await askFirst(T`Measure both dishes now? The TV picture stops for about 10 to 20 seconds, then comes back.`, T`Measure now`)) return;
   const btn = document.getElementById('sig-measure'); btn.disabled = true;
   try { await api('signal/probe', {}); setTimeout(loadSignal, 12000); setTimeout(loadSignal, 25000); loadSignal(); }
-  catch (e) { showError(e); }
+  catch (e) { showError(e, 'signal'); }
   finally { setTimeout(() => { btn.disabled = false; }, 20000); }
 }
 function renderSignal() {
@@ -1031,8 +1034,8 @@ async function deleteProfile(p) {
   try {
     xt.profiles = (await api('profiles/delete', { username: p.username })).profiles;
     if (xt.editing === p.username) closeProfile();
-    renderProfiles();
-  } catch (e) { showError(e); }
+    renderProfiles(); showError(null);
+  } catch (e) { showError(e, 'iptv'); }
 }
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const DONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>';
@@ -1327,7 +1330,7 @@ async function restorePlugin(b) {
 }
 async function deleteBackup(b) {
   if (!await askFirst(T`Delete the backup of ${backupTitle(b)} (${b.created || b.file}) for good? It can't be restored from it any more.`, T`Delete`, true)) return;
-  try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderPlugins(); } catch (e) { showError(e); }
+  try { const r = await api('plugins/backup/delete', { backup: b.file }); plug.backups = r.backups; renderPlugins(); } catch (e) { showError(e, 'plugins'); }
 }
 // The plugins of the image's package lists: read when asked for, since that takes a few seconds
 async function loadFeed() {
@@ -1374,13 +1377,13 @@ const RESTART_KEY = 'ts.restart', RESTART_TYPICAL = 35, RESTART_GIVE_UP = 180;
 async function restartGui() {
   if (!await askFirst(T`Restart the TV interface now? The TV picture goes off for about 30 seconds.`, T`Restart now`)) return;
   let before;
-  try { before = (await api('status')).gui_started; } catch (e) { showError(e); return; }
+  try { before = (await api('status')).gui_started; } catch (e) { showError(e, 'plugins'); return; }
   sessionStorage.setItem(RESTART_KEY, JSON.stringify({ before, at: Date.now() }));
   try { await api('restart', {}); }
   catch (e) {
     // fetch's TypeError: no answer, the connection dropped as the restart began; follow it.
     // Any other error is the receiver's refusal (a job running, for example).
-    if (!(e instanceof TypeError)) { sessionStorage.removeItem(RESTART_KEY); showError(e); return; }
+    if (!(e instanceof TypeError)) { sessionStorage.removeItem(RESTART_KEY); showError(e, 'plugins'); return; }
   }
   followRestart();
 }
