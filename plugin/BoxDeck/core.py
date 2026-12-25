@@ -213,6 +213,10 @@ class Controller(object):
         self._tries = 0
         # scan state
         self._scan: Any = None  # the running eComponentScan
+        self._scan_timer = eTimer()  # the next satellite: not from the last one's callback, which still holds the tuner
+        self._scan_timer.callback.append(self._scan_start)
+        self._scan_tries = 0
+        self._scan_list: list[Any] = []  # the transponders to start from
         self._passes: list[tuple[int, int]] = []  # (tuner slot, orbital position)
         self._pass_index = 0
         self._pass_found = 0
@@ -625,7 +629,8 @@ class Controller(object):
         self._scan_run()
         return job
 
-    def _scan_run(self) -> None:
+    def _scan_run(self, wait: int = 0) -> None:
+        """Scan the next satellite, after wait milliseconds."""
         from Screens.ScanSetup import getInitialTransponderList
         job = self.current_job()
         slot, pos = self._passes[self._pass_index]
@@ -635,16 +640,42 @@ class Controller(object):
         self._pass_names = []
         job.add("Scanning %s (%s) on Tuner %s: %d transponders%s" % (
             pos_label(pos), self.sat_name(pos), tuner_letter(slot), len(tlist), ", network search" if self._flags & eComponentScan.scanNetworkSearch else ""))
+        self._scan_list, self._scan_tries = tlist, 0
+        if wait:
+            self._scan_timer.start(wait, True)
+        else:
+            self._scan_start()
+
+    def _scan_start(self) -> None:
+        self._scan_timer.stop()
+        if not self.busy():
+            return
+        slot, pos = self._passes[self._pass_index]
         scan = eComponentScan()
         scan.newService.get().append(self._scan_new)
         scan.statusChanged.get().append(self._scan_status)
-        for tp in tlist:
+        for tp in self._scan_list:
             scan.addInitial(tp)
         self._scan = scan
         if scan.start(slot, self._flags, 0):
             self._scan_detach()
-            job.end("error", "The scan of %s failed to start" % pos_label(pos))
-            self._restore_service()
+            self._scan_tries += 1
+            if self._scan_tries < 10:  # the tuner may not be free yet
+                self._scan_timer.start(500, True)
+                return
+            self._scan_failed("The scan of %s failed to start" % pos_label(pos))
+
+    def _scan_failed(self, why: str) -> None:
+        self._save_services()  # what the satellites before it gave
+        self.current_job().end("error", why)
+        self._restore_service()
+
+    @staticmethod
+    def _save_services() -> None:
+        try:
+            eDVBDB.getInstance().saveServicelist()
+        except Exception as e:
+            log("saveServicelist: %s" % e)
 
     def _scan_new(self) -> None:
         self._pass_found += 1
@@ -673,8 +704,7 @@ class Controller(object):
         if scan.isDone():
             if scan.getError():
                 self._scan_detach()
-                job.end("error", "Scan of %s failed (error %s)" % (pos_label(pos), scan.getError()))
-                self._restore_service()
+                self._scan_failed("Scan of %s failed (error %s)" % (pos_label(pos), scan.getError()))
                 return
             found = scan.getNumServices() if hasattr(scan, "getNumServices") else self._pass_found
             self._scan_detach()
@@ -685,12 +715,9 @@ class Controller(object):
             job.add("%s: %d services found" % (pos_label(pos), found))
             self._pass_index += 1
             if self._pass_index < n:
-                self._scan_run()
+                self._scan_run(wait=500)
                 return
-            try:
-                eDVBDB.getInstance().saveServicelist()
-            except Exception as e:
-                log("saveServicelist: %s" % e)
+            self._save_services()
             job.end("done", "Scan finished: %d services" % self._found_total)
             self._restore_service()
             return
@@ -732,6 +759,7 @@ class Controller(object):
                 self._release_frontend()
                 self._restore_service()
         elif job.kind == "scan":
+            self._scan_timer.stop()
             self._scan_detach()  # dropping the eComponentScan stops it
             self._restore_service()
         return True
