@@ -290,6 +290,8 @@ root's password with HTTP Basic (user `root`).
 | `POST sources/read` | `{"kind":"m3u", "url":"…"}`, `{"kind":"xtream", "url":"http://server:port", "username":"…", "password":"…"}`, or `{"id":"…"}` for one kept (with what changes): starts reading its categories, gives a `token` |
 | `GET sources/read?token=…` | The categories and their number of channels, once `busy` is false |
 | `POST sources` | `{"token":"…", "name":"…", "groups":["News"]}` keeps the source and writes one favourites list per category |
+| `POST sources/list` | `{"file":"userbouquet.x.tv", "password":"…"}` (root's): the web addresses of a list that isn't a source's, and a `token` |
+| `POST sources/address` | `{"token":"…", "line":12, "url":"…"}` changes one of them |
 | `POST sources/refresh`, `POST sources/delete` | `{"id":"…"}` reads it again now; removes it with its lists |
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
@@ -533,6 +535,11 @@ and plays them by itself: no other plugin is needed.
   isn't made again.
 - The address and the login are kept in `/etc/enigma2/boxdeck-sources.json`, readable by root only, and never sent back to
   the page. Enigma2 needs each channel's full address in the list's file, though, often with the login in it.
+
+Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). "Web addresses"
+shows each channel's address, after root's password since an address can hold a login, and lets you change it: the channel keeps
+its name, and the list is copied to `boxdeck-backup` first. If a plugin writes the list again by
+itself, the change is lost.
 
 ### Dish signal log
 

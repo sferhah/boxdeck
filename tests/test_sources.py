@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from boxstubs import EPG, FakeBox, Request, ref
+from boxstubs import ROOT_PASSWORD, FakeBox, Request, ref
 from BoxDeck import core, iptv, sources, watch, web
 
 FR2 = ref(0x245A)
@@ -232,6 +232,63 @@ class Lists(Base):
         core._controller.job = core.Job("scan", {})
         self.add("News", name="Other")
         self.assertEqual((self.code, len(sources.load())), (409, 1))
+
+
+class OtherLists(Base):
+    def setUp(self):
+        super().setUp()
+        self.box.favourites("userbouquet.web.tv", "Radios", [FR2, "4097:0:1:7:0:0:0:0:0:0:http%3a//joe%3as3cret@r.example/a%2520b#User-Agent=X:Radio A",
+                                                             "4097:0:0:0:0:0:0:0:0:0:/media/film.ts:Film"])
+        self.box.favourites("userbouquet.relay.tv", "Relay", ["1:0:1:1:0:0:0:0:0:0:http%3a//127.0.0.1%3a17999/1%3a0%3a1:Sat"])
+        self.box.favourites("userbouquet.pluto_tv_fr.tv", "Pluto", ["5002:0:1:1:0:0:0:0:0:0:pluto%3a//abc:P"])
+        self.path = os.path.join(self.box.dir, "userbouquet.web.tv")
+        with open(self.path, "ab") as f:
+            f.write(b"#SERVICE 1:64:0:0:0:0:0:0:0:0::Caf\xe9\r\n")  # not UTF-8, another line end
+        with open(self.path, "rb") as f:
+            self.before = f.read()
+
+    def open(self, name="userbouquet.web.tv", password=ROOT_PASSWORD):
+        return self.api("POST", "sources/list", file=name, password=password)
+
+    def test_which(self):
+        self.add("News")
+        answer = self.api("GET", "sources")
+        self.assertEqual([(b["name"], b["channels"]) for b in answer["lists"]], [("Radios", 1), ("Pluto", 1)])
+        self.assertNotIn("s3cret", json.dumps(answer))
+
+    def test_the_addresses_need_the_password(self):
+        self.assertNotIn("items", self.open(password="wrong"))
+        self.assertEqual(self.code, 403)
+        self.assertEqual([(i["name"], i["url"]) for i in self.open()["items"]], [("Radio A", "http://joe:s3cret@r.example/a%20b")])
+        self.add("News")
+        self.open(self.ours()[0])  # a source's own list: never
+        self.assertEqual(self.code, 400)
+
+    def test_changing_one(self):
+        d = self.open()
+        new = "https://new.example:8443/x%20y?a=1"
+        self.assertEqual(self.api("POST", "sources/address", token=d["token"], line=d["items"][0]["line"], url=new), {"url": new})
+        with open(self.path, "rb") as f:
+            after = f.read()
+        self.assertEqual(after, self.before.replace(b"http%3a//joe%3as3cret@r.example/a%2520b", b"https%3a//new.example%3a8443/x%2520y?a=1"))
+        self.assertEqual(self.reloads, [1])
+        copies = os.listdir(os.path.join(self.box.dir, "boxdeck-backup"))
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(self.open()["items"][0]["url"], new)
+        self.api("POST", "sources/address", token=d["token"], line=d["items"][0]["line"], url="http://third.example/")  # once more
+        self.assertEqual(self.code, 200)
+
+    def test_refused(self):
+        d = self.open()
+        line = d["items"][0]["line"]
+        for change in ({"token": "x"}, {"line": 0}, {"line": "1"}, {"url": ""}, {"url": "file:///etc/shadow"}, {"url": "http://a b/"}, {"url": "http://a/\nb"}):
+            self.api("POST", "sources/address", **dict({"token": d["token"], "line": line, "url": "http://a.example/"}, **change))
+            self.assertEqual(self.code, 400, change)
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), self.before)
+        with open(self.path, "wb") as f:
+            f.write(b"#NAME Radios\n" + self.before)
+        self.assertIn("changed", self.api("POST", "sources/address", token=d["token"], line=line, url="http://a.example/")["error"])
 
 
 class Refreshing(Base):

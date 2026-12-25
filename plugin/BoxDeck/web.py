@@ -209,6 +209,12 @@ class Api(resource.Resource):
                 return sources.save(body)
             if route == ("POST", "sources/refresh"):  # {"id"}
                 return sources.refresh(body.get("id"))
+            if route == ("POST", "sources/list"):  # {"file", "password"}: a list's web addresses, which can hold a login
+                from . import auth
+                auth.confirm(request, str(body.get("password") or ""))
+                return sources.open_list(body.get("file"))
+            if route == ("POST", "sources/address"):  # {"token" (of sources/list), "line", "url"}
+                return sources.change_address(body)
             if route == ("POST", "sources/delete"):  # {"id"}: with its lists
                 return sources.delete(body.get("id"))
         if route == ("GET", "softcam"):

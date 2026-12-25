@@ -124,6 +124,9 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   tr.gone b { color:var(--muted); }
   #plug-list td:nth-child(2) { overflow-wrap:anywhere; }
   #plug-list .tag { margin-inline-start:6px; }
+  .address { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2.4fr) 90px; gap:4px 10px; align-items:center; padding:5px 2px; border-bottom:1px solid var(--line); font-size:14px; }
+  .address input { width:100%; box-sizing:border-box; direction:ltr; }
+  @media (max-width: 600px) { .address { grid-template-columns:minmax(0, 1fr) auto; } .address span { grid-column:1 / -1; } }
   #src-form .row label { display:flex; align-items:center; gap:8px; max-width:100%; } #src-form .row label input { min-width:0; }
   @media (max-width: 600px) { #src-table thead { display:none; } #src-table tr { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--line); padding:6px 0; } #src-table td { border:0; padding:3px 6px; }
     #src-table td:last-child { flex-basis:100%; } #src-table td:last-child button { padding:7px 10px; } }
@@ -305,6 +308,18 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <button id="src-save" onclick="saveSource()" disabled>Save</button>
       <button class="secondary" onclick="closeSource()">Cancel</button>
       <span id="src-msg" class="msg" role="status"></span>
+    </div>
+  </section>
+
+  <section data-screen="sources" id="old-card">
+    <h2>IPTV lists already on the receiver</h2>
+    <p class="hint">Made by the receiver's image, by a plugin or by hand. You can see each channel's web address, and change it.</p>
+    <table><thead><tr><th>Favourites list</th><th class="num">Channels</th><th></th></tr></thead><tbody id="old-list"></tbody></table>
+    <div id="old-open" class="off">
+      <h3 class="part" id="old-name"></h3>
+      <p class="hint">Change an address, then press Save beside it. The channel keeps its name, and a copy of the list is kept before each change. If a plugin writes this list again, the change is lost.</p>
+      <div class="row"><input type="search" id="old-search" placeholder="Search a channel" aria-label="Search a channel" oninput="searchAddresses()"><button class="secondary" onclick="closeAddresses()">Close</button><span id="old-msg" class="bad" role="status"></span></div>
+      <div id="old-items" style="max-height:60vh; overflow:auto"></div>
     </div>
   </section>
 
@@ -1107,6 +1122,7 @@ async function loadSources() {
 }
 function showSources(data) {
   src.list = data.sources;
+  showLists(data.lists);
   clearTimeout(src.timer);
   if (src.list.some(s => s.busy)) src.timer = setTimeout(loadSources, 1500);
   document.getElementById('src-list').replaceChildren(...(src.list.length ? src.list.map(s => {
@@ -1120,6 +1136,51 @@ function showSources(data) {
         el('button', { class: 'secondary', onclick: () => editSource(s) }, T`Edit`), ' ',
         el('button', { class: 'danger', onclick: () => deleteSource(s) }, T`Delete`)));
   }) : [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, T`No source yet.`))]));
+}
+// The lists that were there already: their channels' addresses, after root's password; the token lets them be changed
+const old = { token: '', file: '' };
+function showLists(lists) {
+  document.getElementById('old-list').replaceChildren(...lists.map(b => el('tr', {},
+    el('td', {}, isolate(b.name)), el('td', { class: 'num' }, fmtNumber(b.channels)),
+    el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => openAddresses(b) }, T`Web addresses`)))));
+}
+async function openAddresses(b) {
+  const shown = withPassword(T`Show the web addresses of ${b.name}? They can hold a login.`, T`Show`, false, async password => {
+    const d = await api('sources/list', { file: b.file, password });
+    old.token = d.token; old.file = d.file;
+    document.getElementById('old-name').replaceChildren(isolate(b.name));
+    document.getElementById('old-search').value = ''; document.getElementById('old-msg').textContent = '';
+    document.getElementById('old-items').replaceChildren(...d.items.map(addressRow));
+  });
+  try { if (!await shown) return; showError(null); } catch (e) { showError(e, 'sources'); return; }
+  const box = document.getElementById('old-open');
+  box.classList.remove('off');
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function addressRow(item) {
+  const save = el('button', { onclick: () => saveAddress(item, field, save) }, T`Save`);
+  const field = el('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': item.name, value: item.url,
+    oninput: () => { save.hidden = field.value.trim() === item.url; } });
+  save.hidden = true;
+  return el('div', { class: 'address' }, el('span', {}, isolate(item.name)), field, save);
+}
+async function saveAddress(item, field, save) {
+  const msg = document.getElementById('old-msg');
+  save.disabled = true; msg.textContent = '';
+  try {
+    item.url = field.value = (await api('sources/address', { token: old.token, line: item.line, url: field.value.trim() })).url;
+    save.hidden = true;
+  } catch (e) { msg.textContent = e.message; }
+  finally { save.disabled = false; }
+}
+function searchAddresses() {
+  const q = document.getElementById('old-search').value.trim().toLowerCase();
+  for (const r of document.querySelectorAll('#old-items .address')) r.classList.toggle('off', !r.textContent.toLowerCase().includes(q));
+}
+function closeAddresses() {
+  old.token = '';
+  document.getElementById('old-items').replaceChildren();
+  document.getElementById('old-open').classList.add('off');
 }
 async function sourceAction(path, s) {
   try { showSources(await api(path, { id: s.id })); showError(null); } catch (e) { showError(e, 'sources'); }

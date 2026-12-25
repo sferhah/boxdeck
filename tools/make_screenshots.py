@@ -127,7 +127,7 @@ def answer(path, query):
             {"username": "livingroom", "password": "example-1", "bouquets": [b[0] for b in LISTS], "qualities": ["raw"]},
             {"username": "tablet", "password": "example-2", "bouquets": ["userbouquet.kids.tv", "userbouquet.films.tv"], "qualities": ["hd", "sd"]},
             {"username": "phone", "password": "example-3", "bouquets": ["userbouquet.news.tv"], "qualities": ["low"]}]},
-        "sources": {"sources": [{"id": "0", "name": "My provider", "kind": "xtream", "server": "tv.example.org", "groups": ["News", "Music"], "channels": 84,
+        "sources": {"lists": [], "sources": [{"id": "0", "name": "My provider", "kind": "xtream", "server": "tv.example.org", "groups": ["News", "Music"], "channels": 84,
                                  "missing": [], "updated": NOW - 7200, "error": None, "busy": False}]},
         "softcam": {"current": "None", "softcams": ["None"], "running": [], "missing": []},
         "plugins": {"plugins": [], "backups": [], "backup_dir": "", "restart_needed": False},
