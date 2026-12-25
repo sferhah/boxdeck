@@ -64,9 +64,10 @@ class FvpEngine extends PlayerEngine {
     final p = _player.value;
     if (p == null) return 'no player';
     final m = p.mediaInfo;
+    final size = picture.value;
     return 'at ${p.position} ms, ${p.buffered()} ms ahead, ${p.state.name}, ${p.mediaStatus}, '
         'video ${m.video?.map((v) => '${v.codec.codec} ${v.codec.width}x${v.codec.height}').join('+') ?? 'none'}, '
-        'audio ${m.audio?.map((a) => a.codec.codec).join('+') ?? 'none'}, texture ${p.textureId.value}, picture ${picture.value}';
+        'audio ${m.audio?.map((a) => a.codec.codec).join('+') ?? 'none'}, texture ${p.textureId.value}, picture ${size == null ? 'none' : '${size.width.round()}x${size.height.round()}'}';
   }
 
   @override
