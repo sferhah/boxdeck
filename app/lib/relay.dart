@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'api.dart';
 import 'trace.dart';
 
 /// A master playlist with one quality left: the best up to 720 lines (or 4 Mbit/s where no size is given), without
@@ -39,10 +40,9 @@ String oneQuality(String text) {
 }
 
 class StreamRelay {
-  StreamRelay(this.client, this.base, {this.silence = const Duration(seconds: 5)});
+  StreamRelay(this.api, {this.silence = const Duration(seconds: 5)});
 
-  final HttpClient client;
-  final Uri base;
+  final BoxDeckApi api;
 
   /// How long a connection that is being read may bring nothing before it is ended.
   final Duration silence;
@@ -61,7 +61,7 @@ class StreamRelay {
     _server.listen((r) => unawaited(_serve(r)));
   }
 
-  /// A new play of [path] (under [base]): what the one before still had open is closed. The player's address for it.
+  /// A new play of [path] (on the receiver): what the one before still had open is closed. The player's address for it.
   String play(int play, String path) {
     stop();
     _play = play;
@@ -95,7 +95,7 @@ class StreamRelay {
     void abort() => upstream?.abort();
     _open.add(abort);
     try {
-      upstream = await client.getUrl(base.resolve(path));
+      upstream = await api.open(path);
       if (play != _play) {
         upstream.abort();
         return;

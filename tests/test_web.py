@@ -283,8 +283,9 @@ class PageScreens(unittest.TestCase):
         calls = re.findall(r"(\w+) withPassword\([^)]", self.text)
         self.assertLessEqual(set(calls), {"await", "function"})
         self.assertIn("data.error === 'Wrong password'", self.text)  # auth.py's wording: the window then asks again
-        with open(auth.__file__, encoding="utf-8") as f:
-            self.assertIn('Refused(403, "Wrong password")', f.read())
+        with self.assertRaises(auth.Refused) as refused:
+            auth.try_password("192.168.52.77", "wrong")
+        self.assertEqual((refused.exception.code, str(refused.exception)), (403, "Wrong password"))
 
     def test_no_element_id_is_a_screen_name(self):
         # the browser would scroll to that element instead of the top of the screen

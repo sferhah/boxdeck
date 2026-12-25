@@ -1,4 +1,5 @@
 """watch.py: the lists and channels the Watch page shows, with now/next from the EPG."""
+import types
 import unittest
 
 from boxstubs import EPG, FakeBox, ref
@@ -39,6 +40,14 @@ class WatchApi(unittest.TestCase):
         self.assertEqual(fr2["next"]["title"], "JT")
         e = watch.epg(FR2)
         self.assertEqual((e["name"], e["now"]["title"], e["next"]["title"]), ("FRANCE 2", "T\u00e9l\u00e9matin", "JT"))
+
+
+    def test_a_viewer_who_vanished_is_noticed_within_a_minute(self):
+        asked = []
+        gone = types.SimpleNamespace(transport=types.SimpleNamespace(socket=types.SimpleNamespace(setsockopt=lambda *a: asked.append(a))))
+        watch._notice_gone(gone)
+        self.assertEqual(asked, [(6, 18, 60000)])
+        watch._notice_gone(types.SimpleNamespace())  # no such connection: the stream goes on
 
 
 if __name__ == "__main__":

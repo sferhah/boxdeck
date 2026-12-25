@@ -1,0 +1,125 @@
+"""Users who only watch: the app's logins with an IPTV profile's name and password (xtream.py), chosen by
+the user on 2026-12-25. They have nothing to do with the box's own accounts, nor with SSH.
+
+A viewer's login is a cookie of its own, kept in a file of its own, so it can never be taken for root's
+(auth.py). It opens what MAY lists and nothing else, even inside the home network, where BoxDeck may ask
+no password: an app logged in as somebody stays that person. From outside it goes over HTTPS only, like
+root's. It lasts 30 days, and ends when the profile is deleted or gets another name or password.
+
+As for IPTV apps, the profile's lists are what the viewer is shown, not a lock on the other channels."""
+from __future__ import annotations
+import hashlib
+import json
+import secrets
+import time
+from typing import Any
+
+from . import auth, xtream
+from .core import Json, log
+
+SESSIONS = "/etc/enigma2/boxdeck-viewers.json"
+COOKIE = b"boxdeck_viewer"
+MAY = {b"bouquets", b"channels", b"epg", b"qualities"}  # of the API, to read
+Request = Any
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _tag(profile: xtream.Profile) -> str:
+    """A login ends when this changes."""
+    return _digest("%s\n%s" % (profile["username"], profile["password"]))
+
+
+def _load() -> dict[str, Json]:
+    try:
+        with open(SESSIONS, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    now, tags = time.time(), {_tag(p) for p in xtream.profiles()}
+    return {k: v for k, v in data.items() if v.get("expires", 0) > now and v.get("tag") in tags} if isinstance(data, dict) else {}
+
+
+def _token(request: Request) -> str | None:
+    value = request.getCookie(COOKIE) if request else None
+    return value.decode("ascii", "replace") if value else None
+
+
+def is_viewer(request: Request) -> bool:
+    """Whether a viewer asks, their login still good or not. Root's login, if there too, comes first."""
+    return _token(request) is not None and not auth.logged_in(request)
+
+
+def profile_of(request: Request) -> xtream.Profile | None:
+    """The viewer's profile; None if nobody is logged in as one, or not any more."""
+    if not is_viewer(request):
+        return None
+    login = _load().get(_digest(_token(request) or ""))
+    return next((p for p in xtream.profiles() if login and _tag(p) == login["tag"]), None)
+
+
+def may(path: bytes, request: Request) -> bool:
+    """What a viewer may use: path is the first part of the address, as for web.guard()."""
+    if path == b"api":
+        return request.method == b"GET" and len(request.postpath) == 1 and request.postpath[0] in MAY
+    return path in (b"stream", b"iptv")
+
+
+def _set_cookie(request: Request, token: str | None) -> None:
+    request.addCookie(COOKIE, token or "", path=b"/", max_age=str(auth.SESSION_DAYS * 86400 if token else 0),
+                      httpOnly=True, secure=True if request.isSecure() else None, sameSite=b"strict")
+
+
+def login(request: Request, username: str, password: str) -> Json:
+    found: list[xtream.Profile] = []
+
+    def right() -> bool:
+        profile = xtream.authenticate(username, password)
+        if profile is not None:
+            found.append(profile)
+        return profile is not None
+    ip = auth.client_ip(request)
+    auth.attempt(ip, right, "Wrong username or password")
+    token, now, sessions = secrets.token_urlsafe(32), time.time(), _load()
+    sessions[_digest(token)] = {"tag": _tag(found[0]), "expires": int(now + auth.SESSION_DAYS * 86400)}
+    auth._write_json(SESSIONS, sessions)
+    _set_cookie(request, token)
+    log("viewers: %s logged in from %s" % (found[0]["username"], ip))
+    return {"logged_in": True, "user": found[0]["username"]}
+
+
+def logout(request: Request) -> Json:
+    gone = _digest(_token(request) or "")
+    auth._write_json(SESSIONS, {k: v for k, v in _load().items() if k != gone})
+    _set_cookie(request, None)
+    return {"logged_in": False}
+
+
+def session(request: Request) -> Json:
+    profile = profile_of(request)
+    return {"logged_in": profile is not None, "login_needed": True, "user": profile["username"] if profile else None}
+
+
+# ---------------------------------------------------------------- what they are shown
+
+
+def bouquets(profile: xtream.Profile) -> Json:
+    from . import watch
+    by_file = {b["file"]: b for b in watch.bouquets()["bouquets"]}
+    return {"bouquets": [by_file[f] for f in profile["bouquets"] if f in by_file]}
+
+
+def channels(profile: xtream.Profile, file: str) -> Json:
+    from . import watch
+    if file not in profile["bouquets"]:
+        raise ValueError("Unknown favourites list: %s" % file)
+    return watch.channels(file)
+
+
+def qualities(profile: xtream.Profile | None) -> Json:
+    """original: whether the broadcast may be asked for as it is ("raw"), which isn't in the list."""
+    from . import watch
+    of = profile["qualities"] if profile else ["raw", *watch.QUALITIES]
+    return {"qualities": [dict(v, id=k) for k, v in watch.QUALITIES.items() if k in of], "original": "raw" in of}

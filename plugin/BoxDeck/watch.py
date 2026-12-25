@@ -2,6 +2,7 @@
 the EPG cache, and a relay for the receiver's hardware-transcoded stream (port 8001), so the
 page's player can read it from the same origin as the page."""
 from __future__ import annotations
+import socket
 import time
 from typing import Any, TypedDict
 
@@ -166,6 +167,18 @@ class _Factory(protocol.ClientFactory):
 
 _open: set["Relay"] = set()  # the streams being relayed
 
+GONE_SECONDS = 60
+TCP_USER_TIMEOUT = getattr(socket, "TCP_USER_TIMEOUT", 18)  # Linux's
+
+
+def _notice_gone(request: Request) -> None:
+    """Have the system end the connection of a viewer who takes nothing for a minute: one whose VPN or
+    network went away says nothing, and the stream would hold the tuner for a quarter of an hour."""
+    try:
+        request.transport.socket.setsockopt(socket.IPPROTO_TCP, TCP_USER_TIMEOUT, GONE_SECONDS * 1000)
+    except Exception as e:
+        log("watch: a lost viewer will be noticed late: %s" % e)
+
 
 def _tuned(nav: Any, ref: str) -> bool:
     """Whether the box really receives the channel. It can be the one "playing" without a tuner: asked
@@ -205,6 +218,7 @@ class Relay(object):
         self.sample: list[bytes] | None = None  # the start of a stream the log looks at again
         self.watchdog: Later | None = None
         request.notifyFinish().addBoth(self._client_gone)
+        _notice_gone(request)
 
     def feed(self, data: bytes) -> None:
         if self.flowing:

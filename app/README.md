@@ -6,14 +6,21 @@ In progress: Windows first, then Android and iOS. The receiver needs the BoxDeck
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
   channel fails, and an end to connections that went silent.
 - `lib/watch.dart`: what is watched, and keeping it playing. No screens.
+- `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
 - `lib/ui/`: the screens.
 
 A click on a channel plays it; a second click shows it in full screen (Esc comes back).
+
+A user is one of BoxDeck's IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
+shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with: the
+button under the lists changes between them. A login lasts 30 days; the password itself is never kept. Outside the home
+network, type the receiver's HTTPS address. A certificate no known authority vouches for (BoxDeck's
+own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 
     flutter test
     flutter run -d windows
 
 To find out why a channel is slow or stops, press the log button beside the app's name, then "Copy log":
 each step of the stream, the player library's own messages, the receiver's half, and the end of the last run if it crashed
-(kept in `log.txt`, in the app's data folder). To try things: `--receiver=ADDRESS` (for this start only) and `--muted`.
+(kept in `log.txt`, in the app's data folder). To try things: `--receiver=ADDRESS` (or `"--receiver=ADDRESS USER"`) (for this start only) and `--muted`.

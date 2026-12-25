@@ -15,6 +15,7 @@ import os
 import stat
 import struct
 
+from .certs import has
 from .slots import Json, log, others, system_name
 
 SSH_DIR = os.path.expanduser("~root/.ssh")
@@ -196,11 +197,12 @@ def _ssh_dir(root: str) -> str:
 
 
 def images() -> list[Json]:
-    """The other systems and the keys each has: {"id", "name", "keys": [fingerprints], "error"}."""
+    """The other systems, the keys each has, and whether it has this one's trusted certificate:
+    {"id", "name", "keys": [fingerprints], "certificate", "error"}."""
     out: list[Json] = []
     with others() as systems:
         for folder, root in systems:
-            found: Json = {"id": folder, "name": system_name(root, folder), "keys": [], "error": None}
+            found: Json = {"id": folder, "name": system_name(root, folder), "keys": [], "certificate": has(root), "error": None}
             try:
                 found["keys"] = [m for m in map(_mark, _read(_ssh_dir(root))) if m]
             except (OSError, ValueError) as e:

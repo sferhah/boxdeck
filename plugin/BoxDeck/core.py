@@ -280,13 +280,14 @@ class Controller(object):
 
     # ------------------------------------------------------------ service handling
 
-    def _check_free(self) -> None:
+    def _check_free(self, viewers: bool = True) -> None:
+        """Busy if something would be disturbed. viewers: whether somebody watching counts."""
         if self.busy():
             raise Busy("Another job is running: %s" % self.current_job().kind)
         rt = getattr(self.session.nav, "RecordTimer", None)
         if rt and rt.isRecording():
             raise Busy("A recording is in progress")
-        if self.active_streams:
+        if viewers and self.active_streams:
             raise Busy("A channel is being watched in a browser: stop it first")
         if self.signal is not None and self.signal.probing:
             raise Busy("The dish signal is being measured (a few seconds): try again shortly")

@@ -360,6 +360,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
         <div class="row"><label class="tick"><input type="checkbox" id="img-boxdeck" checked> Put BoxDeck in it, to come back from there</label></div>
         <div class="row"><label class="tick"><input type="checkbox" id="img-samepass" checked> Use this image's root password in it</label></div>
         <div class="row"><label class="tick"><input type="checkbox" id="img-keys" checked> Put this system's SSH keys in it</label></div>
+        <div class="row"><label class="tick"><input type="checkbox" id="img-cert" checked> Put this system's HTTPS certificate in it</label></div>
       </div>
       <div class="row" id="img-back-row"><label class="tick"><input type="checkbox" id="img-back" checked> <span id="img-back-text"></span></label></div>
       <div class="row" id="img-confirm-row"><label><span data-t>Type <b id="img-confirm-name"></b></span> <input type="text" id="img-confirm" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
@@ -418,7 +419,8 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <div class="row"><label>Internet name <input type="text" id="cert-name" placeholder="myhome.example.org" autocapitalize="none" spellcheck="false"></label>
         <button id="cert-get" onclick="setCertificate(true)">Get the certificate</button></div>
     </div>
-    <div class="row" id="cert-stop-row" hidden><button class="secondary" onclick="setCertificate(false)">Stop using it</button></div>
+    <p class="msg" id="cert-elsewhere" hidden></p>
+    <div class="row" id="cert-stop-row" hidden><button class="secondary" id="cert-copy" onclick="copyCertificate()" hidden></button><button class="secondary" onclick="setCertificate(false)">Stop using it</button></div>
     <div class="msg" id="cert-msg" role="status"></div>
     <h3 class="part">Logins</h3>
     <div class="row"><button class="secondary" id="sec-logout" hidden onclick="logout(false)">Log out</button>
@@ -1476,6 +1478,7 @@ function renderSystems() {
     const button = (what, text, cls) => el('button', Object.assign({ class: cls, onclick: () => openImageForm({ what, slot: s }) }, busy ? { disabled: '' } : {}), text);
     const buttons = [];
     if (s.running) {
+      if (s.returns_to) buttons.push(el('button', Object.assign({ onclick: () => keepSystem(s) }, busy ? { disabled: '' } : {}), T`Keep this system`));
       const power = (what, text, title) => el('button', Object.assign({ class: 'secondary', title, onclick: () => setPower(what) }, busy ? { disabled: '' } : {}), text);
       buttons.push(power('restart', T`Restart`, T`Restart the whole receiver`),
         img.standby ? power('wake', T`Wake up`, T`Turn the TV picture on`) : power('standby', T`Standby`, T`Turn the TV picture off; BoxDeck keeps working`));
@@ -1491,6 +1494,13 @@ function renderSystems() {
   }));
   document.getElementById('img-room').textContent = T`${fmtSize(d.free)} free of ${fmtSize(d.total)}. The running image and the next to start can't be removed or replaced.`;
   document.getElementById('img-save').disabled = busy;
+}
+async function keepSystem(s) {  // it was started for a try: no going back any more
+  try {
+    await withPassword(T`Keep ${s.name}? The receiver will no longer go back to ${s.returns_to}. Nothing restarts now.`, T`Keep this system`, false,
+      async password => { img.data = await api('images/keep', { id: s.id, password }); });
+    showError(null); renderSystems();
+  } catch (e) { showError(e); }
 }
 async function setPower(what) {
   const next = img.data.slots.find(s => s.next);
@@ -1640,7 +1650,7 @@ async function saveImage(event) {
       return;
     }
     if (what === 'install') {
-      body.root_password = document.getElementById('img-samepass').checked; body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked;
+      body.root_password = document.getElementById('img-samepass').checked; body.keys = document.getElementById('img-keys').checked; body.boxdeck = document.getElementById('img-boxdeck').checked; body.certificate = document.getElementById('img-cert').checked;
       if (from !== 'file') body.url = v('img-' + from);
     }
     let job;
@@ -1736,14 +1746,18 @@ let keyForm = null;  // {what: 'add'}, or {what: 'remove' or 'install', key}; di
 let images = [];     // the receiver's other systems (multiboot), with the fingerprints of their keys
 async function loadImages() {
   try { images = (await api('security/images')).images; } catch (e) { images = []; }
-  if (sec) renderKeys();
+  if (sec) { renderKeys(); renderCertificate(); }
 }
 const names = list => list.map(i => i.name).join(', ');
 const missing = k => images.filter(i => !i.error && !i.keys.includes(k.fingerprint));
+function elsewhere(list, has) {
+  const on = list.filter(has), off = list.filter(i => !has(i));
+  return [on.length ? T`Also on ${names(on)}.` : '', off.length ? T`Not on ${names(off)}.` : ''].filter(Boolean).join(' ');
+}
+const installOn = list => list.length === 1 ? T`Install on ${names(list)}` : T`Install on the other systems`;
 function keyElsewhere(k) {  // where else this key opens the receiver
-  const known = images.filter(i => !i.error), on = known.filter(i => i.keys.includes(k.fingerprint)), off = known.filter(i => !on.includes(i));
-  if (!known.length) return '';
-  return el('div', { class: 'msg' }, [on.length ? T`Also on ${names(on)}.` : '', off.length ? T`Not on ${names(off)}.` : ''].filter(Boolean).join(' '));
+  const known = images.filter(i => !i.error);
+  return known.length ? el('div', { class: 'msg' }, elsewhere(known, i => i.keys.includes(k.fingerprint))) : '';
 }
 function renderKeys() {
   const keys = sec.ssh_keys, can = sec.root_password === 'set';
@@ -1751,7 +1765,7 @@ function renderKeys() {
     el('td', {}, el('b', {}, k.name || T`No name`), ' ', el('span', { class: 'tag' }, k.type.replace(/^ssh-|-sha2-.*/g, '')),
       el('div', { class: 'msg', style: 'word-break:break-all' }, k.fingerprint), keyElsewhere(k)),
     el('td', { style: 'text-align:end' }, can && missing(k).length
-      ? el('button', { class: 'secondary', onclick: () => openKeyForm({ what: 'install', key: k }) }, missing(k).length === 1 ? T`Install on ${names(missing(k))}` : T`Install on the other systems`) : '', ' ',
+      ? el('button', { class: 'secondary', onclick: () => openKeyForm({ what: 'install', key: k }) }, installOn(missing(k))) : '', ' ',
       can ? el('button', { class: 'danger', onclick: () => openKeyForm({ what: 'remove', key: k }) }, T`Remove`) : '')))
     : [el('tr', {}, el('td', { class: 'msg' }, can ? T`No key yet.` : T`No key yet. Adding one needs a root password first.`))]));
   document.getElementById('key-open-row').hidden = !can || !!keyForm;
@@ -1815,6 +1829,11 @@ function renderCertificate() {
   document.getElementById('cert-target').textContent = T`${sec.box_address || T`the receiver`}, port ${sec.tls.port}`;
   document.getElementById('cert-form').hidden = !!(c.name && c.expires);
   document.getElementById('cert-stop-row').hidden = !c.name || c.busy;
+  const inUse = c.name && c.expires && images.length, without = images.filter(i => !i.certificate), copy = document.getElementById('cert-copy');
+  document.getElementById('cert-elsewhere').hidden = !inUse;
+  document.getElementById('cert-elsewhere').textContent = inUse ? elsewhere(images, i => i.certificate) : '';
+  copy.hidden = !inUse || !without.length || sec.root_password !== 'set';
+  copy.textContent = installOn(without);
   document.getElementById('cert-get').disabled = c.busy;
   if (!name.value) name.value = c.attempt || (!sec.inside && /[a-z]/i.test(location.hostname) ? location.hostname : '');
   msg.className = c.error ? 'msg bad' : 'msg';
@@ -1843,6 +1862,20 @@ async function setCertificate(on) {
     document.getElementById('cert-token').value = '';
     renderSecurity(); }
   catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+}
+async function copyCertificate() {
+  const msg = document.getElementById('cert-msg'), without = images.filter(i => !i.certificate);
+  try {
+    let answer;
+    if (!await withPassword(T`Install this certificate on ${names(without)}?`, installOn(without), false, async password => {
+      answer = await api('security/certificate', { images: true, password });
+    })) return;
+    sec = answer;
+    await loadImages();
+    const done = answer.images.filter(i => i.done), failed = answer.images.filter(i => i.error);
+    msg.className = failed.length ? 'msg bad' : 'msg ok';
+    msg.textContent = (done.length ? T`The certificate is installed on ${names(done)}.` : T`Nothing to install.`) + failed.map(i => ` ${i.name}: ${tr(i.error)}.`).join('');
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
 }
 function secChanged() {
   const on = document.getElementById('sec-lan').checked;

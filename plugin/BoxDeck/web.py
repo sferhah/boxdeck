@@ -90,7 +90,11 @@ class Api(resource.Resource):
         route = (method, path)
         if route[1] in ("login", "logout", "logout/all", "session", "security", "security/certificate", "security/password",
                         "security/keys", "security/images"):
-            from . import auth
+            from . import auth, viewers
+            if route == ("POST", "login") and str(body.get("username") or "root") != "root":  # one who only watches
+                return viewers.login(request, str(body["username"]), str(body.get("password") or ""))
+            if viewers.is_viewer(request) and route in (("GET", "session"), ("POST", "logout")):
+                return viewers.session(request) if method == "GET" else viewers.logout(request)
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
             if route == ("GET", "session"):  # for the login page: already logged in, or no need?
@@ -134,6 +138,10 @@ class Api(resource.Resource):
                 return dict(self.security(request), images=results)
             if route == ("POST", "security/certificate"):  # {"name", "check": "port" or "duckdns", "token"}; name "" to stop
                 from . import acme
+                if body.get("images") is True:  # copy it to the receiver's other systems; and "password"
+                    from . import certs
+                    auth.confirm(request, str(body.get("password") or ""))
+                    return dict(self.security(request), images=certs.install())
                 if not body.get("name"):
                     acme.forget()
                 elif not TLS["listening"]:
@@ -160,11 +168,13 @@ class Api(resource.Resource):
                 auth.confirm(request, str(body.get("password") or ""))
                 if path == "images/start":  # {"id", "back": bool}: restart into it
                     return images.start(str(body.get("id")), body.get("back") is not False)
+                if path == "images/keep":  # {"id"}: the running one no longer goes back to the one before
+                    return images.keep(str(body.get("id")))
                 if path == "images/upload":  # {"size"}: then POST /upload?token=...&at=... with the pieces
                     return images.open_upload(int(body["size"]))
                 if path == "images/remove":  # {"id", "confirm": its name}
                     return {"job": images.remove(body).to_dict()}
-                if path == "images/install":  # {"id", "confirm", "url" or "upload": token, "keys", "boxdeck", "root_password"}
+                if path == "images/install":  # {"id", "confirm", "url" or "upload": token, "keys", "boxdeck", "root_password", "certificate"}
                     return {"job": images.install(body).to_dict()}
         if route[1].startswith("signal"):
             if ctl.signal is None:
@@ -230,11 +240,13 @@ class Api(resource.Resource):
         if route == ("GET", "job"):
             return {"job": ctl.job.to_dict() if ctl.job else None}
         if route == ("GET", "bouquets"):
-            from . import watch
-            return watch.bouquets()
+            from . import viewers, watch
+            viewer = viewers.profile_of(request)
+            return viewers.bouquets(viewer) if viewer else watch.bouquets()
         if route == ("GET", "channels"):
-            from . import watch
-            return watch.channels(body["bouquet"])
+            from . import viewers, watch
+            viewer = viewers.profile_of(request)
+            return viewers.channels(viewer, body["bouquet"]) if viewer else watch.channels(body["bouquet"])
         if route == ("GET", "epg"):
             from . import watch
             return watch.epg(body["ref"])
@@ -242,8 +254,8 @@ class Api(resource.Resource):
             from . import watchlog
             return watchlog.report()
         if route == ("GET", "qualities"):
-            from . import watch
-            return {"qualities": [dict(v, id=k) for k, v in watch.QUALITIES.items()]}
+            from . import viewers
+            return viewers.qualities(viewers.profile_of(request))
         if route == ("POST", "detect"):
             return {"job": ctl.start_detect(body.get("tuners"), apply=body.get("apply", False),
                                             ports=body.get("ports")).to_dict()}
@@ -586,11 +598,14 @@ PAGES = {b"", b"index.html", b"watch", b"remote"}  # sent to the login page; the
 def guard(path: bytes, request: Request, prefix: str) -> Any:
     """The resource that answers instead, when this client may not use path (the first part of
     the address; the rest is in request.postpath), or None. prefix: where the plugin is mounted."""
-    from . import auth
+    from . import auth, viewers
     if path in OPEN_PATHS:
         return None
     why = auth.refusal(request)
     login_page = path == b"login" or (path == b"api" and request.postpath[:1] in ([b"login"], [b"session"]))
+    if why != "https" and viewers.is_viewer(request):  # only what they may, even where no password is asked
+        good = login_page or (path == b"api" and request.postpath == [b"logout"])
+        return None if good or (viewers.may(path, request) and viewers.profile_of(request)) else Refusal("login", path, prefix)
     if why is None or (why == "login" and login_page):
         return None
     return Refusal(why, path, prefix)

@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 from boxstubs import ROOT_PASSWORD, FakeBox, FakeContainer, FakeSession, Request
-from BoxDeck import core, images, slots, sshkeys, web
+from BoxDeck import certs, core, images, slots, sshkeys, web
 
 DEVICE = "/dev/mmcblk0p23"
 INFO = "displaydistro='%s'\nimageversion='%s'\nmodel='boxpro'\nmachinebuild='maker4k'\nimagedir='boxpro'\n"
@@ -301,6 +301,34 @@ class Starting(Systems):
         self.assertFalse([p for p in slots.RETURN_FILES if self.there("linuxrootfs1/" + p)])
         self.assertEqual(self.next(), "linuxrootfs1")
 
+    def keep(self, n=2, **more):
+        return self.api("POST", "images/keep", dict({"id": "linuxrootfs%d" % n, "password": ROOT_PASSWORD}, **more))
+
+    def test_keep_the_running_system(self):
+        for path in slots.RETURN_FILES:
+            self.put("linuxrootfs2/" + path, "cp STARTUP_LINUX_1 STARTUP")
+        self.set_next(1)  # as the script does at each start
+        proc = os.path.join(self.box.dir, "proc")
+        for pid, line in (("70", "/bin/sh\0/etc/rc3.d/S99boxdeck-return\0start\0"), ("71", "vi\0/etc/init.d/boxdeck-return\0"), ("72", ""), ("net", "x")):
+            os.makedirs(os.path.join(proc, pid))
+            self.write(os.path.join(proc, pid, "cmdline"), line)
+        self.patch(slots, "PROC", proc)
+        killed = []
+        self.patch(os, "kill", lambda pid, sig: killed.append(pid))
+        self.assertEqual(slots.summary()["slots"][1]["returns_to"], "OpenPLi 9.2")
+        self.assertEqual(self.keep(password="wrong")[0], 403)
+        self.assertEqual(self.keep(1)[0], 400)  # not the running one
+        self.assertEqual((self.next(), killed), ("linuxrootfs1", []))
+        FakeSession.opened.clear()
+        code, d = self.keep()
+        self.assertEqual((code, d["slots"][1]["returns_to"], d["slots"][1]["next"]), (200, None, True))
+        self.assertFalse([p for p in slots.RETURN_FILES if self.there("linuxrootfs2/" + p)])
+        self.assertEqual((self.next(), killed, FakeSession.opened), ("linuxrootfs2", [70], []))
+
+    def test_not_kept_while_something_runs(self):
+        core.controller().job = core.Job("scan", {})
+        self.assertEqual(self.keep()[0], 409)
+
     def test_refused(self):
         self.assertEqual(self.start(password="wrong")[0], 403)
         self.assertEqual(self.start(2)[0], 400)
@@ -336,6 +364,12 @@ class Starting(Systems):
             self.assertEqual(self.api("POST", "power", {"do": "restart"})[0], 409)
         self.assertEqual(self.next(), "linuxrootfs2")
         self.assertIsNotNone(screen)
+
+    def test_somebody_watching_is_no_obstacle(self):
+        core.controller().active_streams = 1
+        self.assertEqual(self.start()[0], 200)
+        with self.assertRaises(core.Busy):
+            core.controller()._check_free()  # still one for a scan
 
     def test_not_while_something_runs(self):
         core.controller().job = core.Job("scan", {})
@@ -411,9 +445,13 @@ class Installing(Systems):
     def test_replace_with_extras(self):
         os.makedirs(sshkeys.SSH_DIR)
         self.write(sshkeys._path(), KEY + "\n")
+        self.patch(certs, "FOLDER", self.box.dir)
+        for name in certs.OWN:
+            self.write(os.path.join(self.box.dir, name), name)
         self.put("linuxrootfs3/etc/old", "")
-        code, line = self.install(3, image(), keys=True, boxdeck=True, root_password=True)
-        self.assertEqual((code, line), (0, "@done NewOS 1.0 is installed, with BoxDeck, your root password, your SSH keys"), self.out)
+        code, line = self.install(3, image(), keys=True, boxdeck=True, root_password=True, certificate=True)
+        self.assertEqual((code, line), (0, "@done NewOS 1.0 is installed, with BoxDeck, your root password, your SSH keys, your HTTPS certificate"), self.out)
+        self.assertEqual(self.read("linuxrootfs3/etc/enigma2/" + certs.OWN[0]), certs.OWN[0])
         self.assertFalse(self.there("linuxrootfs3/etc/old"))
         self.assertEqual(self.read("linuxrootfs3/home/root/.ssh/authorized_keys"), KEY + "\n")
         self.assertTrue(self.there("linuxrootfs3/%s/web/index.html" % slots.PLUGIN_PLACE))

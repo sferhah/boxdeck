@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../logins.dart';
 import '../models.dart';
 import '../watch.dart';
 import 'logo.dart';
@@ -7,9 +8,10 @@ import 'theme.dart';
 
 /// The favourites lists, on the left.
 class ListsPanel extends StatefulWidget {
-  const ListsPanel(this.watch, {super.key, required this.onDisconnect});
+  const ListsPanel(this.watch, this.place, {super.key, required this.onSwitch});
   final WatchController watch;
-  final VoidCallback onDisconnect;
+  final Place place;
+  final VoidCallback onSwitch;
 
   @override
   State<ListsPanel> createState() => _ListsPanelState();
@@ -59,12 +61,6 @@ class _ListsPanelState extends State<ListsPanel> {
                 color: watch.showLog ? Look.accent : Look.faint,
                 tooltip: watch.showLog ? 'Hide the log' : 'Show the log',
               ),
-              IconButton(
-                onPressed: widget.onDisconnect,
-                icon: const Icon(Icons.settings_input_antenna_rounded, size: 18),
-                color: Look.faint,
-                tooltip: 'Receiver: ${watch.api.base.host}',
-              ),
             ]),
           ),
           Expanded(
@@ -76,9 +72,33 @@ class _ListsPanelState extends State<ListsPanel> {
               itemBuilder: (_, i) => _row(watch.bouquets[i]),
             ),
           ),
+          _who(),
         ]),
       );
   }
+
+  /// Who watches where; a click changes it.
+  Widget _who() => Tooltip(
+        message: 'Another user or receiver',
+        child: InkWell(
+          onTap: widget.onSwitch,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 11, 14, 12),
+            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Look.line))),
+            child: Row(children: [
+              Icon(widget.place.user.isEmpty ? Icons.tv_rounded : Icons.person_rounded, color: Look.accent, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Line(widget.place.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  Line(widget.place.host, style: const TextStyle(fontSize: 11.5, color: Look.faint)),
+                ]),
+              ),
+              const Icon(Icons.swap_horiz_rounded, size: 18, color: Look.muted),
+            ]),
+          ),
+        ),
+      );
 
   Widget _row(Bouquet b) {
     final chosen = b.file == watch.list;

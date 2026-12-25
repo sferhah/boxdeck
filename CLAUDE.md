@@ -118,7 +118,8 @@ router forwards external TCP 8443 to it; the user's DDNS name is in the router, 
 (any private address, the user's VPN 10.6.0.x included) it is optional, off by default (Security
 screen). IPTV addresses keep their profile logins; logos and icons stay open. API POSTs must be
 JSON with no foreign Origin (CSRF); without a login the Host must be an IP or local name (DNS
-rebinding). Keep this rule for every new page or action: it goes through `guard()` in `web.py`
+rebinding). Since 2026-12-25 IPTV profiles are also users of the app who can only watch (the user's request,
+`viewers.py`): a cookie of their own, never root's, and only what `viewers.MAY` lists. Keep this rule for every new page or action: it goes through `guard()` in `web.py`
 unless it is in `OPEN_PATHS`. Testing "outside" for real needs the VPN off (over the VPN the
 public address is reached through the tunnel, as inside).
 

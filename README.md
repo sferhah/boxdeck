@@ -298,12 +298,13 @@ root's password with HTTP Basic (user `root`).
 | `GET images` | The systems the receiver holds: `supported`, `slots` (`id`, `name`, `state`, `size`, `running`, `next`, `locked`: why it can't be changed), `free`. Those that change something need `"password"` (root's) |
 | `GET images/catalog` | Images to download for this receiver; ask again while `busy` |
 | `GET images/page`, `POST images/page` | The images a web page links to (`url`, `images` with `maker`, `name`, `backup`, `hidden`: how many more name no model of this receiver); `{"url":"https://..."}` chooses the page. Ask again while `busy`; needs no root password |
+| `POST images/keep` | `{"id":"linuxrootfs1"}`: the running system, started for a try, no longer goes back |
 | `POST images/start` | `{"id":"linuxrootfs1","back":true}` restarts the receiver into it; `back`: return at its next restart, or without network |
 | `POST images/remove` | `{"id":...,"confirm":"its name"}` deletes it; starts a job |
-| `POST images/install` | `{"id":...,"confirm":"name of the one replaced","url":"https://...","keys":true,"boxdeck":true,"root_password":true}`, or `"upload":token` for `url`; starts a job |
+| `POST images/install` | `{"id":...,"confirm":"name of the one replaced","url":"https://...","keys":true,"boxdeck":true,"root_password":true,"certificate":true}`, or `"upload":token` for `url`; starts a job |
 | `POST images/upload` | `{"size":bytes}` gives a `token`; then `POST /upload?token=...&at=OFFSET` with each piece (`application/octet-stream`) |
 | `GET security/images` | The receiver's other systems (multiboot): `id`, `name`, and the fingerprints of their `keys` |
-| `POST security/certificate` | `{"name": "myhome.example.org", "check": "port"}` (or `"check": "duckdns", "token": "…"`) asks Let's Encrypt for a trusted certificate, in the background: `GET security`'s `certificate` tells how it goes (`busy`, `error`, `name`, `expires`). `{"name": ""}` stops using it. With `"test": true`, a rehearsal on Let's Encrypt's test service: nothing is kept (`tested`) |
+| `POST security/certificate` | `{"name": "myhome.example.org", "check": "port"}` (or `"check": "duckdns", "token": "…"`) asks Let's Encrypt for a trusted certificate, in the background: `GET security`'s `certificate` tells how it goes (`busy`, `error`, `name`, `expires`). `{"name": ""}` stops using it. With `"test": true`, a rehearsal on Let's Encrypt's test service: nothing is kept (`tested`). `{"images": true, "password": "…"}` copies the certificate in use to the receiver's other systems |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 401 (log in first: `"login": true`),
 403 (outside over plain HTTP, wrong password, or another site's page), 409 (busy), 415 (not JSON),
@@ -342,11 +343,19 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
   on the screen and is tried again 12 hours later. By any other name or address, BoxDeck's own
   certificate is used. The name appears in public certificate lists. Files:
   `/etc/enigma2/boxdeck-acme.pem` and `boxdeck-acme.key` (root only).
+  On a receiver with several systems (images), each has its own: the screen can install this one on the
+  others (`certs.py`; with the root password), and each then renews it by itself while it runs.
 - Logging in (the login page, `/login`) gives a cookie for 30 days (HttpOnly, SameSite=Strict,
   Secure over HTTPS). Logins are kept in `/etc/enigma2/boxdeck-sessions.json` (hashed; root only),
   so they survive TV interface restarts, and end when the root password changes. 5 wrong passwords
   from one address lock it out for 15 minutes. The password is checked against `/etc/shadow`
   (SHA-512 crypt, written in `auth.py` since the box's Python has no `crypt` module).
+- Users who only watch (`viewers.py`): an IPTV profile's name and password also open the BoxDeck app (`app/`). Such a
+  user gets the profile's lists and qualities, the guide and the streams; every other address of the page and API
+  refuses them, even inside the home network. They are not accounts of the box: no SSH. From outside, HTTPS only,
+  like root. The login lasts 30 days, and ends when the profile is deleted or gets another name or password
+  (`/etc/enigma2/boxdeck-viewers.json`, hashed). `POST login` with `{"username": "…", "password": "…"}` gives it.
+  The lists are what the user is shown, not a lock on the other channels.
 - The Security screen can change the root password, which SSH, FTP and telnet use too. It always asks
   for the current one, even inside. New boxes often have none: the screen then says so and lets you
   set the first one, from inside the home network only. Changing it ends every other login. A lost
@@ -376,7 +385,8 @@ asks for the root password; deleting a system also asks for its name.
   and restarts the receiver. By default a small script (`return.sh`, `/etc/init.d/boxdeck-return` there)
   is put in it: its next restart comes back to the image you left, and it comes back by itself after 5
   minutes without reaching the router. Untick it to stay there; `touch /etc/boxdeck-stay` in that image
-  stops the automatic restart.
+  stops the automatic restart. Once in that image, **Keep this system** (on its line) removes the script and
+  makes it the one that starts from now on; nothing restarts.
 - The running image has **Restart** (the whole receiver, into the image set to start next) and **Standby**
   or **Wake up**. BoxDeck keeps working in standby. Deep standby isn't offered: nothing on the network could
   start the receiver again.
@@ -389,7 +399,7 @@ asks for the root password; deleting a system also asks for its name.
   first: checksums, the receiver it is made for, its kernel, that no file would land outside its folder,
   and the room it needs. If there is room for both, the new system is unpacked beside the old one, which
   is deleted only then. The kernel is written last and read back. The page can put BoxDeck, this
-  system's root password (its hash) and its SSH keys in the new one. It can be cancelled until something is deleted.
+  system's root password (its hash), its SSH keys and its HTTPS certificate in the new one. It can be cancelled until something is deleted.
 - The running image and the next one to start can't be removed or replaced. Nor can one whose kernel
   partition isn't exactly the one its `STARTUP_LINUX_N` reads. A removal or installation cut short (a
   power cut) leaves the place marked "Unfinished": it can't be started, only installed again or removed.

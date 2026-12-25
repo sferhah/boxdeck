@@ -1,55 +1,181 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../logins.dart';
 import 'theme.dart';
 
-/// The first screen: where the receiver is.
+/// Who watches, and on which receiver: those known here, one click each, and a form for another one.
 class ConnectPage extends StatefulWidget {
-  const ConnectPage({super.key, required this.address, required this.onConnected});
-  final String address;
-  final void Function(Uri base) onConnected;
+  const ConnectPage(this.logins, {super.key, this.again, required this.onConnected});
+  final Logins logins;
+
+  /// Whom the receiver turned away (the login ended, its certificate changed): connects at once, to ask what is missing.
+  final Place? again;
+  final void Function(Place place) onConnected;
 
   @override
   State<ConnectPage> createState() => _ConnectPageState();
 }
 
 class _ConnectPageState extends State<ConnectPage> {
-  late final _address = TextEditingController(text: widget.address);
+  final _address = TextEditingController(), _user = TextEditingController(), _password = TextEditingController();
+  final _passwordFocus = FocusNode(), _question = GlobalKey();
   String? _error;
   bool _busy = false;
+  late bool _form = widget.logins.places.isEmpty;
+
+  /// The fingerprint of a certificate to accept or not.
+  String? _certificate;
+
+  @override
+  void initState() {
+    super.initState();
+    final again = widget.again;
+    if (again != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(again));
+  }
 
   @override
   void dispose() {
-    _address.dispose();
+    for (final c in [_address, _user, _password, _passwordFocus]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _connect() async {
-    final base = parseAddress(_address.text);
-    if (base == null) return setState(() => _error = 'Type an address such as 192.168.1.20');
+  void _edited(String _) {
+    if (_certificate == null && _error == null) return;
+    setState(() => _certificate = _error = null);
+  }
+
+  Place? _typed() {
+    final base = parseAddress(_address.text), user = _user.text.trim();
+    return base == null ? null : Place(base, user == 'root' ? '' : user);
+  }
+
+  Future<void> _submit() async {
+    final place = _typed();
+    if (place == null) return setState(() => _error = 'Type an address such as 192.168.1.20');
+    await _connect(place, _password.text);
+  }
+
+  Future<void> _trust(String fingerprint) async {
+    final place = _typed();
+    if (place == null) return;
+    await widget.logins.trust(place.base, fingerprint);
+    if (mounted) await _submit();
+  }
+
+  Future<void> _connect(Place place, [String password = '']) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
-      _error = null;
+      _error = _certificate = null;
     });
-    final api = BoxDeckApi(base);
-    String? error;
+    final api = widget.logins.api(place);
+    String? error, certificate;
+    var ask = false;
     try {
-      final session = await api.get('api/session');
-      if (session['login_needed'] == true && session['logged_in'] != true) {
-        error = 'This receiver asks for a password. The app can\'t log in yet: that comes next.';
+      ask = await api.loginNeeded();
+      if (ask && password.isNotEmpty) {
+        await api.login(password);
+        await widget.logins.save(place, api.token!);
+        ask = false;
+      } else if (ask) {
+        error = place.user.isEmpty ? 'This receiver asks for root\'s password (the one used for SSH)' : 'Type the password of ${place.user}';
       }
     } on ApiError catch (e) {
       error = e.message;
+      certificate = e.certificate;
+      ask = e.status == 403;
     } finally {
       api.close();
     }
     if (!mounted) return;
-    if (error == null) return widget.onConnected(base);
+    if (error == null) return widget.onConnected(place);
     setState(() {
       _busy = false;
       _error = error;
+      _certificate = certificate;
+      if (ask || certificate != null) {
+        _form = true;
+        _address.text = place.base.isScheme('https') ? '${place.base.scheme}://${place.host}' : place.host;
+        _user.text = place.user;
+      }
+    });
+    if (certificate != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final shown = _question.currentContext;
+        if (shown != null) Scrollable.ensureVisible(shown, alignment: 1);
+      });
+    }
+    if (ask) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _passwordFocus.requestFocus();
+        _password.selection = TextSelection(baseOffset: 0, extentOffset: _password.text.length);
+      });
+    }
+  }
+
+  Future<void> _forget(Place place) async {
+    setState(() => _busy = true);
+    await widget.logins.forget(place);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _form = _form || widget.logins.places.isEmpty;
     });
   }
+
+  Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus}) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: text,
+          focusNode: focus,
+          autofocus: text == _address,
+          enabled: !_busy,
+          obscureText: secret,
+          enableSuggestions: false,
+          autocorrect: false,
+          onChanged: _edited,
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            hintStyle: const TextStyle(color: Look.faint),
+            filled: true,
+            fillColor: Look.raised,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+          ),
+        ),
+      );
+
+  Widget _known(Place p) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: Look.raised,
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            enabled: !_busy,
+            onTap: () => _connect(p),
+            leading: Icon(p.user.isEmpty ? Icons.tv_rounded : Icons.person_rounded, color: Look.accent),
+            title: Text(p.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(p.host, style: const TextStyle(color: Look.muted, fontSize: 12.5)),
+            trailing: IconButton(
+                onPressed: _busy ? null : () => _forget(p), tooltip: 'Log out and forget', icon: const Icon(Icons.close_rounded, size: 18), color: Look.faint),
+          ),
+        ),
+      );
+
+  Widget _trustBox(String fingerprint) => Column(key: _question, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Compare it with the fingerprint on BoxDeck\'s Security screen, from the home network. Trust it only if they are the same:',
+            textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 13, height: 1.45)),
+        const SizedBox(height: 10),
+        SelectableText(fingerprint, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Consolas', fontSize: 12.5, height: 1.5)),
+        const SizedBox(height: 12),
+        OutlinedButton(onPressed: () => _trust(fingerprint), child: const Text('They are the same: trust it')),
+      ]);
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -57,41 +183,46 @@ class _ConnectPageState extends State<ConnectPage> {
           decoration: const BoxDecoration(
               gradient: RadialGradient(center: Alignment(0, -.5), radius: 1.1, colors: [Color(0xFF17233A), Look.back])),
           child: Center(
-            child: SizedBox(
-              width: 380,
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
-                const SizedBox(height: 20),
-                const Text('BoxDeck', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                const Text('Your receiver\'s address on the home network', textAlign: TextAlign.center, style: TextStyle(color: Look.muted)),
-                const SizedBox(height: 28),
-                TextField(
-                  controller: _address,
-                  autofocus: true,
-                  enabled: !_busy,
-                  onSubmitted: (_) => _connect(),
-                  textAlign: TextAlign.center,
-                  decoration: InputDecoration(
-                    hintText: '192.168.1.20',
-                    hintStyle: const TextStyle(color: Look.faint),
-                    filled: true,
-                    fillColor: Look.raised,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 30),
+              child: SizedBox(
+                width: 380,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
+                  const SizedBox(height: 16),
+                  const Text('BoxDeck', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 26),
+                  for (final p in widget.logins.places) _known(p),
+                  if (!_form)
+                    TextButton.icon(
+                        onPressed: _busy ? null : () => setState(() => _form = true),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Another user or receiver'))
+                  else ...[
+                    if (widget.logins.places.isNotEmpty) const SizedBox(height: 14),
+                    _field(_address, 'Receiver', '192.168.1.20, or https://… from outside'),
+                    _field(_user, 'User', 'Empty: everything'),
+                    _field(_password, 'Password', 'If the receiver asks for one', secret: true, focus: _passwordFocus),
+                    const Text('A user is one of BoxDeck\'s IPTV profiles, and can only watch. Without a user, the password is root\'s.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                      child: const Text('Connect'),
+                    ),
+                  ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
+                    child: Center(
+                        child: _busy
+                            ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Look.bad, fontSize: 13))),
                   ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _busy ? null : _connect,
-                  style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                  child: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Connect'),
-                ),
-                SizedBox(
-                  height: 64,
-                  child: Center(child: Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Look.bad, fontSize: 13))),
-                ),
-              ]),
+                  if (_certificate case final print?) _trustBox(print),
+                ]),
+              ),
             ),
           ),
         ),

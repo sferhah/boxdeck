@@ -7,8 +7,10 @@ environment:
   sdk: ^3.14.4
 
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^11.2.0
   fvp: ^0.41.0
   material_ui: ^1.14.0
   media_kit: ^1.2.6

@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import struct
 import subprocess
@@ -41,6 +42,7 @@ BOOT = "/boot"
 BOOT_PARTITION = "bootoptions"  # the boot partition's name, for systems that don't mount it
 SYS_BLOCK = "/sys/class/block"
 MEMINFO = "/proc/meminfo"
+PROC = "/proc"
 SHADOW = "/etc/shadow"  # the running system's passwords, as hashes
 WORK = "/tmp/boxdeck-image"  # the image file while it is checked and unpacked
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -410,6 +412,30 @@ def _drop_return(root: str) -> None:
             os.unlink(os.path.join(root, path))
 
 
+def _stop_return() -> None:
+    """End the running system's return script: deleted, it would still watch the network and go back."""
+    for pid in filter(str.isdigit, os.listdir(PROC)):
+        try:
+            with open(os.path.join(PROC, pid, "cmdline"), "rb") as f:
+                words = f.read().decode("utf-8", "replace").rstrip("\0").split("\0")
+            if words[-1] == "start" and any(w.endswith("boxdeck-return") for w in words):
+                os.kill(int(pid), signal.SIGTERM)
+        except OSError:  # it ended meanwhile
+            pass
+
+
+def keep(folder: str) -> str:
+    """The running system was started for a try: stay with it. Gives its name."""
+    with layout() as l:
+        if folder != l.mine or folder not in l.entries:
+            raise Failed("No such system: reload the page")
+        _set_next(l, folder)  # its script made the other one the next at each start
+        _drop_return(l.path(folder))
+        _stop_return()
+        log("images: %s is kept: it no longer goes back" % folder)
+        return l.name(folder)
+
+
 def _inside(root: str, path: str) -> str:
     """The path of a file to write in another system; Failed if a link leads out of that system:
     followed from here, it would change this one."""
@@ -763,7 +789,7 @@ def copy_password(root: str) -> bool:
     return True
 
 
-def _extras(root: str, keys: bool, boxdeck: bool, password: bool) -> list[str]:
+def _extras(root: str, keys: bool, boxdeck: bool, password: bool, certificate: bool) -> list[str]:
     """What the new system gets from the running one; a failure here doesn't spoil the installation."""
     added = []
 
@@ -785,10 +811,14 @@ def _extras(root: str, keys: bool, boxdeck: bool, password: bool) -> list[str]:
     if keys:
         from . import sshkeys
         attempt("your SSH keys", lambda: sshkeys.copy_to(root))
+    if certificate:
+        from . import certs
+        attempt("your HTTPS certificate", lambda: certs.copy_to(root))
     return added
 
 
-def install(folder: str, source: str, models: set[str], keys: bool, boxdeck: bool, password: bool, progress: Progress) -> str:
+def install(folder: str, source: str, models: set[str], keys: bool, boxdeck: bool, password: bool, certificate: bool,
+            progress: Progress) -> str:
     """source: an address, or the path of an uploaded file."""
     with layout() as l:  # a mistake shows before a long download
         _changeable(l, folder)
@@ -800,12 +830,12 @@ def install(folder: str, source: str, models: set[str], keys: bool, boxdeck: boo
     try:
         with zipfile.ZipFile(path) as image:
             package = Package(image, models, progress)
-            return _install(folder, package, keys, boxdeck, password, progress)
+            return _install(folder, package, keys, boxdeck, password, certificate, progress)
     except (zipfile.BadZipFile, tarfile.TarError, EOFError, zlib.error) as e:
         raise Failed("The image file is damaged: %s" % e) from None
 
 
-def _install(folder: str, package: Package, keys: bool, boxdeck: bool, password: bool, progress: Progress) -> str:
+def _install(folder: str, package: Package, keys: bool, boxdeck: bool, password: bool, certificate: bool, progress: Progress) -> str:
     with layout() as l:  # again: time has passed
         _changeable(l, folder)
         root, entry = l.path(folder), l.entries[folder]
@@ -842,7 +872,7 @@ def _install(folder: str, package: Package, keys: bool, boxdeck: bool, password:
             os.rename(stage, root)
             progress.step("Writing its kernel", 92, 95)
             _write_kernel(str(entry["kernel"]), package.kernel)
-            added = _extras(root, keys, boxdeck, password)
+            added = _extras(root, keys, boxdeck, password, certificate)
             progress.step("Making sure everything is written", 95, 100)
             _sync()
             os.unlink(os.path.join(root, UNFINISHED))  # last: only now is it a system
@@ -883,7 +913,8 @@ def main(order: Json) -> int:
             done = remove(str(order["folder"]), progress)
         else:
             done = install(str(order["folder"]), str(order["source"]), set(order.get("models") or []),
-                           bool(order.get("keys")), bool(order.get("boxdeck")), bool(order.get("root_password")), progress)
+                           bool(order.get("keys")), bool(order.get("boxdeck")), bool(order.get("root_password")),
+                           bool(order.get("certificate")), progress)
         _say("done", done)
         return 0
     except Cancelled:

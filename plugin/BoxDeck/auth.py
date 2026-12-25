@@ -10,7 +10,8 @@ The rule, chosen by the user on 2026-12-23:
   could point its own name at the box (DNS rebinding) and use the API.
 Logging in gives a cookie for 30 days. Logins survive TV interface restarts and end when the root
 password changes. Scripts can send the password with HTTP Basic instead. 5 wrong passwords from one
-address lock it out for 15 minutes."""
+address lock it out for 15 minutes.
+Users who only watch have logins of their own, which open nothing else: viewers.py."""
 from __future__ import annotations
 import base64
 import hashlib
@@ -21,7 +22,7 @@ import os
 import secrets
 import subprocess
 import time
-from typing import Any
+from typing import Any, Callable
 
 from .core import Json, log
 
@@ -353,13 +354,18 @@ def locked_for(ip: str) -> int:
 
 def try_password(ip: str, password: str) -> None:
     """Checks root's password for a client; raises Refused if locked out or wrong."""
+    attempt(ip, lambda: check_password(password), "Wrong password")
+
+
+def attempt(ip: str, right: Callable[[], bool], wrong: str) -> None:
+    """A password's check for a client: nothing is even looked at while it is locked out."""
     wait = locked_for(ip)
     if wait:
         raise Refused(429, "Too many wrong passwords: try again in %d minutes" % ((wait + 59) // 60))
-    if not check_password(password):
+    if not right():
         _failures.setdefault(ip, []).append(time.time())
         log("auth: wrong password from %s" % ip)
-        raise Refused(403, "Wrong password")
+        raise Refused(403, wrong)
     _failures.pop(ip, None)
 
 

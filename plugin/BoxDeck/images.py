@@ -256,11 +256,11 @@ def check(path: str, body: Json) -> None:
     """ValueError for a mistake that can be told without the password."""
     if path == "images/upload":
         return
-    found = slots.summary() if path in ("images/start", "images/remove", "images/install") else {"slots": []}
+    found = slots.summary() if path in ("images/start", "images/keep", "images/remove", "images/install") else {"slots": []}
     slot = next((s for s in found["slots"] if s["id"] == body.get("id")), None)
     if slot is None:
         raise ValueError("No such system: reload the page")
-    if path == "images/start":
+    if path in ("images/start", "images/keep"):
         return
     if slot["locked"]:
         raise ValueError("Not touched: %s" % slot["locked"])
@@ -285,7 +285,7 @@ def _source(body: Json) -> str:
 def start(folder: str, back: bool) -> Json:
     """Restart the receiver into another system, Enigma2's own way (as its menu does)."""
     ctl = controller()
-    ctl._check_free()
+    ctl._check_free(viewers=False)  # asked for by the owner: it ends what is watched
     try:
         name = slots.prepare_start(folder, back)
     except Failed as e:
@@ -294,12 +294,23 @@ def start(folder: str, back: bool) -> Json:
     return {"restarting": True, "name": name}
 
 
+def keep(folder: str) -> Json:
+    """Stay with the running system, started for a try. Nothing restarts."""
+    if controller().busy():
+        raise Busy("A %s is running: wait for it to end" % controller().current_job().kind)
+    try:
+        slots.keep(folder)
+    except Failed as e:
+        raise ValueError(str(e)) from None
+    return summary()
+
+
 def power(what: object) -> Json:
     """"restart" the receiver (into the image set to start next), or put it in "standby", or "wake" it."""
     ctl = controller()
     from Screens import Standby
     if what == "restart":
-        ctl._check_free()
+        ctl._check_free(viewers=False)
         _reboot("the next image")
         return {"restarting": True}
     if what == "standby":
@@ -408,7 +419,7 @@ def install(body: Json) -> Job:
     return _begin({"action": "install", "id": folder},
                   {"do": "install", "folder": folder, "source": _source(body), "models": models,
                    "keys": body.get("keys") is True, "boxdeck": body.get("boxdeck") is True,
-                   "root_password": body.get("root_password") is True}, "Installing a system")
+                   "root_password": body.get("root_password") is True, "certificate": body.get("certificate") is True}, "Installing a system")
 
 
 def abort() -> bool:

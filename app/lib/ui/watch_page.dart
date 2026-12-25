@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../logins.dart';
 import '../watch.dart';
 import 'lists.dart';
 import 'log_panel.dart';
@@ -9,9 +10,10 @@ import 'theme.dart';
 import 'window.dart';
 
 class WatchPage extends StatefulWidget {
-  const WatchPage(this.watch, {super.key, required this.onDisconnect});
+  const WatchPage(this.watch, this.place, {super.key, required this.onSwitch});
   final WatchController watch;
-  final VoidCallback onDisconnect;
+  final Place place;
+  final VoidCallback onSwitch;
 
   @override
   State<WatchPage> createState() => _WatchPageState();
@@ -86,7 +88,7 @@ class _WatchPageState extends State<WatchPage> {
             if (_full) return stage;
             return LayoutBuilder(
               builder: (_, size) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SizedBox(width: size.maxWidth < 1150 ? 200 : 244, child: ListsPanel(watch, onDisconnect: widget.onDisconnect)),
+                SizedBox(width: size.maxWidth < 1150 ? 200 : 244, child: ListsPanel(watch, widget.place, onSwitch: widget.onSwitch)),
                 SizedBox(width: size.maxWidth < 1150 ? 300 : 360, child: ChannelsPanel(watch, _search, onFull: () => _setFull(true))),
                 Expanded(child: _picture(stage)),
               ]),

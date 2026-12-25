@@ -28,6 +28,7 @@ watch() {
   bad=0; n=0; was=
   while :; do      # every 30 s
     sleep 30; n=$((n+1))
+    [ -e /etc/init.d/boxdeck-return ] || { say "removed: staying here"; return; }
     [ -e /etc/boxdeck-stay ] && continue
     if online; then
       [ "$was" = up ] || say "router reached"; was=up; bad=0

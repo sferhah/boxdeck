@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api.dart';
+import 'logins.dart';
 import 'players/engine.dart';
 import 'ui/connect_page.dart';
 import 'ui/theme.dart';
@@ -15,7 +15,7 @@ import 'ui/window.dart';
 import 'trace.dart';
 import 'watch.dart';
 
-/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver=ADDRESS, --muted.
+/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver="ADDRESS USER", --muted.
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -36,13 +36,17 @@ Future<void> main(List<String> args) async {
     trace('error: $e\n$stack');
     return true;
   };
+  final logins = Logins(settings);
+  await logins.load();
+  HttpOverrides.global = TrustedCertificates(logins);
   unawaited(AppWindow.open(onClose: appLog.close));
-  runApp(BoxDeckApp(settings, player: given('player') ?? 'fvp', receiver: given('receiver'), muted: args.contains('--muted')));
+  runApp(BoxDeckApp(settings, logins, player: given('player') ?? 'fvp', receiver: given('receiver'), muted: args.contains('--muted')));
 }
 
 class BoxDeckApp extends StatefulWidget {
-  const BoxDeckApp(this.settings, {super.key, required this.player, this.receiver, this.muted = false});
+  const BoxDeckApp(this.settings, this.logins, {super.key, required this.player, this.receiver, this.muted = false});
   final SharedPreferences settings;
+  final Logins logins;
   final String player;
   final String? receiver;
   final bool muted;
@@ -53,34 +57,40 @@ class BoxDeckApp extends StatefulWidget {
 
 class _BoxDeckAppState extends State<BoxDeckApp> {
   WatchController? _watch;
-
-  String get _address => widget.receiver ?? widget.settings.getString('receiver') ?? '';
+  Place? _place, _again;
 
   @override
   void initState() {
     super.initState();
-    final base = parseAddress(_address);
-    if (base != null) _start(base);
+    final given = widget.receiver == null ? null : Place.read(widget.receiver!);
+    final place = given ?? widget.logins.places.firstOrNull;
+    if (place != null) _start(place);
   }
 
-  void _start(Uri base) {
-    final watch = WatchController(BoxDeckApi(base), PlayerEngine.create(widget.player), widget.settings);
+  void _start(Place place) {
+    final watch = WatchController(widget.logins.api(place), PlayerEngine.create(widget.player), widget.settings, place: '$place');
     if (widget.muted) {
       watch.muted = true;
       watch.engine.volume = 0;
     }
+    watch.onShutOut = () => watch == _watch ? _leave(again: place) : null;
     unawaited(watch.start());
     _watch = watch;
+    _place = place;
   }
 
-  void _connected(Uri base) {
-    if (widget.receiver == null) unawaited(widget.settings.setString('receiver', '$base'));
-    setState(() => _start(base));
+  void _connected(Place place) {
+    if (widget.receiver == null) unawaited(widget.logins.opened(place));
+    setState(() => _start(place));
   }
 
-  void _disconnect() {
+  /// To the first screen, to choose another user or receiver; [again]: the one to ask for a password.
+  void _leave({Place? again}) {
     final old = _watch;
-    setState(() => _watch = null);
+    setState(() {
+      _watch = null;
+      _again = again;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
@@ -91,7 +101,9 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
       title: 'BoxDeck',
       debugShowCheckedModeBanner: false,
       theme: Look.theme(),
-      home: watch == null ? ConnectPage(address: _address, onConnected: _connected) : WatchPage(watch, key: ObjectKey(watch), onDisconnect: _disconnect),
+      home: watch == null
+          ? ConnectPage(widget.logins, again: _again, onConnected: _connected)
+          : WatchPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave),
     );
   }
 }

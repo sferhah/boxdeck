@@ -15,11 +15,12 @@ import 'trace.dart';
 enum Phase { idle, tuning, playing, reconnecting, failed }
 
 class WatchController extends ChangeNotifier {
-  WatchController(this.api, this.engine, this.settings, {this.retry = const Duration(seconds: 3)})
-      : relay = StreamRelay(api.client, api.base) {
+  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3)})
+      : relay = StreamRelay(api) {
     engine.onEnded = _ended;
     relay.onRefused = (play, status) {
       if (play != _play) return;
+      if (status == 401) return _shutOut('it asks for the password');
       _refused = status;
       _lost(_why(status)); // now: the player would ask again by itself first
     };
@@ -29,7 +30,15 @@ class WatchController extends ChangeNotifier {
   final BoxDeckApi api;
   final PlayerEngine engine;
   final SharedPreferences settings;
+
+  /// Whose settings: each user has their own last list, channel and quality.
+  final String place;
+  String _own(String name) => place.isEmpty ? name : '$name $place';
+
   final StreamRelay relay;
+
+  /// The receiver wants the password (the login ended), or its certificate changed: the first screen has to ask.
+  void Function()? onShutOut;
 
   /// Between two tries of a channel that never played.
   final Duration retry;
@@ -60,7 +69,7 @@ class WatchController extends ChangeNotifier {
   late double volume = settings.getDouble('volume') ?? 1;
   late bool muted = settings.getBool('muted') ?? false;
   late bool showLog = settings.getBool('log') ?? false;
-  late String quality = settings.getString('quality') ?? 'hd';
+  late String quality = settings.getString(_own('quality')) ?? 'hd';
 
   int _play = 0, _failures = 0, _drops = 0, _refused = -1;
   bool _hasPlayed = false, _closed = false;
@@ -85,10 +94,10 @@ class WatchController extends ChangeNotifier {
       bouquets = b;
       trouble = null;
       if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = q.first.id;
-      final saved = settings.getString('list');
+      final saved = settings.getString(_own('list'));
       if (b.isNotEmpty) await openList(b.any((x) => x.file == saved) ? saved! : b.first.file);
       if (_closed || current != null) return;
-      final last = settings.getString('channel');
+      final last = settings.getString(_own('channel'));
       final channel = playable.where((c) => c.ref == last).firstOrNull;
       if (channel != null) play(channel);
     } on Object catch (e) {
@@ -96,7 +105,8 @@ class WatchController extends ChangeNotifier {
       final error = e is ParallelWaitError<dynamic, (AsyncError?, AsyncError?)> ? (e.errors.$1 ?? e.errors.$2)!.error : e;
       trouble = '$error';
       _changed();
-      if (error is! ApiError || !error.login) Timer(const Duration(seconds: 5), () => _closed ? null : unawaited(connect()));
+      if (error is ApiError && error.needsPerson) return _shutOut(error.message);
+      Timer(const Duration(seconds: 5), () => _closed ? null : unawaited(connect()));
     }
   }
 
@@ -131,13 +141,14 @@ class WatchController extends ChangeNotifier {
     query = '';
     loadingList = true;
     _changed();
-    unawaited(settings.setString('list', file));
+    unawaited(settings.setString(_own('list'), file));
     try {
       final got = await api.channels(file);
       if (file != list) return; // another list was chosen meanwhile
       entries = got;
       trouble = null;
     } on ApiError catch (e) {
+      if (e.needsPerson) return _shutOut(e.message);
       if (file == list) trouble = e.message;
     }
     if (file == list) loadingList = false;
@@ -153,7 +164,8 @@ class WatchController extends ChangeNotifier {
       entries = got;
       trouble = null;
       _changed();
-    } on ApiError {
+    } on ApiError catch (e) {
+      if (e.needsPerson && phase != Phase.playing) _shutOut(e.message);
       // the list on screen is still good
     }
   }
@@ -166,7 +178,7 @@ class WatchController extends ChangeNotifier {
     _hasPlayed = false;
     _failures = _drops = 0;
     reason = null;
-    unawaited(settings.setString('channel', channel.ref));
+    unawaited(settings.setString(_own('channel'), channel.ref));
     unawaited(_loadEpg());
     unawaited(_open());
   }
@@ -190,7 +202,7 @@ class WatchController extends ChangeNotifier {
   void setQuality(String id) {
     if (id == quality) return;
     quality = id;
-    unawaited(settings.setString('quality', id));
+    unawaited(settings.setString(_own('quality'), id));
     final c = current;
     if (c != null && !c.isIptv) return play(c);
     _changed();
@@ -267,10 +279,22 @@ class WatchController extends ChangeNotifier {
       if (play != _play) return;
       await engine.open(relay.play(play, path));
     } on ApiError catch (e) {
-      if (play == _play) _lost(e.message);
+      if (play != _play) return;
+      if (e.needsPerson) return _shutOut(e.message);
+      _lost(e.message);
     } on Object catch (e) {
       if (play == _play) _lost('Playback error: $e');
     }
+  }
+
+  void _shutOut(String why) {
+    if (_closed) return;
+    trace('shut out: $why');
+    _stopStream();
+    phase = Phase.idle;
+    trouble = 'The receiver asks for a password';
+    _changed();
+    onShutOut?.call();
   }
 
   void _ended() => _lost(_why(_refused));
@@ -331,7 +355,6 @@ class WatchController extends ChangeNotifier {
   static String _why(int status) => switch (status) {
         -1 => 'The stream stopped',
         0 => 'The receiver can\'t be reached',
-        401 => 'The receiver asks for a password',
         409 => 'The receiver is busy (detection or scan running).',
         502 => 'The receiver could not stream this channel (no signal or tuner busy).',
         504 => 'No picture from this channel: it may be encrypted, or have no signal.',
