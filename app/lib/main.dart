@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -12,13 +15,28 @@ import 'ui/window.dart';
 import 'trace.dart';
 import 'watch.dart';
 
-/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver=ADDRESS, --muted, --log=FILE.
+/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver=ADDRESS, --muted.
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
   final settings = await SharedPreferences.getInstance();
-  if (given('log') case final path?) traceTo(path);
-  unawaited(AppWindow.open());
+  try {
+    final folder = await getApplicationSupportDirectory();
+    appLog.open(File('${folder.path}${Platform.pathSeparator}log.txt'));
+  } on Object catch (e) {
+    trace('no log file: $e');
+  }
+  trace('BoxDeck app $appVersion on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}');
+  final shown = FlutterError.onError;
+  FlutterError.onError = (e) {
+    trace('error: ${e.exceptionAsString()}\n${e.stack}');
+    shown?.call(e);
+  };
+  PlatformDispatcher.instance.onError = (e, stack) {
+    trace('error: $e\n$stack');
+    return true;
+  };
+  unawaited(AppWindow.open(onClose: appLog.close));
   runApp(BoxDeckApp(settings, player: given('player') ?? 'fvp', receiver: given('receiver'), muted: args.contains('--muted')));
 }
 

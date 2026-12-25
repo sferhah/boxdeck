@@ -95,5 +95,15 @@ class BoxDeckApi {
     return kind == 'hls' ? '$path.m3u8' : kind == 'ts' ? '$path.ts' : path;
   }
 
+  /// The receiver's half of the log (BoxDeck 1.3.1 and later). Never fails.
+  Future<List<String>> watchLog() async {
+    try {
+      final d = await get('api/watch/log', timeout: const Duration(seconds: 6));
+      return [for (final part in ['box', 'steps']) ...(d[part] as List? ?? const []).map((l) => '$l')];
+    } on ApiError catch (e) {
+      return ['none: $e'];
+    }
+  }
+
   void close() => client.close(force: true);
 }

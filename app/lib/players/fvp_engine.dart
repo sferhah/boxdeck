@@ -8,6 +8,13 @@ import 'engine.dart';
 
 /// fvp (libmdk). Each stream gets its own player: nothing late from the one before can reach it.
 class FvpEngine extends PlayerEngine {
+  FvpEngine() {
+    // the library's own words: which decoder, the graphics card, the sound device
+    final noise = RegExp(r'buffering progress|FrameReader::stop');
+    mdk.setLogHandler((level, text) => noise.hasMatch(text) ? null : trace('mdk ${level.name}: $text'));
+    mdk.setGlobalOption('logLevel', mdk.LogLevel.info);
+  }
+
   final ValueNotifier<mdk.Player?> _player = ValueNotifier(null);
   double _volume = 1;
 
@@ -35,7 +42,7 @@ class FvpEngine extends PlayerEngine {
     p.state = mdk.PlaybackState.playing;
     unawaited(p.updateTexture());
     unawaited(p.textureSize.then((size) {
-      trace('fvp ${p.hashCode}: picture $size');
+      trace('fvp ${p.hashCode}: picture ${size?.width}x${size?.height}');
       if (current()) picture.value = size;
     }));
   }
@@ -50,6 +57,16 @@ class FvpEngine extends PlayerEngine {
     trace('fvp ${p.hashCode}: stopped');
     await p.disposeAsync();
     trace('fvp ${p.hashCode}: disposed');
+  }
+
+  @override
+  String get state {
+    final p = _player.value;
+    if (p == null) return 'no player';
+    final m = p.mediaInfo;
+    return 'at ${p.position} ms, ${p.buffered()} ms ahead, ${p.state.name}, ${p.mediaStatus}, '
+        'video ${m.video?.map((v) => '${v.codec.codec} ${v.codec.width}x${v.codec.height}').join('+') ?? 'none'}, '
+        'audio ${m.audio?.map((a) => a.codec.codec).join('+') ?? 'none'}, texture ${p.textureId.value}, picture ${picture.value}';
   }
 
   @override

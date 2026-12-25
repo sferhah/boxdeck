@@ -59,12 +59,13 @@ class WatchController extends ChangeNotifier {
 
   late double volume = settings.getDouble('volume') ?? 1;
   late bool muted = settings.getBool('muted') ?? false;
+  late bool showLog = settings.getBool('log') ?? false;
   late String quality = settings.getString('quality') ?? 'hd';
 
   int _play = 0, _failures = 0, _drops = 0, _refused = -1;
   bool _hasPlayed = false, _closed = false;
   int _lastPosition = 0;
-  final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch();
+  final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start();
   Timer? _tick, _again, _epg, _refresh, _zap;
 
   Future<void> start() async {
@@ -158,7 +159,7 @@ class WatchController extends ChangeNotifier {
   }
 
   void play(Channel channel) {
-    trace('play ${channel.name}');
+    trace('play ${channel.name}, $quality');
     current = channel;
     now = channel.now;
     next = null;
@@ -210,6 +211,12 @@ class WatchController extends ChangeNotifier {
     engine.volume = muted ? 0 : volume;
     unawaited(settings.setDouble('volume', volume));
     unawaited(settings.setBool('muted', muted));
+    _changed();
+  }
+
+  void toggleLog() {
+    showLog = !showLog;
+    unawaited(settings.setBool('log', showLog));
     _changed();
   }
 
@@ -270,6 +277,10 @@ class WatchController extends ChangeNotifier {
 
   void _watch() {
     if (!_sinceStart.isRunning) return;
+    if (_sinceState.elapsed > Duration(seconds: phase == Phase.playing ? 60 : 3)) {
+      _sinceState.reset();
+      trace('${phase.name}: ${engine.state}');
+    }
     final at = engine.position;
     if (at != _lastPosition) {
       final moved = at > _lastPosition && _lastPosition > 0;
@@ -295,9 +306,9 @@ class WatchController extends ChangeNotifier {
   /// did is tried [tries] times, so it doesn't hold the tuner for nothing.
   void _lost(String why) {
     if (!_sinceStart.isRunning) return;
+    trace('lost: $why; ${engine.state}');
     _stopStream();
     final play = _play;
-    trace('lost: $why');
     reason = why;
     Duration wait;
     if (_hasPlayed) {

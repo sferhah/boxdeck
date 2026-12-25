@@ -20,6 +20,9 @@ abstract class PlayerEngine {
   /// How far it has played, in milliseconds: it only moves while something plays.
   int get position;
 
+  /// How the player is doing, for the log.
+  String get state => 'at $position ms';
+
   Future<void> open(String url);
   Future<void> stop();
 

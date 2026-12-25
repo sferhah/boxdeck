@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../watch.dart';
 import 'lists.dart';
+import 'log_panel.dart';
 import 'stage.dart';
 import 'theme.dart';
 import 'window.dart';
@@ -111,6 +112,7 @@ class _WatchPageState extends State<WatchPage> {
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [NowPlaying(watch), const SizedBox(height: 12), choice]);
               }),
             ),
+          if (watch.showLog) LogPanel(watch),
         ]),
       );
 }

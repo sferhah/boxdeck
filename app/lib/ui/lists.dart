@@ -54,6 +54,12 @@ class _ListsPanelState extends State<ListsPanel> {
               const SizedBox(width: 10),
               const Expanded(child: Text('BoxDeck', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
               IconButton(
+                onPressed: watch.toggleLog,
+                icon: const Icon(Icons.article_outlined, size: 18),
+                color: watch.showLog ? Look.accent : Look.faint,
+                tooltip: watch.showLog ? 'Hide the log' : 'Show the log',
+              ),
+              IconButton(
                 onPressed: widget.onDisconnect,
                 icon: const Icon(Icons.settings_input_antenna_rounded, size: 18),
                 color: Look.faint,
