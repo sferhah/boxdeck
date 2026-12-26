@@ -113,6 +113,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver) and in `tests/test_protocol.py`,
   which checks both. The app was never published (2026-12-26): no code for its older versions, nor for plugins that give no `api_version` (1.3.2 and older: it says to update).
   The server says what to show and open (`icon`, `badge`, `qualities`, `stream`, `kind`; the user's choice, 2026-12-26): the app never looks inside a `ref`.
+  The app is to be as agnostic as possible (user, 2026-12-26): no word of Enigma2, tuners, root or SSH in it, "server" and not "receiver", the server's own
+  sentences for errors, any cookie name. The text font stays each system's own (decided that day). It sends the device's languages (`Accept-Language`): `i18n.answer()`
+  translates the plugin's errors; the plugin's pages must send `en` with each `fetch`, since `tr()` translates there.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

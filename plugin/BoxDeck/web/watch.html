@@ -281,7 +281,7 @@ async function applyHash() {
 window.addEventListener('hashchange', applyHash);
 
 async function api(path) {
-  const r = await fetch('api/' + path);
+  const r = await fetch('api/' + path, { headers: { 'Accept-Language': 'en' } });  // tr() translates
   const d = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
   if (r.status === 401 && d.login)  // logged out meanwhile: log in, then back here
     location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
@@ -305,7 +305,7 @@ function logoOf(it) {
   };
   if (!it.logo) { initials(); return box; }
   const img = Object.assign(document.createElement('img'), { alt: '', loading: 'lazy', onerror: initials });
-  img.src = 'picon/' + encodeURIComponent(it.logo);  // after loading: it would start at once otherwise
+  img.src = it.logo;  // after loading: it would start at once otherwise
   box.append(img);
   return box;
 }
@@ -391,7 +391,7 @@ async function playIptv(it) {
   const address = 'iptv/' + it.ref.slice(5);
   let d;
   try {
-    const r = await fetch(address + '?kind=1');
+    const r = await fetch(address + '?kind=1', { headers: { 'Accept-Language': 'en' } });
     d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(tr(d.error) || 'HTTP ' + r.status);
   } catch (e) {

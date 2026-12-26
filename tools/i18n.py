@@ -42,11 +42,11 @@ BOX_WORDS = ["detect", "scan", "softcam", "plugins", "images", "running", "done"
 NOT_TEXTS = re.compile("|".join((
     r"BoxDeck ACME client$", r"BoxDeck check$", r"Not a private key with", r"(check|zap) must be one of", r"no root line in", r"Wrong user$",
     r"tuner busy$", r"frontend in use$", r"FROM BOUQUET", r"No job$", r"qualities must be", r"Unknown quality", r"Bad (stream|M3U)", r"Extensions$",
-    r"(Installing|Upgrading|Downgrading|Reinstalling|Removing|Downloading|Updated)\s?$", r"--noaction", r"PYTHONPATH", r"Give \{", r"Give the (plugins to|profile as)",
+    r"(Installing|Upgrading|Downgrading|Reinstalling|Removing|Downloading|Updated)\s?$", r"--noaction", r"PYTHONPATH", r"Give (\{|ref=)", r"Give the (plugins to|profile as)",
     r"\(?echo ", r"for p in", r"rm -rf", r"opkg remove", r"(Package|Version|Description|Status|Depends|Active)$", r"dreambox advanced", r"remote control$",
     r"Unknown (key|action|plugin|softcam)", r"BEGIN SSH2", r"PRIVATE KEY", r"Use /live", r"No such (endpoint|logo|icon|stream|language)", r"Give files",
     r"Failed, see", r"in use$", r"Body (must|is)", r"Send JSON", r"\{0\} has no", r"demux source", r"locked on", r"bouquets must be", r"Refused$",
-    r"BoxDeck was removing or", r"worker exited", r"Ports must be among", r"No tuner selected", r"Not a satellite tuner", r"Wrong username or password$",
+    r"BoxDeck was removing or", r"worker exited", r"Ports must be among", r"No tuner selected", r"Not a satellite tuner",
     r"Log in first$", r"cut short$", r"another kind inside$", r"(not an|damaged) ar archive$", r"no package name$", r"This system has no trusted", r"exit \{0\}$", r"--force-reinstall",
     r"#(NAME|SERVICE|DESCRIPTION) ", r"(Origin|Referer)$")))
 

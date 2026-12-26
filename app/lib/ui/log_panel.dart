@@ -36,8 +36,8 @@ class _LogPanelState extends State<LogPanel> {
   }
 
   Future<void> _copy() async {
-    final receiver = await widget.watch.api.watchLog();
-    await Clipboard.setData(ClipboardData(text: appLog.report(widget.watch.api.base.host, receiver)));
+    final server = await widget.watch.api.watchLog();
+    await Clipboard.setData(ClipboardData(text: appLog.report(widget.watch.api.base.host, server)));
     if (!mounted) return;
     setState(() => _said = 'Copied');
     Timer(const Duration(seconds: 4), () => mounted ? setState(() => _said = '') : null);

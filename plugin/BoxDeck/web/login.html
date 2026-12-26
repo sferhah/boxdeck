@@ -63,7 +63,7 @@ document.getElementById('form').addEventListener('submit', async e => {
   const go = document.getElementById('go'), msg = document.getElementById('msg');
   go.disabled = true; msg.textContent = '';
   try {
-    const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': 'en' },
                                          body: JSON.stringify({ password: document.getElementById('password').value }) });
     const data = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
     if (r.ok) { location.replace(nextUrl()); return; }

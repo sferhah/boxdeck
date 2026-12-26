@@ -36,7 +36,7 @@ class WatchApi(unittest.TestCase):
         self.box.channel(ref(0x2461), "ARTE")
         self.box.favourites("userbouquet.logos.tv", "Logos", [FR2, TF1, ref(0x2461)])
         self.assertEqual([i["logo"] for i in watch.channels("userbouquet.logos.tv")["items"]],
-                         ["1_0_1_245A_440_1_C00000_0_0_0.png", "tf1.png", None])
+                         ["picon/1_0_1_245A_440_1_C00000_0_0_0.png", "picon/tf1.png", None])
 
     def test_unknown_list_is_refused(self):
         with self.assertRaises(ValueError):

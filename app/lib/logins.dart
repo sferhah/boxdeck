@@ -1,4 +1,4 @@
-/// Who watches on which receiver, with their logins, and the certificates the person accepted.
+/// Who watches on which server, with their logins, and the certificates the person accepted.
 library;
 
 import 'dart:io';
@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'trace.dart';
 
-/// A receiver, and one of its users: an IPTV profile's name, or '' for everything (root's password, if one is asked).
+/// A server, and one of its users: a name the server knows, or '' for everything.
 class Place {
   const Place(this.base, [this.user = '']);
 
@@ -22,7 +22,7 @@ class Place {
     return base == null ? null : Place(base, at < 0 ? '' : text.substring(at + 1));
   }
 
-  /// "192.168.1.20", with its port if it isn't one of BoxDeck's.
+  /// "192.168.1.20", with its port if it isn't one of the protocol's.
   String get host => const [8099, 8443].contains(base.port) ? base.host : base.authority;
 
   @override
@@ -38,7 +38,7 @@ class Logins {
 
   final SharedPreferences settings;
 
-  /// Encrypted by the system for this user: a login opens the receiver to whoever has it.
+  /// Encrypted by the system for this user: a login opens the server to whoever has it.
   final FlutterSecureStorage _store;
   final Map<String, String> _tokens = {};
 
@@ -71,7 +71,7 @@ class Logins {
     }
   }
 
-  /// No more trace of it here; the receiver is told too, so its login ends.
+  /// No more trace of it here; the server is told too, so its login ends.
   Future<void> forget(Place place) async {
     final known = api(place);
     _tokens.remove(_login(place));

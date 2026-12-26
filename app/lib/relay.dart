@@ -1,4 +1,4 @@
-/// Between the player and BoxDeck, on this device only. The player's libraries say little when something fails, and
+/// Between the player and the server, on this device only. The player's libraries say little when something fails, and
 /// open every quality of an IPTV channel before they show one. So the app fetches the stream itself: it knows
 /// why a channel fails, gives the player one quality, and ends a connection that went silent.
 library;
@@ -47,8 +47,8 @@ class StreamRelay {
   /// How long a connection that is being read may bring nothing before it is ended.
   final Duration silence;
 
-  /// The channel's own address was refused: the HTTP code (0: not reached), for the play it belongs to.
-  void Function(int play, int status)? onRefused;
+  /// The channel's own address was refused: the HTTP code (0: not reached) and what the server said, for the play it belongs to.
+  void Function(int play, int status, String? said)? onRefused;
 
   late HttpServer _server;
   final String _secret = base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)));
@@ -61,16 +61,16 @@ class StreamRelay {
     _server.listen((r) => unawaited(_serve(r)));
   }
 
-  /// A new play of [path] (on the receiver): what the one before still had open is closed. The player's address for it.
+  /// A new play of [path] (on the server): what the one before still had open is closed. The player's address for it.
   String play(int play, String path) {
     stop();
     _play = play;
     final address = Uri.parse('http://127.0.0.1:${_server.port}/$_secret/$play/$path');
-    _main = _asked(address); // as the player will ask for it, however the receiver wrote it
+    _main = _asked(address); // as the player will ask for it, however the server wrote it
     return '$address';
   }
 
-  /// Closes every connection, so the receiver frees its tuner at once.
+  /// Closes every connection, so the server frees its tuner at once.
   void stop() {
     _play = 0;
     for (final close in _open.toList()) {
@@ -84,7 +84,7 @@ class StreamRelay {
     await _server.close(force: true);
   }
 
-  /// What is asked of the receiver by an address of this relay.
+  /// What is asked of the server by an address of this relay.
   static String _asked(Uri address) => address.path.split('/').skip(3).join('/') + (address.hasQuery ? '?${address.query}' : '');
 
   Future<void> _serve(HttpRequest request) async {
@@ -109,8 +109,8 @@ class StreamRelay {
       final got = await upstream.close();
       trace('relay $play: ${got.statusCode} ${got.headers.value(HttpHeaders.contentTypeHeader)}');
       if (got.statusCode >= 400) {
-        await got.drain<void>();
-        if (isMain && play == _play) onRefused?.call(play, got.statusCode);
+        final said = await _said(got);
+        if (isMain && play == _play) onRefused?.call(play, got.statusCode, said);
         return await _end(answer, got.statusCode);
       }
       final type = got.headers.value(HttpHeaders.contentTypeHeader) ?? 'application/octet-stream';
@@ -139,8 +139,8 @@ class StreamRelay {
       await answer.close();
     } on Object catch (e) {
       trace('relay $play: $e');
-      // the receiver went away, or the player did
-      if (upstream == null && isMain && play == _play) onRefused?.call(play, 0);
+      // the server went away, or the player did
+      if (upstream == null && isMain && play == _play) onRefused?.call(play, 0, null);
       try {
         (await answer.detachSocket(writeHeaders: false)).destroy();
       } on Object {
@@ -149,6 +149,25 @@ class StreamRelay {
     } finally {
       _open.remove(abort);
     }
+  }
+
+  /// The sentence that comes with an error, if it is one for people: a page of some proxy isn't.
+  static Future<String?> _said(HttpClientResponse got) async {
+    final text = StringBuffer();
+    try {
+      if (got.headers.contentType?.mimeType != 'text/plain') {
+        await got.drain<void>().timeout(const Duration(seconds: 3));
+        return null;
+      }
+      await for (final part in got.transform(const Utf8Decoder(allowMalformed: true)).timeout(const Duration(seconds: 3))) {
+        text.write(part);
+        if (text.length > 400) break;
+      }
+    } on Object {
+      // what came of it will do
+    }
+    final said = '$text'.trim();
+    return said.isEmpty || said.length > 400 ? null : said;
   }
 
   Future<void> _end(HttpResponse answer, int status) async {

@@ -9,12 +9,12 @@ import '../logins.dart';
 import 'theme.dart';
 import 'window.dart';
 
-/// Who watches, and on which receiver: those known here, one click each, and a form for another one.
+/// Who watches, and on which server: those known here, one click each, and a form for another one.
 class ConnectPage extends StatefulWidget {
-  const ConnectPage(this.logins, {super.key, this.again, required this.onConnected, this.find = findReceivers});
+  const ConnectPage(this.logins, {super.key, this.again, required this.onConnected, this.find = findServers});
   final Logins logins;
 
-  /// Whom the receiver turned away (the login ended, its certificate changed): connects at once, to ask what is missing.
+  /// Whom the server turned away (the login ended, its certificate changed): connects at once, to ask what is missing.
   final Place? again;
   final void Function(Place place) onConnected;
   final Finder find;
@@ -36,7 +36,7 @@ class _ConnectPageState extends State<ConnectPage> {
   TextEditingController? _writing;
   late bool _form = widget.logins.places.isEmpty;
 
-  /// The receivers of this network; [_looking]: there may be more, null before it was looked for.
+  /// The servers of this network; [_looking]: there may be more, null before it was looked for.
   final _found = <Uri>[];
   bool? _looking;
 
@@ -44,7 +44,7 @@ class _ConnectPageState extends State<ConnectPage> {
   String? _certificate;
   bool _resume = false;
 
-  /// The receiver that answered: a user and a password can be typed only while the address is its own.
+  /// The server that answered: a user and a password can be typed only while the address is its own.
   Uri? _answered;
   bool get _ready => _answered != null && parseAddress(_address.text) == _answered;
 
@@ -107,7 +107,7 @@ class _ConnectPageState extends State<ConnectPage> {
         if (mounted && button != null) Scrollable.ensureVisible(button, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
       });
 
-  /// Asks the address typed whether BoxDeck is there.
+  /// Asks the address typed whether a server is there.
   Future<void> _ask() async {
     _soon?.cancel();
     final base = parseAddress(_address.text), check = ++_check;
@@ -147,13 +147,13 @@ class _ConnectPageState extends State<ConnectPage> {
         if (shown != null) Scrollable.ensureVisible(shown, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
       });
 
-  /// Under the address: whether a receiver answers there, or how the search goes. It keeps its room, two lines, when
+  /// Under the address: whether a server answers there, or how the search goes. It keeps its room, two lines, when
   /// there is nothing to say: what is under it must not move while one types.
   Widget _state() {
     final wrong = _wrong;
     final text = _checking
         ? 'Asking this address…'
-        : wrong ?? (_ready ? (_found.contains(_answered) ? 'Found on this network' : 'The receiver answers') : _searching());
+        : wrong ?? (_ready ? (_found.contains(_answered) ? 'Found on this network' : 'The server answers') : _searching());
     return Container(
       constraints: const BoxConstraints(minHeight: 38),
       margin: const EdgeInsets.only(bottom: 10),
@@ -165,7 +165,7 @@ class _ConnectPageState extends State<ConnectPage> {
   /// How the search goes, until an address is typed.
   String? _searching() => switch (_looking) {
         final looking? when _found.isEmpty && _address.text.trim().isEmpty =>
-          looking ? 'Looking for the receiver on this network…' : 'No receiver found on this network: type its address',
+          looking ? 'Looking for the server on this network…' : 'No server found on this network: type its address',
         _ => null,
       };
 
@@ -193,7 +193,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Place? _typed() {
     final base = parseAddress(_address.text), user = _user.text.trim();
-    return base == null ? null : Place(base, user == 'root' ? '' : user);
+    return base == null ? null : Place(base, user);
   }
 
   Future<void> _submit() async {
@@ -228,7 +228,7 @@ class _ConnectPageState extends State<ConnectPage> {
         await widget.logins.save(place, api.token!);
         ask = false;
       } else if (ask) {
-        error = place.user.isEmpty ? 'This receiver asks for root\'s password (the one used for SSH)' : 'Type the password of ${place.user}';
+        error = place.user.isEmpty ? 'Type the password of this server' : 'Type the password of ${place.user}';
       }
     } on ApiError catch (e) {
       error = e.message;
@@ -350,7 +350,7 @@ class _ConnectPageState extends State<ConnectPage> {
         );
 
   Widget _trustBox(String fingerprint) => Column(key: _question, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Compare it with the fingerprint on BoxDeck\'s Security screen, from the home network. Trust it only if they are the same:',
+        const Text('Compare it with the fingerprint the server shows in its own settings, from the home network. Trust it only if they are the same:',
             textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 13, height: 1.45)),
         const SizedBox(height: 10),
         if (tv) // nothing to select with
@@ -363,8 +363,8 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Widget _who() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _field(_user, 'User', 'Empty: everything'),
-        _field(_password, 'Password', 'If the receiver asks for one', secret: true, focus: _passwordFocus),
-        const Text('A user is one of BoxDeck\'s IPTV profiles, and can only watch. Without a user, the password is root\'s.',
+        _field(_password, 'Password', 'If the server asks for one', secret: true, focus: _passwordFocus),
+        const Text('A user can only watch, and sees what was chosen for them. Without a user, everything is shown.',
             textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
         const SizedBox(height: 14),
         FilledButton(
@@ -392,7 +392,7 @@ class _ConnectPageState extends State<ConnectPage> {
                   const Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
                   if (_form) ...[
                     const SizedBox(height: 8),
-                    const Text('Requires the BoxDeck plugin for Enigma2 on your receiver',
+                    const Text('Requires a server for BoxDeck TV, such as the BoxDeck plugin',
                         textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 13.5, height: 1.4)),
                   ],
                   const SizedBox(height: 26),
@@ -406,10 +406,10 @@ class _ConnectPageState extends State<ConnectPage> {
                                 unawaited(_look());
                               },
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Another user or receiver'))
+                        label: const Text('Another user or server'))
                   else ...[
                     if (widget.logins.places.isNotEmpty) const SizedBox(height: 14),
-                    _field(_address, 'Receiver', '192.168.1.20, or https://… from outside'),
+                    _field(_address, 'Server', '192.168.1.20, or https://… from outside'),
                     _state(),
                     if (_found.length > 1) _choice(),
                     // a certificate to accept or not takes the place of what can't be used until then: nothing moves

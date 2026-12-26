@@ -784,6 +784,7 @@
   "Web page: {0} ({1})": "Web sayfası: {0} ({1})",
   "Writing its kernel": "Çekirdeği yazılıyor",
   "Wrong password": "Yanlış parola",
+  "Wrong username or password": "Kullanıcı adı veya parola yanlış",
   "and change {0} more": "ve {0} paket değişikliği daha",
   "any tuner": "hiçbir tunerde",
   "boot manager": "önyükleme yöneticisi",

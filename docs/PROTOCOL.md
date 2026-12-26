@@ -9,13 +9,15 @@ small one to read or to try an app with. The plugin's other calls (tuners, image
 - JSON in UTF-8. A `POST` sends `Content-Type: application/json`, and its body may come in chunks
   (`Transfer-Encoding: chunked`, without a `Content-Length`): the app does so.
 - An app ignores the fields it doesn't know. A field marked *optional* may be missing or `null`.
-- A `ref` (a channel) and a `file` (a list) are any text the server likes. An app gives them back as they are, URL-encoded, and
+- Each request has an `Accept-Language` header, the languages of the person watching (`fr-FR, ar;q=0.9`): the sentences for
+  people (errors) should be in the first one that the server has.
+- A `ref` (a channel) and an `id` (a list) are any text the server likes. An app gives them back as they are, URL-encoded, and
   remembers them: they should stay the same from one day to the next. It doesn't look inside: where a channel comes from is the
   server's business, which says what to show and what to open.
 
 ## The smallest server
 
-`GET api/session`, `api/qualities`, `api/bouquets`, `api/channels` and `/stream`. No login, `"capabilities": []`.
+`GET api/session`, `api/qualities`, `api/lists`, `api/channels` and `/stream`. No login, `"capabilities": []`.
 
 ## Who asks
 
@@ -38,7 +40,7 @@ Always answered, without a login. It is also how the app recognises a server: `l
 | `epg` | `now` and `next` in `api/channels`, and `GET api/epg` |
 | `iptv` | Channels that come from the web |
 | `log` | `GET api/watch/log` (not listed for a user who only watches) |
-| `logos` | `GET picon/FILE` |
+| `logos` | `logo` in `api/channels` |
 | `transcoding` | Qualities other than `raw` |
 | `users` | `POST api/login` with a `username` |
 
@@ -48,9 +50,11 @@ The app asks this first. If `api_version` isn't its own, it says which of the tw
 ### `POST api/login`
 
 `{"password": "..."}` opens everything; `{"username": "kids", "password": "..."}` is a user who only watches, and is shown
-what the server chose for them. The answer sets a cookie, sent back with each request afterwards:
+what the server chose for them. The answer sets a cookie, or several, of any name: the app
+sends back what it was given with each request afterwards.
 
-- `boxdeck_session` for everything, `boxdeck_viewer` for a user. They are never taken for each other.
+- For a user, the answer must name them: `{"logged_in": true, "user": "kids"}`. Without that, the app logs out again: the server took
+  the password for everything.
 - 403: wrong password. 429: too many tries.
 
 The app keeps the cookie for later starts, never the password, and doesn't read how long it lasts: the server decides. A user's should
@@ -63,24 +67,24 @@ A user's request whose login has ended gets 401, even from where no password is 
 
 ## What there is to watch
 
-### `GET api/bouquets`
+### `GET api/lists`
 
 The channel lists, in the order to show them.
 
 ```json
-{"bouquets": [{"file": "news", "name": "News", "channels": 12, "icon": "satellite"}]}
+{"lists": [{"id": "news", "name": "News", "channels": 12, "icon": "satellite"}]}
 ```
 
 - `channels`: how many can be watched.
 - `icon` (*optional*): `satellite` or `web`. An app draws it in its own way, and a plain television for
   a name it doesn't know, or none.
 
-### `GET api/channels?bouquet=FILE`
+### `GET api/channels?list=ID`
 
 ```json
 {"items": [
   {"type": "section", "name": "France"},
-  {"type": "channel", "ref": "abc", "name": "One", "available": true, "number": 1, "logo": "one.png",
+  {"type": "channel", "ref": "abc", "name": "One", "available": true, "number": 1, "logo": "logos/one.png",
    "icon": "satellite", "badge": "19.2°E", "qualities": ["raw", "hd"], "stream": "stream?ref=abc", "kind": "ts",
    "now": {"begin": 1798300800, "duration": 1800, "title": "The news"}, "next": null}
 ]}
@@ -93,7 +97,8 @@ The channel lists, in the order to show them.
 - `qualities` (*optional*): what can be chosen for it, `raw` or an `id` of `api/qualities`. None: nothing to choose.
 - `stream`: what to open to watch it, see [Watching](#watching).
 - `kind` (*optional*): what `stream` gives, `ts` (MPEG-TS), `hls` or `file` (anything else a player may open). `null` when only asking can tell.
-- `logo`: its file under `picon/`, or `null` for none.
+- `logo` (*optional*): the address of its picture, a PNG: on this server, written as `stream` is, or a whole one (`https://...`). It is asked
+  for without a login: apps fetch pictures apart. After a 404 it isn't asked for again.
 - `now`, `next` (*optional*): `begin` in seconds since 1970 (UTC), `duration` in seconds.
 
 The app asks again every 2 minutes, for what is on now.
@@ -110,10 +115,6 @@ The app asks again every 2 minutes, for what is on now.
 
 What `/stream` can convert to, the best first. `original`: whether the broadcast may be asked for as it is, `raw`, which isn't in the
 list. A server that converts nothing answers `{"qualities": [], "original": true}`.
-
-### `GET picon/FILE`
-
-A channel's logo, a PNG. Without a login: apps fetch pictures apart.
 
 ## Watching
 
@@ -137,16 +138,9 @@ A channel without an end, as MPEG-TS (`video/mp2t`). What follows holds for any 
   at the start if you can: the picture comes sooner.
 - If a stream that played ends, the app asks for it again, for as long as it takes.
 
-| Code | What the app tells |
-|---|---|
-| 401 | A login is needed: asks for the password |
-| 409 | The server is busy with something else |
-| 423 | The tuner is used for another channel, and the server is set not to take it |
-| 502 | No signal, or no tuner free |
-| 504 | No picture: encrypted, or no signal |
-
-Any other code is shown as a number. The body is ignored.
-
+An error is any code from 400, with **the reason as a sentence** in `text/plain` (UTF-8, 400 characters at most): "No picture: this
+channel is encrypted". The app shows it as it is, since only the server knows. Without one, it shows the code. 401 is apart: the
+app asks for the password.
 
 ## Errors
 

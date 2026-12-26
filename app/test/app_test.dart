@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:boxdeck_app/api.dart';
 import 'package:boxdeck_app/models.dart';
@@ -23,8 +24,8 @@ mid.m3u8
 low.m3u8
 ''';
 
-/// A receiver with two channels; [stream] says what /stream does.
-class Receiver {
+/// A server with two channels; [stream] says what /stream does.
+class Server {
   late HttpServer server;
   late Future<void> Function(HttpRequest) stream;
   int streams = 0;
@@ -41,7 +42,7 @@ class Receiver {
       final json = switch (r.uri.path) {
         '/api/session' => session,
         '/api/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
-        '/api/bouquets' => {'bouquets': [{'file': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
+        '/api/lists' => {'lists': [{'id': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
         '/api/channels' => {
             'items': [
               {'type': 'section', 'name': '-- Empty --'},
@@ -147,13 +148,13 @@ void main() {
   });
 
   group('where a channel comes from', () {
-    test('is what the receiver says, whatever its reference looks like', () {
+    test('is what the server says, whatever its reference looks like', () {
       final c = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': 192, 'icon': 'cable', 'badge': 'Cable', 'qualities': ['raw'], 'stream': 'live/7', 'kind': 'ts'});
       expect((c.icon, c.badge, c.stream, c.kind), ('cable', 'Cable', 'live/7', 'ts'));
       expect(c.qualities, {'raw'});
       final less = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': 192});
       expect((less.icon, less.badge, less.logo, less.kind, less.qualities.length), ('', null, null, null, 0));
-      expect(Bouquet({'file': 'a', 'channels': 2, 'iptv': 2}).icon, '');
+      expect(ChannelList({'id': 'a', 'channels': 2, 'iptv': 2}).icon, '');
     });
   });
 
@@ -178,7 +179,7 @@ void main() {
   });
 
   group('watching', () {
-    late Receiver box;
+    late Server box;
     late FakeEngine engine;
     late WatchController watch;
 
@@ -193,7 +194,7 @@ void main() {
 
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
-      box = Receiver();
+      box = Server();
       await box.start();
       engine = FakeEngine();
       watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100), stuck: const Duration(milliseconds: 500));
@@ -207,7 +208,7 @@ void main() {
 
     test('the lists: no empty section, nothing that is not broadcast, and the search', () async {
       await watch.start();
-      expect(watch.bouquets.single.title, 'News');
+      expect(watch.lists.single.title, 'News');
       expect(watch.shown.map((e) => e.name), ['-- All --', 'One', 'Two']);
       watch.search('tw');
       expect(watch.shown.map((e) => e.name), ['Two']);
@@ -215,7 +216,7 @@ void main() {
       expect(watch.shown.map((e) => e.name), ['One']);
     });
 
-    test('what a receiver can do is asked for', () async {
+    test('what a server can do is asked for', () async {
       box.stream = send;
       await watch.start();
       watch.play(channel('One'));
@@ -225,7 +226,7 @@ void main() {
       expect(box.asked, contains('/api/watch/log'));
     });
 
-    test('what a receiver can not do is not asked for', () async {
+    test('what a server can not do is not asked for', () async {
       box
         ..stream = send
         ..session = {'logged_in': false, 'login_needed': false, 'api_version': 1, 'capabilities': <String>['new']};
@@ -240,7 +241,7 @@ void main() {
     });
 
     for (final (name, version, says) in const [('new', 2, 'update the app'), ('old', null, 'too old for this app')]) {
-      test('a receiver too $name for the app: it says so, and asks nothing more', () async {
+      test('a server too $name for the app: it says so, and asks nothing more', () async {
         box.session = {'logged_in': false, 'login_needed': false, 'api_version': ?version};
         await watch.start();
         expect(watch.trouble, contains(says));
@@ -265,7 +266,7 @@ void main() {
       expect(watch.settings.getString('quality'), 'raw');
     });
 
-    test('a channel is opened where the receiver says, with the qualities it has', () async {
+    test('a channel is opened where the server says, with the qualities it has', () async {
       final asked = <String>[];
       box.stream = (r) async {
         asked.add('${r.uri}');
@@ -300,12 +301,14 @@ void main() {
     test('a refused channel is known for it however its address is written', () async {
       box.stream = (r) async {
         r.response.statusCode = 504;
+        r.response.headers.contentType = ContentType('text', 'plain', charset: 'utf-8');
+        r.response.write('Pas d’image : chaîne cryptée');
         await r.response.close();
       };
       await watch.start();
       watch.play(Channel({'ref': 'x', 'name': 'x', 'available': true, 'stream': 'stream?ref=%c3%a9%7e', 'kind': 'ts'}));
       await until(() => watch.reason != null);
-      expect(watch.reason, contains('encrypted'));
+      expect(watch.reason, 'Pas d’image : chaîne cryptée');
     });
 
     test('a cut connection comes back by itself', () async {
@@ -371,15 +374,42 @@ void main() {
     test('a refused channel says why, and is not tried for ever', () async {
       box.stream = (r) async {
         r.response.statusCode = 504;
+        r.response.headers.contentType = ContentType('text', 'plain', charset: 'utf-8');
+        r.response.write('Pas d’image : chaîne cryptée');
         await r.response.close();
       };
       await watch.start();
       watch.play(channel('One'));
       await until(() => watch.phase == Phase.failed);
-      expect(watch.reason, contains('encrypted'));
+      expect(watch.reason, 'Pas d’image : chaîne cryptée');
       expect(box.streams, WatchController.tries);
       await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(box.streams, WatchController.tries);
+    });
+
+    test('a refusal without a sentence for people: the number', () async {
+      box.stream = (r) async {
+        r.response.statusCode = 503;
+        r.response.headers.contentType = ContentType.html;
+        r.response.write('<h1>Bad gateway</h1>');
+        await r.response.close();
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.reason != null);
+      expect(watch.reason, 'The server refused this channel (error 503)');
+    });
+
+    test('each request says which languages this device speaks', () async {
+      final asked = <String?>[];
+      box.stream = (r) {
+        asked.add(r.headers.value('accept-language'));
+        return send(r);
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      expect(asked.single, startsWith(PlatformDispatcher.instance.locale.toLanguageTag()));
     });
 
     test('another channel closes the one before', () async {

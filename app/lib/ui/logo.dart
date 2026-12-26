@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import 'theme.dart';
 
-/// The channel's logo from the receiver, or its initials on a colour of its own.
+/// The channel's logo from the server, or its initials on a colour of its own.
 class ChannelLogo extends StatefulWidget {
   const ChannelLogo(this.channel, this.base, {super.key, this.width = 58, this.height = 38});
   final Channel channel;
@@ -15,17 +15,17 @@ class ChannelLogo extends StatefulWidget {
 }
 
 class _ChannelLogoState extends State<ChannelLogo> {
-  static final Set<String> _missing = {}; // logos the receiver doesn't have: not asked for again
+  static final Set<String> _missing = {}; // logos the server doesn't have: not asked for again
 
   @override
   Widget build(BuildContext context) {
-    final logo = widget.channel.logo, url = '${widget.base}picon/${Uri.encodeComponent(logo ?? '')}';
+    final logo = Uri.tryParse(widget.channel.logo ?? ''), url = '${widget.base.resolveUri(logo ?? Uri())}';
     return Container(
       width: widget.width,
       height: widget.height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: Look.raised, borderRadius: BorderRadius.circular(8)),
-      child: logo == null || _missing.contains(url)
+      child: logo == null || '$logo'.isEmpty || _missing.contains(url)
           ? _initials()
           : Padding(
               padding: const EdgeInsets.all(4),

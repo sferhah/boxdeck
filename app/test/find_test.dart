@@ -1,4 +1,4 @@
-// Finding the receiver: which addresses are asked, and who is recognised.
+// Finding the server: which addresses are asked, and who is recognised.
 import 'dart:io';
 
 import 'package:boxdeck_app/find.dart';

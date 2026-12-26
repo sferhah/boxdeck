@@ -540,6 +540,7 @@ function el(tag, attrs = {}, ...kids) {
 }
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  opts.headers = { ...opts.headers, 'Accept-Language': 'en' };  // tr() translates, into the language chosen here
   const r = await fetch(API + path, opts);
   let data; try { data = await r.json(); } catch { data = { error: 'HTTP ' + r.status }; }
   if (r.status === 401 && data.login) toLogin();  // logged out meanwhile (elsewhere, or the password changed)
@@ -1840,7 +1841,7 @@ async function sendFile(path, file, password, msg) {  // in pieces: the receiver
     const body = await file.slice(at, at + piece).arrayBuffer();
     for (let tries = 1; ; tries++) {
       let r;
-      try { r = await fetch(`${API.replace(/api\/$/, '')}upload?token=${token}&at=${at}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body }); }
+      try { r = await fetch(`${API.replace(/api\/$/, '')}upload?token=${token}&at=${at}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'Accept-Language': 'en' }, body }); }
       catch (e) { if (tries >= 4) throw e; await new Promise(x => setTimeout(x, 2000)); continue; }
       if (!r.ok) throw new Error(tr((await r.json().catch(() => ({}))).error) || 'HTTP ' + r.status);
       break;

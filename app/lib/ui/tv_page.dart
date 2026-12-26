@@ -56,7 +56,7 @@ class _TvPageState extends State<TvPage> {
 
   List<({IconData icon, String Function() text, VoidCallback run})> get _options => [
     if (watch.choosesQuality) (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
-    (icon: Icons.swap_horiz_rounded, text: () => 'Another user or receiver', run: widget.onSwitch),
+    (icon: Icons.swap_horiz_rounded, text: () => 'Another user or server', run: widget.onSwitch),
     (icon: Icons.article_outlined, text: () => watch.showLog ? 'Hide the log' : 'Show the log', run: watch.toggleLog),
   ];
 
@@ -97,7 +97,7 @@ class _TvPageState extends State<TvPage> {
     _shown = channel;
     _phase = watch.phase;
     AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
-    if (!_offered && watch.bouquets.isNotEmpty && !watch.loadingList) {
+    if (!_offered && watch.lists.isNotEmpty && !watch.loadingList) {
       _offered = true;
       // on the last channel; the first time there is none, and the lists are the way to one
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -116,7 +116,7 @@ class _TvPageState extends State<TvPage> {
 
   void _show(_Column column, {bool afresh = false}) => setState(() {
         if (_open == null || afresh) {
-          _line = watch.bouquets.indexWhere((b) => b.file == watch.list).clamp(0, 1 << 30);
+          _line = watch.lists.indexWhere((b) => b.id == watch.list).clamp(0, 1 << 30);
           _channel = watch.current?.ref;
         }
         _open = column;
@@ -149,7 +149,7 @@ class _TvPageState extends State<TvPage> {
 
   void _move(int step, {required bool again}) {
     if (_open == _Column.lists) {
-      final count = watch.bouquets.length + _options.length, to = _line + step;
+      final count = watch.lists.length + _options.length, to = _line + step;
       // held down, it stops at the end; pressed there once more, it goes round
       _line = again || step.abs() > 1 ? to.clamp(0, count - 1) : to % count;
     } else {
@@ -165,7 +165,7 @@ class _TvPageState extends State<TvPage> {
   /// Keeps the chosen line in the middle, so one sees where one is going.
   void _follow({bool jump = false}) => WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _open == null) return;
-        if (_line < watch.bouquets.length) _bring(_listScroll, _line * _listHeight, _listHeight, jump);
+        if (_line < watch.lists.length) _bring(_listScroll, _line * _listHeight, _listHeight, jump);
         final shown = watch.shown, at = _at(shown);
         if (at < 0) return;
         _bring(_channelScroll, shown.take(at).fold(0.0, (y, e) => y + _height(e)), _channelHeight, jump);
@@ -180,9 +180,9 @@ class _TvPageState extends State<TvPage> {
     unawaited(scroll.animateTo(to, duration: const Duration(milliseconds: 140), curve: Curves.easeOut));
   }
 
-  Future<void> _openList(Bouquet b) async {
-    if (b.file != watch.list || watch.trouble != null) {
-      final opened = watch.openList(b.file);
+  Future<void> _openList(ChannelList b) async {
+    if (b.id != watch.list || watch.trouble != null) {
+      final opened = watch.openList(b.id);
       setState(() {
         _open = _Column.channels;
         _channel = watch.current?.ref;
@@ -196,9 +196,9 @@ class _TvPageState extends State<TvPage> {
 
   void _choose() {
     if (_open == _Column.lists) {
-      final option = _line - watch.bouquets.length;
+      final option = _line - watch.lists.length;
       if (option >= _options.length) return setState(() => _line--); // the quality went away with the channel that had it
-      return option >= 0 ? _options[option].run() : unawaited(_openList(watch.bouquets[_line]));
+      return option >= 0 ? _options[option].run() : unawaited(_openList(watch.lists[_line]));
     }
     final shown = watch.shown, at = _at(shown);
     if (at < 0) return;
@@ -241,8 +241,8 @@ class _TvPageState extends State<TvPage> {
     } else if (key == LogicalKeyboardKey.arrowRight) {
       if (_open == null) {
         setState(_say);
-      } else if (_open == _Column.lists && _line < watch.bouquets.length) {
-        unawaited(_openList(watch.bouquets[_line]));
+      } else if (_open == _Column.lists && _line < watch.lists.length) {
+        unawaited(_openList(watch.lists[_line]));
       } else if (_open == _Column.channels && !again) {
         _choose(); // the highlighted channel, in full screen at once
         if (_open != null && watch.current != null) _close();
@@ -343,9 +343,9 @@ class _TvPageState extends State<TvPage> {
             controller: _listScroll,
             padding: EdgeInsets.zero,
             itemExtent: _listHeight,
-            itemCount: watch.bouquets.length,
+            itemCount: watch.lists.length,
             itemBuilder: (_, i) {
-              final b = watch.bouquets[i], here = b.file == watch.list, chosen = _open == _Column.lists && _line == i;
+              final b = watch.lists[i], here = b.id == watch.list, chosen = _open == _Column.lists && _line == i;
               return _Row(
                 chosen: chosen,
                 current: here,
@@ -363,7 +363,7 @@ class _TvPageState extends State<TvPage> {
           SizedBox(
             height: 38,
             child: _Row(
-              chosen: _open == _Column.lists && _line == watch.bouquets.length + i,
+              chosen: _open == _Column.lists && _line == watch.lists.length + i,
               child: Row(children: [
                 Icon(o.icon, size: 17, color: Look.muted),
                 const SizedBox(width: 10),
@@ -375,7 +375,7 @@ class _TvPageState extends State<TvPage> {
 
   Widget _channels() {
     final shown = watch.shown, at = _at(shown), time = DateTime.now();
-    final list = watch.bouquets.where((b) => b.file == watch.list).firstOrNull;
+    final list = watch.lists.where((b) => b.id == watch.list).firstOrNull;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 1, 10, 12),

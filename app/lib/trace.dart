@@ -62,13 +62,13 @@ class AppLog {
     _file = null;
   }
 
-  /// Everything, to paste in a report. [host]: the receiver's address, which stays out of it.
-  String report(String host, List<String> receiver) => [
+  /// Everything, to paste in a report. [host]: the server's address, which stays out of it.
+  String report(String host, List<String> server) => [
         '--- app ---',
         'BoxDeck TV $appVersion on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}, ${Platform.numberOfProcessors} processors',
         ...lines,
         if (crashed.isNotEmpty) ...['--- the run before, which stopped without being closed ---', ...crashed],
-        '--- receiver ---',
-        ...receiver,
-      ].join('\n').replaceAll(host, 'RECEIVER');
+        '--- server ---',
+        ...server,
+      ].join('\n').replaceAll(host, 'SERVER');
 }

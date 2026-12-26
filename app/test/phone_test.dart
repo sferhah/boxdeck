@@ -22,9 +22,9 @@ void main() {
     addTearDown(tester.view.reset);
     final watch = WatchController(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance());
     watch
-      ..bouquets = [
-        Bouquet({'file': 'a.tv', 'name': 'News', 'channels': 1}),
-        Bouquet({'file': 'b.tv', 'name': 'Films', 'channels': 1}),
+      ..lists = [
+        ChannelList({'id': 'a.tv', 'name': 'News', 'channels': 1}),
+        ChannelList({'id': 'b.tv', 'name': 'Films', 'channels': 1}),
       ]
       ..list = 'a.tv'
       ..qualities = [for (final q in ['Original', 'HD 720p', 'SD 480p', 'Low 360p']) Quality({'id': q, 'label': q})]
@@ -64,7 +64,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
-  testWidgets('a receiver too new for the app: nothing says that it tries again', (tester) async {
+  testWidgets('a server too new for the app: nothing says that it tries again', (tester) async {
     final watch = await show(tester, const Size(360, 780));
     watch
       ..current = null

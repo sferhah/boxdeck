@@ -784,6 +784,7 @@
   "Web page: {0} ({1})": "صفحة الويب: {0} ({1})",
   "Writing its kernel": "جارٍ كتابة نواته",
   "Wrong password": "كلمة المرور خاطئة",
+  "Wrong username or password": "اسم المستخدم أو كلمة المرور غير صحيحة",
   "and change {0} more": "وتغيير {0} غيرها",
   "any tuner": "أي موالف",
   "boot manager": "مدير إقلاع",

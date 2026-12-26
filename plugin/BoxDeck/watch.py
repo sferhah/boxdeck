@@ -10,7 +10,7 @@ from urllib.parse import quote
 from enigma import eEPGCache, eServiceCenter, eServiceReference
 from twisted.internet import protocol, reactor
 
-from . import auth, iptv, watchlog
+from . import auth, i18n, iptv, watchlog
 from .core import Json, Later, controller, fix_mojibake, log, pos_label
 
 STREAM_PORT = 8001
@@ -76,6 +76,13 @@ def bouquets() -> Json:
     return {"bouquets": out}
 
 
+def _logo(ref: str, name: str, files: set[str]) -> str | None:
+    """Its address here, as for its stream."""
+    from . import export
+    found = export._picon(ref, name, files)
+    return "picon/" + quote(found) if found else None
+
+
 def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
     """qualities: those a user may choose from, None for all. An app only shows and opens what is said here (docs/PROTOCOL.md):
     it doesn't look at the reference to know where a channel comes from."""
@@ -98,7 +105,7 @@ def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
             sat = ctl._sat_of(key)
             items.append({"type": "channel", "ref": ref, "name": name, "available": key in services,
                           "sat": sat, "number": numbers.get(i),
-                          "logo": export._picon(ref, name, logos)})
+                          "logo": _logo(ref, name, logos)})
             if key in services:
                 items[-1].update(icon="satellite", badge=None if sat is None else pos_label(sat), qualities=of,
                                  stream="stream?ref=" + quote(ref, safe=""), kind="ts")
@@ -108,7 +115,7 @@ def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
                           "available": True, "sat": None, "number": numbers.get(i),
                           "icon": "web", "badge": "IPTV", "qualities": [],
                           "stream": "iptv/" + iptv.id_of(ref), "kind": None,  # known only once its server is asked
-                          "logo": export._picon(ref, name, logos)})  # found here: the page doesn't know its real ref
+                          "logo": _logo(ref, name, logos)})  # found here: the page doesn't know its real ref
     refs = [i["ref"] for i in items if i.get("available")]
     now, nxt = _epg_lookup(refs, 0), _epg_lookup(refs, 1)
     for item in items:
@@ -388,7 +395,7 @@ class Relay(object):
             if not self.request.startedWriting:
                 self.request.setResponseCode(code)
                 self.request.setHeader(b"Content-Type", b"text/plain; charset=utf-8")
-                self.request.write(msg.encode("utf-8"))
+                self.request.write(i18n.answer(self.request, msg).encode("utf-8"))
         except Exception:
             pass
         self._finish()

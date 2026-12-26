@@ -3,7 +3,7 @@ library;
 
 typedef Json = Map<String, dynamic>;
 
-/// What the receiver says it is and can do (docs/PROTOCOL.md).
+/// What the server says it is and can do (docs/PROTOCOL.md).
 class Abilities {
   /// Before it is asked.
   const Abilities.unknown() : version = spoken, _can = const {};
@@ -23,14 +23,14 @@ class Abilities {
   String toString() => 'protocol $version, ${_can.join(' ')}';
 }
 
-class Bouquet {
-  Bouquet(Json j)
-      : file = j['file'] as String,
+class ChannelList {
+  ChannelList(Json j)
+      : id = j['id'] as String,
         name = j['name'] as String? ?? '',
         channels = j['channels'] as int? ?? 0,
         icon = j['icon'] as String? ?? '';
 
-  final String file, name;
+  final String id, name;
   final int channels;
 
   /// What to draw beside it, by name.
@@ -95,11 +95,11 @@ class Channel extends Entry {
   /// What can be chosen for it, by name.
   final Set<String> qualities;
 
-  /// Where to open it, on the receiver, and what comes from there ("ts", "hls"...); null: the receiver has to be asked.
+  /// Where to open it, on the server, and what comes from there ("ts", "hls"...); null: the server has to be asked.
   final String stream;
   final String? kind;
 
-  /// Its file on the receiver, if it has one.
+  /// Its logo's address, on the server or whole, if it has one.
   final String? logo;
 
   bool matches(String query) =>

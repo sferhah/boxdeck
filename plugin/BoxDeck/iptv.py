@@ -496,8 +496,7 @@ class Transfer(object):
         try:
             self._serve()
         except Refused as e:
-            body = json.dumps({"error": str(e)}) if self.only_kind else str(e)
-            self._loop(self._whole, 502, "application/json" if self.only_kind else "text/plain; charset=utf-8", body.encode("utf-8"))
+            self._loop(self._refuse, str(e))
         except Exception as e:  # the stream broke off, or the browser left
             if not self.closed:
                 log("iptv: the stream ended: %s" % type(e).__name__)
@@ -562,12 +561,18 @@ class Transfer(object):
 
     def _broken(self) -> None:
         if not self.producing:
-            self._whole(502, "text/plain; charset=utf-8", b"The channel's server can't be reached")
+            self._refuse("The channel's server can't be reached")
             return
         transport = getattr(self.request, "transport", None)
         self._end()
         if transport is not None:  # else the browser would wait for the bytes announced
             transport.loseConnection()
+
+    def _refuse(self, why: str) -> None:
+        from . import i18n
+        why = i18n.answer(self.request, why)
+        body = json.dumps({"error": why}) if self.only_kind else why
+        self._whole(502, "application/json" if self.only_kind else "text/plain; charset=utf-8", body.encode("utf-8"))
 
     def _write(self, data: bytes) -> None:
         self.request.write(data)

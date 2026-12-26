@@ -32,6 +32,8 @@ Request = Any  # a twisted.web request (Twisted has no type information on this 
 
 
 def _json(request: Request, code: int, obj: object) -> bytes:
+    if code >= 400 and isinstance(obj, dict) and isinstance(obj.get("error"), str):
+        obj = dict(obj, error=i18n.answer(request, obj["error"]))
     request.setResponseCode(code)
     request.setHeader(b"Content-Type", b"application/json; charset=utf-8")
     request.setHeader(b"Cache-Control", b"no-store")
@@ -265,13 +267,16 @@ class Api(resource.Resource):
         if route == ("GET", "job"):
             return {"job": ctl.job.to_dict() if ctl.job else None}
         if route == ("GET", "bouquets"):
-            from . import viewers, watch
-            viewer = viewers.profile_of(request)
-            return viewers.bouquets(viewer) if viewer else watch.bouquets()
+            from . import watch
+            return watch.bouquets()
+        if route == ("GET", "lists"):  # the same for the app, in words any server can use (docs/PROTOCOL.md)
+            from . import viewers
+            return viewers.lists(viewers.profile_of(request))
         if route == ("GET", "channels"):
             from . import viewers, watch
             viewer = viewers.profile_of(request)
-            return viewers.channels(viewer, body["bouquet"]) if viewer else watch.channels(body["bouquet"])
+            name = body["list"] if "list" in body else body["bouquet"]  # the app's word, the Watch page's
+            return viewers.channels(viewer, name) if viewer else watch.channels(name)
         if route == ("GET", "epg"):
             from . import watch
             return watch.epg(body["ref"])
@@ -349,17 +354,14 @@ def start_stream(request: Request, ref: str, quality: str) -> object:
     from . import watch
     ctl = get_controller()
     if ctl is None:
-        request.setResponseCode(503)
-        return b"Plugin not started yet"
+        return _text(request, 503, "Plugin not started yet")
     if quality not in watch.QUALITIES and quality != "raw":
         quality = "hd"
     kind, _ = ctl._classify(ref) if ref else ("other", None)
     if kind != "dvb":
-        request.setResponseCode(400)
-        return b"Give ref= with a satellite channel reference"
+        return _text(request, 400, "Give ref= with a satellite channel reference")
     if ctl.busy():
-        request.setResponseCode(409)
-        return ("A %s is running on the receiver: watching is not possible until it ends" % ctl.current_job().kind).encode("utf-8")
+        return _text(request, 409, "A %s is running on the receiver: watching is not possible until it ends" % ctl.current_job().kind)
     request.setHeader(b"Content-Type", b"video/mp2t")
     request.setHeader(b"Cache-Control", b"no-store")
     watch.Relay(request, ref, quality).start()
@@ -414,7 +416,7 @@ def _args(request: Request) -> dict[str, str]:
 def _text(request: Request, code: int, text: str) -> bytes:
     request.setResponseCode(code)
     request.setHeader(b"Content-Type", b"text/plain; charset=utf-8")
-    return text.encode("utf-8")
+    return (i18n.answer(request, text) if code >= 400 else text).encode("utf-8")
 
 
 class Xtream(resource.Resource):

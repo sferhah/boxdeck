@@ -784,6 +784,7 @@
   "Web page: {0} ({1})": "Webpagina: {0} ({1})",
   "Writing its kernel": "De kernel ervan schrijven",
   "Wrong password": "Verkeerd wachtwoord",
+  "Wrong username or password": "Verkeerde gebruikersnaam of verkeerd wachtwoord",
   "and change {0} more": "en nog {0} andere wijzigen",
   "any tuner": "een willekeurige tuner",
   "boot manager": "bootmanager",

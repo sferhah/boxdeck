@@ -20,7 +20,7 @@ void main() {
         unawaited(r.response.close());
       });
       debugNetworkImageHttpClientProvider = () => HttpOverrides.runWithHttpOverrides(HttpClient.new, _Real());
-      final c = Channel({'ref': 'x', 'name': 'Un HD', 'logo': 'un hd.png'});
+      final c = Channel({'ref': 'x', 'name': 'Un HD', 'logo': 'logos/un%20hd.png'});
       final base = Uri.parse('http://127.0.0.1:${server.port}/');
       await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: ChannelLogo(c, base)));
       for (var i = 0; i < 100 && find.text('UH').evaluate().isEmpty; i++) {

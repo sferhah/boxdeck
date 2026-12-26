@@ -6,11 +6,12 @@ import re
 import sys
 import threading
 import time
+import types
 import unittest
 from urllib.parse import quote
 
 from boxstubs import FakeBox, Request, ref
-from BoxDeck import web
+from BoxDeck import watch, web
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -33,18 +34,19 @@ class Shape:
         q = ask("qualities", {})
         self.assertIsInstance(q["original"], bool)
         self.assertTrue(all(isinstance(x["id"], str) and isinstance(x["label"], str) for x in q["qualities"]))
-        found = ask("bouquets", {})["bouquets"]
+        found = ask("lists", {})["lists"]
         self.assertEqual(len(found), lists)
         for b in found:
-            self.assertEqual([type(b[k]) for k in ("file", "name", "channels")], [str, str, int])
+            self.assertEqual([type(b[k]) for k in ("id", "name", "channels")], [str, str, int])
             self.assertIn(b["icon"], ("satellite", "web"))
-            for i in ask("channels", {"bouquet": b["file"]})["items"]:
+            for i in ask("channels", {"list": b["id"]})["items"]:
                 self.assertIsInstance(i["name"], str)
                 if i["type"] == "section":
                     continue
                 self.assertEqual((i["type"], type(i["ref"]), type(i["available"])), ("channel", str, bool))
                 self.assertIsInstance(i["number"], MAYBE)
-                self.assertIsInstance(i["logo"], (str, type(None)))
+                if i["logo"] is not None:
+                    self.assertRegex(i["logo"], r"^[a-z]+/[\w.~%-]+$")  # an address too
                 if i["available"]:
                     self.assertIn(i["icon"], ("satellite", "web"))
                     self.assertIsInstance(i["badge"], (str, type(None)))
@@ -70,6 +72,30 @@ class Plugin(Shape, unittest.TestCase):
             self.assertEqual(req.code, 200, out)
             return json.loads(out)
         self.check(ask, 1)
+
+    def test_errors_in_the_language_asked_for(self):
+        box = FakeBox()
+        self.addCleanup(box.close)
+
+        with open(os.path.join(ROOT, "plugin", "BoxDeck", "lang", "fr.json"), encoding="utf-8") as f:
+            french = json.load(f)["box"]["Unknown favourites list: {0}"].replace("{0}", "x")
+
+        def said(languages, resource, **how):
+            req = Request("GET", headers={b"Accept-Language": languages.encode()} if languages else {}, **how)
+            return (resource.render if isinstance(resource, web.Api) else resource.render_GET)(req).decode()
+        english = "Unknown favourites list: x"
+        for languages, want in (("", english), ("fr-FR", french), ("en-GB, fr;q=0.9", english), ("xx, fr;q=0.8, de;q=0.5", french),
+                                ("de;q=0.5, fr;q=0.8", french), ("../../x, *;q=no", english), ("en;q=0, fr", french)):
+            self.assertEqual(json.loads(said(languages, web.Api(), args={"list": "x"}, postpath=["channels"]))["error"], want, languages)
+        self.assertEqual(said("fr", web.Iptv(), postpath=["s1"]), "No such stream")  # not translated: as it is
+
+    def test_a_refused_stream_says_why_in_that_language(self):
+        box = FakeBox()
+        self.addCleanup(box.close)
+        req = Request("GET", headers={b"Accept-Language": b"fr"})
+        req.startedWriting, req.notifyFinish = False, lambda: types.SimpleNamespace(addBoth=lambda f: None)
+        watch.Relay(req, ref(0x245A), "hd").fail(423, "Could not reach the receiver's stream server")
+        self.assertEqual((req.code, req.written.decode()), (423, "Impossible de joindre le serveur de flux du r\u00e9cepteur"))
 
 
 class Document(unittest.TestCase):
@@ -115,24 +141,24 @@ class Server(Shape, unittest.TestCase):
     def test_answers_as_written(self):
         self.start()
         self.check(self.ask, 3)
-        code, data, _ = self.get("picon/1.png")
+        code, data, _ = self.get("logo/1.png")
         self.assertEqual((code, data[:4]), (200, b"\x89PNG"))
 
     def test_logins(self):
         self.start(password="right", users={"kids": "secret"})
-        self.assertEqual([self.get(p)[0] for p in ("api/session", "api/bouquets", "stream?ref=one", "picon/1.png")], [200, 401, 401, 200])
+        self.assertEqual([self.get(p)[0] for p in ("api/session", "api/lists", "stream?ref=one", "logo/1.png")], [200, 401, 401, 200])
         self.assertEqual(self.get("api/login", post={"password": "wrong"})[0], 403)
         self.assertEqual(self.get("api/login", post={"username": "kids", "password": "right"})[0], 403)
         root = self.get("api/login", post={"password": "right"})[2]
         kids = self.get("api/login", post={"username": "kids", "password": "secret"})[2]
-        self.assertEqual((root.split("=")[0], kids.split("=")[0]), ("boxdeck_session", "boxdeck_viewer"))
-        self.assertEqual([len(json.loads(self.get("api/bouquets", c)[1])["bouquets"]) for c in (root, kids)], [3, 1])
+        self.assertNotEqual(root, kids)
+        self.assertEqual([len(json.loads(self.get("api/lists", c)[1])["lists"]) for c in (root, kids)], [3, 1])
         s = json.loads(self.get("api/session", kids)[1])
         self.assertEqual((s["user"], s["logged_in"], "log" in s["capabilities"]), ("kids", True, False))
         self.assertEqual([self.get("api/watch/log", c)[0] for c in (root, kids)], [200, 401])
-        self.assertEqual(self.get("api/bouquets", kids.replace("viewer", "session"))[0], 401)
+        self.assertEqual(self.get("api/lists", kids.replace("user-", "all-"))[0], 401)
         self.get("api/logout", root, post={})
-        self.assertEqual([self.get("api/bouquets", c)[0] for c in (root, kids)], [401, 200])
+        self.assertEqual([self.get("api/lists", c)[0] for c in (root, kids)], [401, 200])
 
     def test_a_body_in_chunks(self):
         """As the app sends it."""
@@ -141,15 +167,15 @@ class Server(Shape, unittest.TestCase):
         self.addCleanup(c.close)
         c.request("POST", "/api/login", iter([b'{"username": "kids", ', b'"password": "secret"}']), {"Content-Type": "application/json"}, encode_chunked=True)
         with c.getresponse() as r:
-            self.assertEqual((r.status, json.loads(r.read())), (200, {"logged_in": True}))
+            self.assertEqual((r.status, json.loads(r.read())), (200, {"logged_in": True, "user": "kids"}))
 
     def test_can_do_less(self):
         self.start(without=("epg", "iptv", "transcoding", "logos"))
         self.assertEqual(self.ask("session", {})["capabilities"], ["log", "users"])
         self.assertEqual(self.ask("qualities", {}), {"qualities": [], "original": True})
-        self.assertEqual(len(self.ask("bouquets", {})["bouquets"]), 2)
-        self.assertNotIn("now", self.ask("channels", {"bouquet": "works"})["items"][1])
-        self.assertEqual([self.get(p)[0] for p in ("api/epg?ref=one", "iptv/hls1?kind=1", "picon/1.png")], [400, 404, 404])
+        self.assertEqual(len(self.ask("lists", {})["lists"]), 2)
+        self.assertNotIn("now", self.ask("channels", {"list": "works"})["items"][1])
+        self.assertEqual([self.get(p)[0] for p in ("api/epg?ref=one", "iptv/hls1?kind=1", "logo/1.png")], [400, 404, 404])
 
     def packets(self, data):
         """{pid: the counts of its packets that carry something}."""
@@ -170,7 +196,7 @@ class Server(Shape, unittest.TestCase):
     def test_each_channel_is_where_it_says(self):
         self.start()
         for file in ("works", "iptv"):
-            for c in self.ask("channels", {"bouquet": file})["items"][1:]:
+            for c in self.ask("channels", {"list": file})["items"][1:]:
                 address = c["stream"]
                 if c["kind"] is None:
                     self.assertEqual(json.loads(self.get(address + "?kind=1")[1]), {"kind": "hls"})

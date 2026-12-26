@@ -1,7 +1,7 @@
 # BoxDeck TV
 
-The app of BoxDeck, the receiver's plugin. It watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
-In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS. The receiver needs the BoxDeck plugin.
+The app of BoxDeck, the receiver's plugin, and of any server that answers as [docs/PROTOCOL.md](../docs/PROTOCOL.md) says. It watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
+In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS. A receiver needs the BoxDeck plugin.
 
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
   channel fails, and an end to connections that went silent.
@@ -30,16 +30,16 @@ It starts in the lists, over the last channel's picture:
 | CH+, CH- | Next, previous channel | A page up, down |
 | Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |
 
-The quality, another user or receiver, and the log are under the lists.
+The quality, another user or server, and the log are under the lists.
 
-A user is one of BoxDeck's IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
+With BoxDeck, a user is one of its IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
 shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with: the
 button under the lists changes between them. A user's login lasts as long as it is used (a year without ends it), root's 30 days; the password itself is never kept. Outside the home
 network, type the receiver's HTTPS address. A certificate no known authority vouches for (BoxDeck's
 own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
-then `--receiver=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
+then `--server=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
 
     flutter test
     flutter run -d windows
@@ -51,5 +51,5 @@ Android needs its SDK in a folder without spaces that can be written to (`flutte
 package is signed with this computer's debug key: good for trying, not for publishing.
 
 To find out why a channel is slow or stops, press the log button beside the app's name, then "Copy log":
-each step of the stream, the player library's own messages, the receiver's half, and the end of the last run if it crashed
-(kept in `log.txt`, in the app's data folder). To try things: `--receiver=ADDRESS` (or `"--receiver=ADDRESS USER"`) (for this start only) and `--muted`.
+each step of the stream, the player library's own messages, the server's half, and the end of the last run if it crashed
+(kept in `log.txt`, in the app's data folder). To try things: `--server=ADDRESS` (or `"--server=ADDRESS USER"`) (for this start only) and `--muted`.

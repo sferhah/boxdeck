@@ -42,7 +42,7 @@ class _ListsPanelState extends State<ListsPanel> {
     if (_seen == watch.list) return;
     _seen = watch.list;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final at = watch.bouquets.indexWhere((b) => b.file == _seen);
+      final at = watch.lists.indexWhere((b) => b.id == _seen);
       if (at < 0 || !_scroll.hasClients) return;
       final view = _scroll.position, top = at * _height;
       if (top >= view.pixels && top + _height <= view.pixels + view.viewportDimension) return;
@@ -87,8 +87,8 @@ class _ListsPanelState extends State<ListsPanel> {
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
               itemExtent: _height,
-              itemCount: watch.bouquets.length,
-              itemBuilder: (_, i) => _row(watch.bouquets[i]),
+              itemCount: watch.lists.length,
+              itemBuilder: (_, i) => _row(watch.lists[i]),
             ),
           ),
           _who(),
@@ -98,7 +98,7 @@ class _ListsPanelState extends State<ListsPanel> {
 
   /// Who watches where; a click changes it.
   Widget _who() => Tooltip(
-        message: 'Another user or receiver',
+        message: 'Another user or server',
         child: InkWell(
           onTap: widget.onSwitch,
           child: Container(
@@ -119,8 +119,8 @@ class _ListsPanelState extends State<ListsPanel> {
         ),
       );
 
-  Widget _row(Bouquet b) {
-    final chosen = b.file == watch.list;
+  Widget _row(ChannelList b) {
+    final chosen = b.id == watch.list;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
       child: Material(
@@ -129,7 +129,7 @@ class _ListsPanelState extends State<ListsPanel> {
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () {
-            watch.openList(b.file);
+            watch.openList(b.id);
             widget.onChosen?.call();
           },
           child: Padding(
@@ -226,7 +226,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
   Widget build(BuildContext context) {
     final shown = watch.shown;
     _follow(shown);
-    final list = watch.bouquets.where((b) => b.file == watch.list).firstOrNull;
+    final list = watch.lists.where((b) => b.id == watch.list).firstOrNull;
     return ColoredBox(
       color: widget.over ? const Color(0xEB12161C) : const Color(0xFF0F1318),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -278,7 +278,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
     );
   }
 
-  Widget _title(Bouquet? list) => Line(list?.title ?? 'Lists', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600));
+  Widget _title(ChannelList? list) => Line(list?.title ?? 'Lists', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600));
 
   Widget _body(List<Entry> shown) {
     if (watch.loadingList && shown.isEmpty) return const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)));
@@ -290,7 +290,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
                   textAlign: TextAlign.center, style: const TextStyle(color: Look.muted))));
     }
     final now = DateTime.now();
-    final icon = watch.bouquets.where((b) => b.file == watch.list).firstOrNull?.icon ?? '';
+    final icon = watch.lists.where((b) => b.id == watch.list).firstOrNull?.icon ?? '';
     return Scrollbar(
       controller: _scroll,
       child: ListView.builder(

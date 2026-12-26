@@ -784,6 +784,7 @@
   "Web page: {0} ({1})": "Pagina web: {0} ({1})",
   "Writing its kernel": "Scrittura del suo kernel",
   "Wrong password": "Password errata",
+  "Wrong username or password": "Nome utente o password errati",
   "and change {0} more": "e altre modifiche: {0}",
   "any tuner": "nessun tuner",
   "boot manager": "boot manager",

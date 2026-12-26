@@ -125,7 +125,7 @@ function say(text, isErr) { statusEl.textContent = text || ''; statusEl.classNam
 
 async function press(key, long) {
   try {
-    const r = await fetch(API + 'remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, long }) });
+    const r = await fetch(API + 'remote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': 'en' }, body: JSON.stringify({ key, long }) });
     const d = await r.json().catch(() => ({}));
     if (r.status === 401 && d.login)  // logged out meanwhile: log in, then back here
       location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search);

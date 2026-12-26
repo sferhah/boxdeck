@@ -74,8 +74,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     left = 0;
     watch = _Watch(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance())
-      ..bouquets = [
-        for (final f in ['a', 'b']) Bouquet({'file': '$f.tv', 'name': 'List $f', 'channels': 3}),
+      ..lists = [
+        for (final f in ['a', 'b']) ChannelList({'id': '$f.tv', 'name': 'List $f', 'channels': 3}),
       ]
       ..qualities = [for (final q in ['hd', 'sd']) Quality({'id': q, 'label': q.toUpperCase()})]
       ..list = 'a.tv'
@@ -91,7 +91,7 @@ void main() {
     if (playing && full) await press(tester, LogicalKeyboardKey.arrowRight);
   }
 
-  bool open(WidgetTester tester) => tester.getTopLeft(find.text('Another user or receiver')).dx >= 0;
+  bool open(WidgetTester tester) => tester.getTopLeft(find.text('Another user or server')).dx >= 0;
 
   Future<void> end(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
@@ -263,7 +263,7 @@ void main() {
     EditableText field(int i) => tester.widgetList<EditableText>(find.byType(EditableText)).elementAt(i);
     expect(field(0).focusNode.hasFocus, true);
     expect(writing(), false);
-    await press(tester, LogicalKeyboardKey.arrowDown); // no receiver yet: the rest can't be used
+    await press(tester, LogicalKeyboardKey.arrowDown); // no server yet: the rest can't be used
     expect(field(0).focusNode.hasFocus, true);
     await press(tester, LogicalKeyboardKey.select);
     expect(writing(), true);

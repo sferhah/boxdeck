@@ -784,6 +784,7 @@
   "Web page: {0} ({1})": "Веб-страница: {0} ({1})",
   "Writing its kernel": "Запись ядра",
   "Wrong password": "Неверный пароль",
+  "Wrong username or password": "Неверное имя пользователя или пароль",
   "and change {0} more": "и изменить ещё {0}",
   "any tuner": "ни на одном тюнере",
   "boot manager": "менеджер загрузки",

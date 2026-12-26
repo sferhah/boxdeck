@@ -1,4 +1,4 @@
-/// Finds the receivers of the home network, so that nobody has to know their address.
+/// Finds the servers of the home network, so that nobody has to know their address.
 library;
 
 import 'dart:io';
@@ -8,10 +8,10 @@ import 'trace.dart';
 
 typedef Finder = Future<void> Function(void Function(Uri base) found, {required bool Function() stop, Iterable<Uri> known});
 
-/// Asks each address of the networks this device is in (and of those of the [known] receivers, whose address may have
+/// Asks each address of the networks this device is in (and of those of the [known] servers, whose address may have
 /// changed) whether BoxDeck is there; [found] is called for each one, at once. A few seconds in all.
-/// It needs nothing from the receiver, so any version of BoxDeck is found, on its own port.
-Future<void> findReceivers(void Function(Uri base) found, {required bool Function() stop, Iterable<Uri> known = const [], int port = 8099}) async {
+/// It needs nothing from the server, so any version of BoxDeck is found, on its own port.
+Future<void> findServers(void Function(Uri base) found, {required bool Function() stop, Iterable<Uri> known = const [], int port = 8099}) async {
   final here = <String>[];
   try {
     for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
@@ -32,7 +32,7 @@ Future<void> findReceivers(void Function(Uri base) found, {required bool Functio
   }
 
   await Future.wait([for (var i = 0; i < 100; i++) work()]);
-  trace('looked for receivers: $count found among ${all.length} addresses in ${watch.elapsedMilliseconds} ms');
+  trace('looked for servers: $count found among ${all.length} addresses in ${watch.elapsedMilliseconds} ms');
 }
 
 /// Every address beside these ones: a home network has 254, and only those of a home network are asked.

@@ -25,6 +25,7 @@ API_VERSION = 1
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 QUALITIES = [{"id": "hd", "label": "HD 720p"}, {"id": "low", "label": "Low 360p"}]  # the picture is the same
 AHEAD = 3  # seconds of stream sent at once, then as time passes
+COOKIE = "testserver_login"  # any name: the app sends back what it was given
 PIECE = 2  # seconds in a piece of an HLS stream
 Json = dict[str, Any]
 
@@ -263,16 +264,18 @@ class Handler(BaseHTTPRequestHandler):
     def _who(self) -> tuple[Optional[str], str]:
         """(who is logged in: a user, "" for everything, None for nobody; their token). Without a password, everybody
         is let in, but a user's app stays that user's."""
+        token = self._token()
+        user = self.server.logins.get(token)
+        if user is not None:
+            return user, token
+        return (None if self.server.password or token.startswith("user-") else ""), ""
+
+    def _token(self) -> str:
         try:
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
         except CookieError:
-            cookies = SimpleCookie()
-        for name in ("boxdeck_session", "boxdeck_viewer"):
-            token = cookies[name].value if name in cookies else ""
-            user = self.server.logins.get(token)
-            if user is not None and (user == "") == (name == "boxdeck_session"):
-                return user, token
-        return (None if self.server.password or "boxdeck_viewer" in cookies else ""), ""
+            return ""
+        return cookies[COOKIE].value if COOKIE in cookies else ""
 
     def do_GET(self) -> None:
         self._answer({})
@@ -312,8 +315,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path.startswith("api/"):
                 self._api(self.command, path[4:], query, body)
-            elif path.startswith("picon/") and "logos" in self.server.can:
-                number = path[6:].split(".")[0]
+            elif path.startswith("logo/") and "logos" in self.server.can:
+                number = path[5:].split(".")[0]
                 if not any(str(c.number) == number for c in CHANNELS.values()):
                     raise Refused(404, "No such logo")
                 self._send(200, "image/png", logo(int(number)))
@@ -335,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
         server = self.server
         user, token = self._who()
         if (method, path) == ("GET", "session"):
-            viewer = "boxdeck_viewer" in self.headers.get("Cookie", "") and user != ""
+            viewer = self._token().startswith("user-")
             answer: Json = {"logged_in": bool(token), "login_needed": bool(server.password) or viewer, "api_version": server.version,
                             "capabilities": [c for c in server.can if c != "log" or not viewer]}
             return self._json(dict(answer, user=user) if viewer else answer)
@@ -344,10 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             right = (server.users.get(name) if "users" in server.can else None) if name else server.password
             if not right or not hmac.compare_digest(str(body.get("password") or "").encode(), right.encode()):
                 raise Refused(403, "Wrong username or password" if name else "Wrong password")
-            token = secrets.token_urlsafe(32)
+            token = ("user-" if name else "all-") + secrets.token_urlsafe(32)
             server.logins[token] = name
-            return self._json({"logged_in": True}, cookie="%s=%s; Max-Age=2592000; Path=/; HttpOnly; SameSite=strict"
-                              % ("boxdeck_viewer" if name else "boxdeck_session", token))
+            return self._json(dict({"logged_in": True}, **({"user": name} if name else {})),
+                              cookie="%s=%s; Max-Age=2592000; Path=/; HttpOnly; SameSite=strict" % (COOKIE, token))
         if user is None:
             raise Refused(401, "Log in first")
         if (method, path) == ("POST", "logout"):
@@ -356,18 +359,18 @@ class Handler(BaseHTTPRequestHandler):
         if method != "GET":
             raise Refused(400, "No such endpoint")
         lists = server.lists(user)
-        if path == "bouquets":
-            return self._json({"bouquets": [{"file": k, "name": name, "channels": len(channels), "icon": "web" if k == "iptv" else "satellite"}
+        if path == "lists":
+            return self._json({"lists": [{"id": k, "name": name, "channels": len(channels), "icon": "web" if k == "iptv" else "satellite"}
                                             for k, (name, channels) in lists.items()]})
         if path == "channels":
-            if query.get("bouquet") not in lists:
-                raise Refused(400, "Unknown favourites list")
-            title, channels = lists[query["bouquet"]]
+            if query.get("list") not in lists:
+                raise Refused(400, "Unknown list")
+            title, channels = lists[query["list"]]
             items: list[Json] = [{"type": "section", "name": title}]
             qualities = ["raw"] + ([str(q["id"]) for q in QUALITIES] if "transcoding" in server.can else [])
             for c in channels:
                 item: Json = {"type": "channel", "ref": c.ref, "name": c.name, "available": True, "number": c.number,
-                              "logo": "%d.png" % c.number if "logos" in server.can else None, **c.shown(qualities)}
+                              "logo": "logo/%d.png" % c.number if "logos" in server.can else None, **c.shown(qualities)}
                 if "epg" in server.can:
                     item.update(now=programme(c), next=programme(c, 1))
                 items.append(item)

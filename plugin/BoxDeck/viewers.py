@@ -21,7 +21,7 @@ from .core import Json, log
 SESSIONS = "/etc/enigma2/boxdeck-viewers.json"
 COOKIE = b"boxdeck_viewer"
 UNUSED_DAYS = 365  # a login ends after that long without being used
-MAY = {b"bouquets", b"channels", b"epg", b"qualities"}  # of the API, to read
+MAY = {b"lists", b"channels", b"epg", b"qualities"}  # of the API, to read
 Request = Any
 
 
@@ -117,10 +117,11 @@ def session(request: Request) -> Json:
 # ---------------------------------------------------------------- what they are shown
 
 
-def bouquets(profile: xtream.Profile) -> Json:
+def lists(profile: xtream.Profile | None) -> Json:
+    """The app's channel lists; None: all of them."""
     from . import watch
-    by_file = {b["file"]: b for b in watch.bouquets()["bouquets"]}
-    return {"bouquets": [by_file[f] for f in profile["bouquets"] if f in by_file]}
+    known = {b["file"]: {"id": b["file"], "name": b["name"], "channels": b["channels"], "icon": b["icon"]} for b in watch.bouquets()["bouquets"]}
+    return {"lists": [known[f] for f in (profile["bouquets"] if profile else known) if f in known]}
 
 
 def channels(profile: xtream.Profile, file: str) -> Json:

@@ -18,11 +18,12 @@ class WatchController extends ChangeNotifier {
   WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5)})
       : relay = StreamRelay(api) {
     engine.onEnded = _ended;
-    relay.onRefused = (play, status) {
+    relay.onRefused = (play, status, said) {
       if (play != _play) return;
       if (status == 401) return _shutOut('it asks for the password');
       _refused = status;
-      _lost(_why(status)); // now: the player would ask again by itself first
+      _said = said;
+      _lost(_why()); // now: the player would ask again by itself first
     };
     engine.volume = muted ? 0 : volume;
   }
@@ -37,7 +38,7 @@ class WatchController extends ChangeNotifier {
 
   final StreamRelay relay;
 
-  /// The receiver wants the password (the login ended), or its certificate changed: the first screen has to ask.
+  /// The server wants the password (the login ended), or its certificate changed: the first screen has to ask.
   void Function()? onShutOut;
 
   /// Between two tries of a channel that never played.
@@ -55,7 +56,7 @@ class WatchController extends ChangeNotifier {
   final Duration stuck;
   static const enough = 2000; // ms
 
-  List<Bouquet> bouquets = [];
+  List<ChannelList> lists = [];
   List<Quality> qualities = [];
   List<Entry> entries = [];
   String list = '', query = '';
@@ -77,6 +78,7 @@ class WatchController extends ChangeNotifier {
   late String quality = settings.getString(_own('quality')) ?? 'hd';
 
   int _play = 0, _failures = 0, _drops = 0, _stuck = 0, _refused = -1;
+  String? _said; // with the refusal
   bool _hasPlayed = false, _closed = false, _away = false, _wanted = false;
   int _lastPosition = 0;
   final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start(), _sinceReady = Stopwatch();
@@ -90,20 +92,20 @@ class WatchController extends ChangeNotifier {
     await connect();
   }
 
-  /// Reads the lists, again and again until the receiver answers; then the last channel plays.
+  /// Reads the lists, again and again until the server answers; then the last channel plays.
   Future<void> connect() async {
     try {
       await api.session();
-      trace('the receiver: ${api.abilities}');
+      trace('the server: ${api.abilities}');
       if (_closed) return;
-      final (q, b) = await (api.qualities(), api.bouquets()).wait;
+      final (q, b) = await (api.qualities(), api.lists()).wait;
       if (_closed) return;
       qualities = q;
-      bouquets = b;
+      lists = b;
       trouble = null;
       if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = q.first.id;
       final saved = settings.getString(_own('list'));
-      if (b.isNotEmpty) await openList(b.any((x) => x.file == saved) ? saved! : b.first.file);
+      if (b.isNotEmpty) await openList(b.any((x) => x.id == saved) ? saved! : b.first.id);
       if (_closed || current != null) return;
       final last = settings.getString(_own('channel'));
       final channel = playable.where((c) => c.ref == last).firstOrNull;
@@ -119,7 +121,7 @@ class WatchController extends ChangeNotifier {
     }
   }
 
-  /// What can be chosen for the channel being watched; before there is one, all that the receiver has.
+  /// What can be chosen for the channel being watched; before there is one, all that the server has.
   List<Quality> get choices {
     final own = current?.qualities;
     return own == null ? qualities : [for (final q in qualities) if (own.contains(q.id)) q];
@@ -255,7 +257,7 @@ class WatchController extends ChangeNotifier {
     _changed();
   }
 
-  /// Another app is in front, or the screen is off: the receiver's tuner is free meanwhile.
+  /// Another app is in front, or the screen is off: the server's tuner is free meanwhile.
   void leave() {
     if (_away || _closed) return;
     trace('in the background');
@@ -315,6 +317,7 @@ class WatchController extends ChangeNotifier {
     final play = _play;
     phase = _hasPlayed ? Phase.reconnecting : Phase.tuning;
     _refused = -1;
+    _said = null;
     _lastPosition = 0;
     _sinceReady
       ..stop()
@@ -341,12 +344,12 @@ class WatchController extends ChangeNotifier {
     trace('shut out: $why');
     _stopStream();
     phase = Phase.idle;
-    trouble = 'The receiver asks for a password';
+    trouble = 'The server asks for a password';
     _changed();
     onShutOut?.call();
   }
 
-  void _ended() => _lost(_why(_refused));
+  void _ended() => _lost(_why());
 
   void _watch() {
     if (!_sinceStart.isRunning) return;
@@ -372,7 +375,7 @@ class WatchController extends ChangeNotifier {
         _changed();
       }
     } else if (phase == Phase.playing ? _sinceMove.elapsed > stalled : _sinceStart.elapsed > tooSlow) {
-      _lost(phase != Phase.playing && ready ? _notStarting : _why(_refused));
+      _lost(phase != Phase.playing && ready ? _notStarting : _why());
     } else if (phase != Phase.playing && _stuck < tries - 1 && _sinceReady.elapsed > stuck) {
       _stuck++;
       _lost(_notStarting, soon: true);
@@ -408,14 +411,11 @@ class WatchController extends ChangeNotifier {
 
   static const _notStarting = 'The channel arrives, but the player does not start';
 
-  static String _why(int status) => switch (status) {
+  /// In the server's words, if it gave any: only it knows.
+  String _why() => switch (_refused) {
         -1 => 'The stream stopped',
-        0 => 'The receiver can\'t be reached',
-        409 => 'The receiver is busy (detection or scan running).',
-        423 => 'No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.',
-        502 => 'The receiver could not stream this channel (no signal or tuner busy).',
-        504 => 'No picture from this channel: it may be encrypted, or have no signal.',
-        _ => 'The receiver refused this channel (error $status)',
+        0 => 'The server can\'t be reached',
+        _ => _said ?? 'The server refused this channel (error $_refused)',
       };
 
   void _changed() {

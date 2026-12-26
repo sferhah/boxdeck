@@ -1,24 +1,25 @@
-/// BoxDeck's API on the receiver.
+/// The server's API (docs/PROTOCOL.md): BoxDeck on a receiver, or any other that answers the same.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:crypto/crypto.dart';
 
 import 'models.dart';
 
-/// What went wrong, in words for the person watching. status: the HTTP code, 0 if the receiver didn't answer.
+/// What went wrong, in words for the person watching. status: the HTTP code, 0 if the server didn't answer.
 class ApiError implements Exception {
   const ApiError(this.message, {this.status = 0, this.login = false, this.certificate});
   final String message;
   final int status;
 
-  /// The receiver wants root's password.
+  /// The server wants a password.
   final bool login;
 
-  /// The fingerprint of the receiver's certificate, when that is what stopped the connection: nobody known vouches for it.
+  /// The fingerprint of the server's certificate, when that is what stopped the connection: nobody known vouches for it.
   final String? certificate;
 
   /// Trying again won't help: the first screen has to ask.
@@ -28,8 +29,8 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
-/// The receiver's address as people type it: "192.168.1.20", "box.local:8099", "https://name.example:8443/watch".
-/// Without a port: BoxDeck's own. Without http or https: http at home, https for a name or address of the internet.
+/// The server's address as people type it: "192.168.1.20", "box.local:8099", "https://name.example:8443/watch".
+/// Without a port: the protocol's. Without http or https: http at home, https for a name or address of the internet.
 /// Null if it can't be one.
 Uri? parseAddress(String typed) {
   var text = typed.trim();
@@ -58,12 +59,12 @@ bool isAtHome(String host) {
   return address.isLoopback || address.isLinkLocal || b[0] & 0xFE == 0xFC;
 }
 
-/// A certificate's SHA-256, written as on BoxDeck's Security screen (AB:CD:...).
+/// A certificate's SHA-256, as people compare it (AB:CD:...).
 String fingerprint(X509Certificate c) =>
     [for (final b in sha256.convert(c.der).bytes) b.toRadixString(16).padLeft(2, '0').toUpperCase()].join(':');
 
 class BoxDeckApi {
-  /// [user]: who only watches, '' for everything. [token]: their login. [trusted]: the fingerprint of a certificate the person accepted.
+  /// [user]: who only watches, '' for everything. [token]: their login, the cookies the server gave. [trusted]: the fingerprint of a certificate the person accepted.
   BoxDeckApi(this.base, {this.user = '', this.token, this.trusted}) {
     client.badCertificateCallback = (certificate, _, _) {
       final print = fingerprint(certificate);
@@ -73,7 +74,10 @@ class BoxDeckApi {
     };
   }
 
-  String get _cookie => user.isEmpty ? 'boxdeck_session' : 'boxdeck_viewer';
+  /// This device's languages, for the server's sentences: "fr-FR, ar;q=0.9".
+  static String get languages => [
+        for (final (i, l) in PlatformDispatcher.instance.locales.take(9).indexed) i == 0 ? l.toLanguageTag() : '${l.toLanguageTag()};q=0.${10 - i}',
+      ].join(', ');
 
   final Uri base;
   final String user;
@@ -81,57 +85,62 @@ class BoxDeckApi {
   final String? trusted;
   String? _refused;
 
-  /// What the receiver can do, as [session] last heard.
+  /// What the server can do, as [session] last heard.
   Abilities abilities = const Abilities.unknown();
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 6)
     ..idleTimeout = const Duration(seconds: 20)
     ..userAgent = 'BoxDeck TV';
 
-  /// A request to the receiver, with the login. Only to the receiver: a playlist's address could lead elsewhere.
+  /// A request to the server, with the login. Only to the server: a playlist's address could lead elsewhere.
   Future<HttpClientRequest> open(String path, {String method = 'GET'}) async {
     final url = base.resolve(path);
-    if (url.origin != base.origin) throw ApiError('Not an address of the receiver: ${url.host}');
+    if (url.origin != base.origin) throw ApiError('Not an address of the server: ${url.host}');
     final request = await client.openUrl(method, url);
-    final login = token;
-    if (login != null) request.headers.set(HttpHeaders.cookieHeader, '$_cookie=$login');
+    final login = token, spoken = languages;
+    if (spoken.isNotEmpty) request.headers.set(HttpHeaders.acceptLanguageHeader, spoken);
+    if (login != null) request.headers.set(HttpHeaders.cookieHeader, login);
     return request;
   }
 
   Future<Json> get(String path, {Duration timeout = const Duration(seconds: 15)}) async => (await _ask(path, timeout: timeout)).$1;
 
-  /// Who is logged in, and what the receiver can do. Asked before anything else: nothing else is understood for sure if it speaks another protocol.
+  /// Who is logged in, and what the server can do. Asked before anything else: nothing else is understood for sure if it speaks another protocol.
   Future<Json> session() async {
     final session = await get('api/session');
-    if (!session.containsKey('login_needed')) throw const ApiError('This address answers, but it is not BoxDeck');
+    if (!session.containsKey('login_needed')) throw const ApiError('This address answers, but it is no server for BoxDeck TV');
     abilities = Abilities(session);
     if (!abilities.understood) {
-      throw ApiError(abilities.version > Abilities.spoken ? 'This receiver needs a newer BoxDeck TV: update the app' : 'The BoxDeck of this receiver is too old for this app: update it');
+      throw ApiError(abilities.version > Abilities.spoken ? 'This server needs a newer BoxDeck TV: update the app' : 'This server is too old for this app: update it');
     }
     return session;
   }
 
-  /// Whether the receiver wants the password before anything else. A user's, always: at home, the receiver may ask nobody.
+  /// Whether the server wants the password before anything else. A user's, always: at home, the server may ask nobody.
   Future<bool> loginNeeded() async {
     final session = await this.session();
     if (user.isNotEmpty) {
-      if (!abilities.can('users')) throw const ApiError('This receiver has no users: leave “User” empty');
+      if (!abilities.can('users')) throw const ApiError('This server has no users: leave “User” empty');
       return session['user'] != user;
     }
     return session['login_needed'] == true && session['logged_in'] != true;
   }
 
-  /// Logs in with the user's password, or root's, which is not kept: [token] is, for as long as the receiver takes it.
+  /// Logs in with the user's password, or the one for everything, which is not kept: [token] is, for as long as the server takes it.
   Future<void> login(String password) async {
     if (!base.isScheme('https') && !isAtHome(base.host)) {
       throw const ApiError('Outside the home network, the address must start with https://');
     }
-    final (_, cookies) = await _ask('api/login', send: {if (user.isNotEmpty) 'username': user, 'password': password});
-    token = cookies.where((c) => c.name == _cookie && c.value.isNotEmpty).firstOrNull?.value;
-    if (token == null) throw const ApiError('The receiver gave no login');
+    final (answer, cookies) = await _ask('api/login', send: {if (user.isNotEmpty) 'username': user, 'password': password});
+    final given = [for (final c in cookies) if (c.value.isNotEmpty) '${c.name}=${c.value}'];
+    if (given.isEmpty) throw const ApiError('The server gave no login');
+    token = given.join('; ');
+    if (user.isEmpty || answer['user'] == user) return;
+    await logout(); // it took the password for everything: more than was asked for
+    throw ApiError('This server has no user “$user”: leave “User” empty');
   }
 
-  /// Ends the login on the receiver too, if it can be reached.
+  /// Ends the login on the server too, if it can be reached.
   Future<void> logout() async {
     try {
       await _ask('api/logout', send: {}, timeout: const Duration(seconds: 6));
@@ -146,17 +155,17 @@ class BoxDeckApi {
     try {
       return await _answer(path, send).timeout(timeout);
     } on TimeoutException {
-      throw const ApiError('The receiver does not answer');
+      throw const ApiError('The server does not answer');
     } on IOException {
       final print = _refused;
       if (print != null) {
         throw ApiError(
             trusted == null
-                ? 'No known authority vouches for this receiver\'s certificate'
-                : 'The receiver\'s certificate is not the one you trusted before',
+                ? 'No known authority vouches for this server\'s certificate'
+                : 'The server\'s certificate is not the one you trusted before',
             certificate: print);
       }
-      throw ApiError('The receiver can\'t be reached at ${base.host}');
+      throw ApiError('The server can\'t be reached at ${base.host}');
     }
   }
 
@@ -176,22 +185,22 @@ class BoxDeckApi {
     }
     if (answer.statusCode != 200) {
       final said = body is Json ? body['error'] : null;
-      throw ApiError(said is String ? said : 'The receiver answered with an error (${answer.statusCode})',
+      throw ApiError(said is String ? said : 'The server answered with an error (${answer.statusCode})',
           status: answer.statusCode, login: answer.statusCode == 401);
     }
-    if (body is! Json) throw const ApiError('This address answers, but it is not BoxDeck');
+    if (body is! Json) throw const ApiError('This address answers, but it is no server for BoxDeck TV');
     return (body, answer.cookies);
   }
 
-  Future<List<Bouquet>> bouquets() async =>
-      [for (final b in (await get('api/bouquets'))['bouquets'] as List? ?? const []) Bouquet(b as Json)];
+  Future<List<ChannelList>> lists() async =>
+      [for (final b in (await get('api/lists'))['lists'] as List? ?? const []) ChannelList(b as Json)];
 
-  Future<List<Entry>> channels(String file) async => [
-        for (final i in (await get('api/channels?bouquet=${Uri.encodeQueryComponent(file)}'))['items'] as List? ?? const [])
+  Future<List<Entry>> channels(String list) async => [
+        for (final i in (await get('api/channels?list=${Uri.encodeQueryComponent(list)}'))['items'] as List? ?? const [])
           Entry.of(i as Json)
       ];
 
-  /// The broadcast as it is first: the receiver's list has only what it transcodes, for browsers.
+  /// The broadcast as it is first: the server's list has only what it transcodes, for browsers.
   Future<List<Quality>> qualities() async {
     final d = await get('api/qualities');
     return [if (d['original'] == true) Quality.original, for (final q in d['qualities'] as List? ?? const []) Quality(q as Json)];
@@ -202,7 +211,7 @@ class BoxDeckApi {
     return (Programme.of(d['now']), Programme.of(d['next']));
   }
 
-  /// Where the channel's stream is, under [base]. [quality]: empty where there is nothing to choose. If the receiver didn't
+  /// Where the channel's stream is, under [base]. [quality]: empty where there is nothing to choose. If the server didn't
   /// say what kind it is, it is asked: a player looks at how an address ends.
   Future<String> streamPath(Channel c, String quality) async {
     String add(String what) => '${c.stream}${c.stream.contains('?') ? '&' : '?'}$what';
@@ -211,9 +220,9 @@ class BoxDeckApi {
     return '${c.stream}${const {'hls': '.m3u8', 'ts': '.ts'}[kind] ?? ''}';
   }
 
-  /// The receiver's half of the log. Never fails.
+  /// The server's half of the log. Never fails.
   Future<List<String>> watchLog() async {
-    if (!abilities.can('log')) return ['none: this receiver gives none'];
+    if (!abilities.can('log')) return ['none: this server gives none'];
     try {
       final d = await get('api/watch/log', timeout: const Duration(seconds: 6));
       return [for (final part in ['box', 'steps']) ...(d[part] as List? ?? const []).map((l) => '$l')];

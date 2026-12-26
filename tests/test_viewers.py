@@ -47,19 +47,24 @@ class Viewers(unittest.TestCase):
         self.assertEqual(self.ask("GET", "api/session", cookies=me)[1], {
             "logged_in": True, "login_needed": True, "user": "kids",
             "api_version": 1, "capabilities": ["epg", "iptv", "logos", "transcoding", "users"]})  # the log is root's
-        self.assertEqual([b["name"] for b in self.ask("GET", "api/bouquets", cookies=me)[1]["bouquets"]], ["Kids"])
-        self.assertEqual(self.ask("GET", "api/channels", args={"bouquet": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["name"], "FRANCE 2")
-        self.assertEqual(self.ask("GET", "api/channels", args={"bouquet": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["qualities"], ["hd"])
-        self.assertEqual(self.ask("GET", "api/channels", args={"bouquet": "userbouquet.all.tv"}, cookies=me)[0], 400)
+        self.assertEqual([b["name"] for b in self.ask("GET", "api/lists", cookies=me)[1]["lists"]], ["Kids"])
+        self.assertEqual(self.ask("GET", "api/channels", args={"list": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["name"], "FRANCE 2")
+        self.assertEqual(self.ask("GET", "api/channels", args={"list": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["qualities"], ["hd"])
+        self.assertEqual(self.ask("GET", "api/channels", args={"list": "userbouquet.all.tv"}, cookies=me)[0], 400)
         got = self.ask("GET", "api/qualities", cookies=me)[1]
         self.assertEqual(([q["id"] for q in got["qualities"]], got["original"]), (["hd"], False))
         for path in ("stream", "iptv/abc.m3u8"):
             self.assertEqual(self.ask("GET", path, cookies=me)[0], 200, path)
 
+    def test_everything_without_a_user(self):
+        self.assertEqual(self.ask("GET", "api/lists", client="192.168.52.10")[1]["lists"], [
+            {"id": "userbouquet.kids.tv", "name": "Kids", "channels": 1, "icon": "satellite"},
+            {"id": "userbouquet.all.tv", "name": "All", "channels": 2, "icon": "satellite"}])
+
     def test_nothing_else_wherever_they_are(self):
         me = self.cookies()
         for where in (OUTSIDE, {"client": "192.168.52.10"}):  # at home, where no password is asked
-            for method, path in (("GET", "api/security"), ("GET", "api/profiles"), ("GET", "api/status"), ("GET", "api/watch/log"), ("POST", "api/watch/settings"), ("GET", "api/images"),
+            for method, path in (("GET", "api/security"), ("GET", "api/bouquets"), ("GET", "api/profiles"), ("GET", "api/status"), ("GET", "api/watch/log"), ("POST", "api/watch/settings"), ("GET", "api/images"),
                                  ("GET", "api/channels/x"), ("POST", "api/channels"), ("POST", "api/restart"), ("POST", "api/remote"), ("POST", "api/apply"),
                                  ("POST", "api/logout/all"), ("POST", "api/security/password"), ("POST", "upload"), ("GET", "screen"), ("GET", "remote"),
                                  ("GET", ""), ("GET", "index.html")):
@@ -73,23 +78,23 @@ class Viewers(unittest.TestCase):
         self.assertEqual(self.login("root", "secret-1")[0], 403)
         self.assertEqual(self.login("kids", ROOT_PASSWORD)[0], 403)
         root = self.ask("POST", "api/login", {"password": ROOT_PASSWORD})[2].cookies_in
-        self.assertEqual(self.ask("GET", "api/bouquets", cookies={viewers.COOKIE: root[auth.COOKIE]})[0], 401)
+        self.assertEqual(self.ask("GET", "api/lists", cookies={viewers.COOKIE: root[auth.COOKIE]})[0], 401)
         self.assertEqual(self.ask("GET", "api/security", cookies={**me, **root})[0], 200)  # root's comes first
         self.assertEqual(self.login("root", ROOT_PASSWORD)[2].cookies_set[0][0], auth.COOKIE)
 
     def test_over_https_only_from_outside(self):
         plain = dict(OUTSIDE, secure=False, port=8099)
         self.assertEqual(self.login(**plain)[0], 403)
-        self.assertEqual(self.ask("GET", "api/bouquets", cookies=self.cookies(), **plain)[0], 403)
+        self.assertEqual(self.ask("GET", "api/lists", cookies=self.cookies(), **plain)[0], 403)
         self.assertTrue(self.login()[2].cookies_set[0][2]["secure"])
 
     def test_ends_with_the_profile_even_at_home(self):
         for change in (lambda: self.save("kids", "another-1"), lambda: xtream.delete_profile("kids")):
             me = self.login(password=xtream.profiles()[0]["password"])[2].cookies_in
-            self.assertEqual(self.ask("GET", "api/bouquets", cookies=me)[0], 200)
+            self.assertEqual(self.ask("GET", "api/lists", cookies=me)[0], 200)
             change()
             for where in (OUTSIDE, {"client": "192.168.52.10"}):  # not everything all of a sudden
-                self.assertEqual(self.ask("GET", "api/bouquets", cookies=me, **where)[0], 401)
+                self.assertEqual(self.ask("GET", "api/lists", cookies=me, **where)[0], 401)
             self.assertFalse(self.ask("GET", "api/session", cookies=me)[1]["logged_in"])
 
     def test_lasts_as_long_as_it_is_used(self):
@@ -98,30 +103,30 @@ class Viewers(unittest.TestCase):
 
         def on(days):
             with mock.patch.object(viewers.time, "time", return_value=start + days * day):
-                return self.ask("GET", "api/bouquets", cookies=me)[0]
+                return self.ask("GET", "api/lists", cookies=me)[0]
         self.assertEqual([on(d) for d in (29, 200, 500, 860)], [200] * 4)  # never a year apart
         self.assertEqual(on(860 + viewers.UNUSED_DAYS + 1), 401)
 
     def test_renewed_once_a_day_and_never_in_the_way(self):
         me = self.cookies()
         with mock.patch.object(auth, "_write_json", side_effect=OSError("disk full")) as write:
-            self.assertEqual(self.ask("GET", "api/bouquets", cookies=me)[0], 200)
+            self.assertEqual(self.ask("GET", "api/lists", cookies=me)[0], 200)
             write.assert_not_called()
             later = viewers.time.time() + 2 * 86400
             with mock.patch.object(viewers.time, "time", return_value=later):
-                self.assertEqual(self.ask("GET", "api/bouquets", cookies=me)[0], 200)
+                self.assertEqual(self.ask("GET", "api/lists", cookies=me)[0], 200)
             write.assert_called()
 
     def test_new_lists_show_without_another_login(self):
         me = self.cookies()
         self.save("kids", bouquets=["userbouquet.all.tv"], qualities=["raw", "sd"])
-        self.assertEqual([b["name"] for b in self.ask("GET", "api/bouquets", cookies=me)[1]["bouquets"]], ["All"])
+        self.assertEqual([b["name"] for b in self.ask("GET", "api/lists", cookies=me)[1]["lists"]], ["All"])
         self.assertTrue(self.ask("GET", "api/qualities", cookies=me)[1]["original"])
 
     def test_logout_ends_this_login_only(self):
         me, other = self.cookies(), self.cookies()
         self.assertEqual(self.ask("POST", "api/logout", cookies=dict(me))[0], 200)
-        self.assertEqual([self.ask("GET", "api/bouquets", cookies=c)[0] for c in (me, other)], [401, 200])
+        self.assertEqual([self.ask("GET", "api/lists", cookies=c)[0] for c in (me, other)], [401, 200])
 
     def test_guessing_locks_out(self):
         for _ in range(auth.MAX_FAILURES):
@@ -137,7 +142,7 @@ class Viewers(unittest.TestCase):
         self.assertNotIn("secret-1", text)
 
     def test_everybody_else_as_before(self):
-        self.assertEqual(self.ask("GET", "api/bouquets")[0], 401)
+        self.assertEqual(self.ask("GET", "api/lists")[0], 401)
         got = self.ask("GET", "api/qualities", client="192.168.52.10")[1]
         self.assertTrue(got["original"] and len(got["qualities"]) == 3)
 

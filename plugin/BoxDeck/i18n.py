@@ -65,10 +65,11 @@ def _(text: str) -> str:
     return re.sub(r"\{(\d+)\}", lambda m: kinds[int(m.group(1))], found.replace("%", "%%") if kinds else found)
 
 
-def tr(message: str, depth: int = 0) -> str:
-    """A message of the box (a job's progress, an error) in the receiver's language, recognised by its
+def tr(message: str, depth: int = 0, lang: str = "") -> str:
+    """A message of the box (a job's progress, an error) in a language (the receiver's if none is given), recognised by its
     wording; as it is if it isn't known. The same as tr() in web/i18n.js."""
-    known = texts(language())
+    lang = lang or language()
+    known = texts(lang)
     body = message.strip()
     if not known or not body or depth > 3:
         return message
@@ -78,8 +79,36 @@ def tr(message: str, depth: int = 0) -> str:
     for key in sorted((k for k in known if "{0}" in k and known[k]), key=lambda k: -len(re.sub(r"\{\d+\}", "", k))):
         m = re.match("(.*?)".join(re.escape(p) for p in re.split(r"\{\d+\}", key)) + r"\Z", body, re.S | re.I)
         if m:
-            values = [tr(v, depth + 1) for v in m.groups()]
+            values = [tr(v, depth + 1, lang) for v in m.groups()]
             return message.replace(body, re.sub(r"\{(\d+)\}", lambda x: values[int(x.group(1))], known[key]))
     if depth and ", " in body:
-        return message.replace(body, ", ".join(tr(v, depth + 1) for v in body.split(", ")))
+        return message.replace(body, ", ".join(tr(v, depth + 1, lang) for v in body.split(", ")))
+    return message
+
+
+def wanted(request: Any) -> list[str]:
+    """The languages a request asks for (Accept-Language), the preferred one first, as "fr"."""
+    header = request.getHeader(b"accept-language") or b""
+    found = []
+    for i, part in enumerate((header.decode("latin-1") if isinstance(header, bytes) else str(header)).split(",")[:20]):
+        tag, _, weight = part.partition(";")
+        try:
+            much = float(weight.strip().removeprefix("q=") or 1)
+        except ValueError:
+            much = 0.0
+        if much > 0:
+            found.append((-much, i, re.split("[_-]", tag.strip())[0].lower()))
+    return [lang for _, _, lang in sorted(found)]
+
+
+def answer(request: Any, message: str) -> str:
+    """An error in the first of the request's languages that has it, for the app (docs/PROTOCOL.md). BoxDeck's own pages
+    ask for English: they translate it themselves, into the language chosen there."""
+    known = codes()
+    for lang in wanted(request):
+        if lang == "en":
+            break
+        found = tr(message, lang=lang) if lang in known else message
+        if found != message:
+            return found
     return message

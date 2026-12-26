@@ -280,7 +280,9 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST power` | `{"do":"restart"}` restarts the whole receiver; `"standby"`, `"wake"` |
 | `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
-| `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (a file of `/picon/`, or null) |
+| `GET lists` | The same for the app: `id`, `name`, `channels`, `icon`; only their own for one who only watches. `GET channels?list=ID` then |
+| (any error) | `{"error": "…"}`, in the first language of `Accept-Language` that BoxDeck has. Its own pages ask for English, and translate it into the one chosen there |
+| `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (its address, `picon/…`, or null) |
 | `GET epg?ref=REF` | Name, now and next of one channel |
 | `GET`/`POST watch/settings` | `{"zap": "smart"}`, `"always"` or `"never"`: whether watching changes the TV's channel |
 | `GET watch/log` | What the receiver did for the last channels watched, and what it is: for the Watch page's log |

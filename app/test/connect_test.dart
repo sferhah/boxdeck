@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A receiver outside, with its own certificate ("AA:BB") and the password "right".
+/// A server outside, with its own certificate ("AA:BB") and the password "right".
 class _Api extends BoxDeckApi {
   _Api(super.base, {super.user, super.token, super.trusted});
 
@@ -30,7 +30,7 @@ class _Api extends BoxDeckApi {
   Future<void> login(String password) async => password == 'right' ? token = 'secret-1' : throw const ApiError('Wrong password', status: 403);
 }
 
-/// A receiver at home, which asks nobody for a password; root's is "right".
+/// A server at home, which asks nobody for a password; it is "right".
 class _OpenApi extends _Api {
   _OpenApi(super.base);
   @override
@@ -64,7 +64,7 @@ Future<void> address(WidgetTester tester, String text) async {
 }
 
 void main() {
-  testWidgets('a user and a password only once a receiver answers at the address', (tester) async {
+  testWidgets('a user and a password only once a server answers at the address', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
     final logins = _Logins(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
@@ -83,7 +83,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4)); // the slow one's answer comes too late to count
     expect(usable(tester), no);
     await address(tester, 'tv.example');
-    expect(find.text('The receiver answers'), findsOneWidget);
+    expect(find.text('The server answers'), findsOneWidget);
     expect(usable(tester), yes);
     await tester.enterText(find.byType(TextField).first, 'tv.exampl');
     await tester.pump();
@@ -103,7 +103,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'nobody');
     await tester.pump();
     expect(places(), start); // nothing said
-    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('new.example', 'No known authority'), ('slow.example', 'Asking'), ('tv.example', 'The receiver answers')]) {
+    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('new.example', 'No known authority'), ('slow.example', 'Asking'), ('tv.example', 'The server answers')]) {
       await address(tester, text);
       expect(find.textContaining(said), findsOneWidget);
       expect(places(), start, reason: said);
@@ -114,7 +114,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '');
     looked.complete();
     await tester.pump();
-    expect(find.textContaining('No receiver found'), findsOneWidget);
+    expect(find.textContaining('No server found'), findsOneWidget);
     expect(places(), start);
   });
 
@@ -140,7 +140,7 @@ void main() {
     await press('They are the same: trust it');
     expect(usable(tester), [true, true, true]);
     await press('Connect');
-    expect(find.textContaining('root\'s password'), findsOneWidget);
+    expect(find.text('Type the password of this server'), findsOneWidget);
     expect(connected, null);
 
     await tester.enterText(find.byType(TextField).last, 'wrong');
@@ -175,7 +175,7 @@ void main() {
     expect((connected, logins.saved), (1, null));
   });
 
-  testWidgets('the receiver is found: its address is filled in, unless one is typed', (tester) async {
+  testWidgets('the server is found: its address is filled in, unless one is typed', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());
     late void Function(Uri) found;
@@ -186,7 +186,7 @@ void main() {
       return done.future;
     })));
     String typed() => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
-    expect(find.textContaining('Looking for the receiver'), findsOneWidget);
+    expect(find.textContaining('Looking for the server'), findsOneWidget);
     found(Uri.parse('http://192.168.1.20:8099/'));
     await tester.pump();
     expect(typed(), '192.168.1.20');
@@ -207,13 +207,13 @@ void main() {
     expect(typed(), 'tv.example');
   });
 
-  testWidgets('no receiver found: it says so; on a television, a found one leaves only OK to press', (tester) async {
+  testWidgets('no server found: it says so; on a television, a found one leaves only OK to press', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
     await tester.pump();
-    expect(find.textContaining('No receiver found'), findsOneWidget);
-    expect(find.textContaining('BoxDeck plugin for Enigma2'), findsOneWidget);
+    expect(find.textContaining('No server found'), findsOneWidget);
+    expect(find.textContaining('Requires a server'), findsOneWidget);
 
     tester.view
       ..physicalSize = const Size(1920, 1080)
@@ -234,7 +234,7 @@ void main() {
     expect(tester.getBottomLeft(find.widgetWithText(FilledButton, 'Connect')).dy, lessThanOrEqualTo(540)); // on the screen
   });
 
-  testWidgets('the last one forgotten: the form comes, and the receiver is looked for', (tester) async {
+  testWidgets('the last one forgotten: the form comes, and the server is looked for', (tester) async {
     SharedPreferences.setMockInitialValues({'places': ['http://box:8099']});
     FlutterSecureStorage.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());

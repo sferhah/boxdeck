@@ -149,7 +149,7 @@ class Lists(Base):
         r = entry("http://a.example/1", "A", "11D4:162:1:2")
         self.box.picon(r)
         self.box.favourites("userbouquet.web.tv", "Web", [r, entry("http://a.example/2", "B")])
-        self.assertEqual([i["logo"] for i in watch.channels("userbouquet.web.tv")["items"]], ["4097_0_1_11D4_162_1_2_0_0_0.png", None])
+        self.assertEqual([i["logo"] for i in watch.channels("userbouquet.web.tv")["items"]], ["picon/4097_0_1_11D4_162_1_2_0_0_0.png", None])
 
     def test_a_long_list_reads_the_lists_dates_once_or_so(self):
         self.box.favourites("userbouquet.web.tv", "Web", [entry("http://a.example/%d" % i, "C", "1:2:3:4") for i in range(300)])

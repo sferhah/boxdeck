@@ -16,7 +16,7 @@ import 'ui/window.dart';
 import 'trace.dart';
 import 'watch.dart';
 
-/// Arguments, to try things: --player=media_kit (fvp otherwise), --receiver="ADDRESS USER", --muted, --tv (a television's screens).
+/// Arguments, to try things: --player=media_kit (fvp otherwise), --server="ADDRESS USER", --muted, --tv (a television's screens).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -47,15 +47,15 @@ Future<void> main(List<String> args) async {
   await logins.load();
   HttpOverrides.global = TrustedCertificates(logins);
   unawaited(AppWindow.open(onClose: appLog.close));
-  runApp(BoxDeckApp(settings, logins, player: given('player') ?? 'fvp', receiver: given('receiver'), muted: args.contains('--muted')));
+  runApp(BoxDeckApp(settings, logins, player: given('player') ?? 'fvp', server: given('server'), muted: args.contains('--muted')));
 }
 
 class BoxDeckApp extends StatefulWidget {
-  const BoxDeckApp(this.settings, this.logins, {super.key, required this.player, this.receiver, this.muted = false});
+  const BoxDeckApp(this.settings, this.logins, {super.key, required this.player, this.server, this.muted = false});
   final SharedPreferences settings;
   final Logins logins;
   final String player;
-  final String? receiver;
+  final String? server;
   final bool muted;
 
   @override
@@ -72,7 +72,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
     super.initState();
     // a computer's window plays on when it is minimised
     if (touch) _life = AppLifecycleListener(onHide: () => _watch?.leave(), onShow: () => _watch?.comeBack());
-    final given = widget.receiver == null ? null : Place.read(widget.receiver!);
+    final given = widget.server == null ? null : Place.read(widget.server!);
     final place = given ?? widget.logins.places.firstOrNull;
     if (place != null) _start(place);
   }
@@ -96,11 +96,11 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
   }
 
   void _connected(Place place) {
-    if (widget.receiver == null) unawaited(widget.logins.opened(place));
+    if (widget.server == null) unawaited(widget.logins.opened(place));
     setState(() => _start(place));
   }
 
-  /// To the first screen, to choose another user or receiver; [again]: the one to ask for a password.
+  /// To the first screen, to choose another user or server; [again]: the one to ask for a password.
   void _leave({Place? again}) {
     final old = _watch;
     setState(() {

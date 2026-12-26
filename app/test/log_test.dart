@@ -31,9 +31,9 @@ void main() {
     third.close();
   });
 
-  test('the receiver address stays out of a report', () {
+  test('the server address stays out of a report', () {
     final log = AppLog()..add('no answer from tv.example:8443');
-    expect(log.report('tv.example', const []), allOf(contains('RECEIVER:8443'), isNot(contains('tv.example'))));
+    expect(log.report('tv.example', const []), allOf(contains('SERVER:8443'), isNot(contains('tv.example'))));
   });
 
   test('the file and the memory stay small', () {

@@ -784,6 +784,7 @@
   "Web page: {0} ({1})": "Strona internetowa: {0} ({1})",
   "Writing its kernel": "Zapisywanie jądra systemu",
   "Wrong password": "Błędne hasło",
+  "Wrong username or password": "Nieprawidłowa nazwa użytkownika lub hasło",
   "and change {0} more": "i zmiana innych pakietów: {0}",
   "any tuner": "żaden tuner",
   "boot manager": "menedżer rozruchu",
