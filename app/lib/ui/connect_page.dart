@@ -286,6 +286,11 @@ class _ConnectPageState extends State<ConnectPage> {
                   const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
                   const SizedBox(height: 16),
                   const Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                  if (_form) ...[
+                    const SizedBox(height: 8),
+                    const Text('Requires the BoxDeck plugin for Enigma2 on your receiver',
+                        textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 13.5, height: 1.4)),
+                  ],
                   const SizedBox(height: 26),
                   for (final p in widget.logins.places) _known(p),
                   if (!_form)

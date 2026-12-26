@@ -103,6 +103,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
     await tester.pump();
     expect(find.textContaining('No receiver found'), findsOneWidget);
+    expect(find.textContaining('BoxDeck plugin for Enigma2'), findsOneWidget);
 
     tester.view
       ..physicalSize = const Size(1920, 1080)
