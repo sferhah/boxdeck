@@ -334,7 +334,7 @@ class _TvPageState extends State<TvPage> {
           child: Row(children: [
             const Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
             const SizedBox(width: 10),
-            Expanded(child: Line(widget.place.user.isEmpty ? 'BoxDeck' : widget.place.user, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+            Expanded(child: Line(widget.place.user.isEmpty ? 'BoxDeck TV' : widget.place.user, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
           ]),
         ),
         Expanded(

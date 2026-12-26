@@ -27,7 +27,7 @@ Future<void> main(List<String> args) async {
   } on Object catch (e) {
     trace('no log file: $e');
   }
-  trace('BoxDeck app $appVersion on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}');
+  trace('BoxDeck TV $appVersion on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}');
   final shown = FlutterError.onError;
   FlutterError.onError = (e) {
     trace('error: ${e.exceptionAsString()}\n${e.stack}');
@@ -114,7 +114,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
   Widget build(BuildContext context) {
     final watch = _watch;
     return MaterialApp(
-      title: 'BoxDeck',
+      title: 'BoxDeck TV',
       debugShowCheckedModeBanner: false,
       theme: Look.theme(tv: tv),
       home: watch == null

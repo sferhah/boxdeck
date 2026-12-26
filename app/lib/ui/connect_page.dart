@@ -285,7 +285,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
                   const SizedBox(height: 16),
-                  const Text('BoxDeck', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                  const Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 26),
                   for (final p in widget.logins.places) _known(p),
                   if (!_form)

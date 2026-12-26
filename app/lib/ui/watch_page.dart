@@ -43,7 +43,7 @@ class _WatchPageState extends State<WatchPage> {
   }
 
   void _changed() {
-    final name = watch.current?.title, title = name == null ? 'BoxDeck' : '$name — BoxDeck';
+    final name = watch.current?.title, title = name == null ? 'BoxDeck TV' : '$name — BoxDeck TV';
     if (title != _title) AppWindow.setTitle(_title = title);
     AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
   }

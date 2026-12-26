@@ -58,7 +58,7 @@ class _ListsPanelState extends State<ListsPanel> {
             child: Row(children: [
               const Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
               const SizedBox(width: 10),
-              const Expanded(child: Text('BoxDeck', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
+              const Expanded(child: Text('BoxDeck TV', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
               IconButton(
                 onPressed: watch.toggleLog,
                 icon: const Icon(Icons.article_outlined, size: 18),

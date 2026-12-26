@@ -65,7 +65,7 @@ class AppLog {
   /// Everything, to paste in a report. [host]: the receiver's address, which stays out of it.
   String report(String host, List<String> receiver) => [
         '--- app ---',
-        'BoxDeck app $appVersion on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}, ${Platform.numberOfProcessors} processors',
+        'BoxDeck TV $appVersion on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}, ${Platform.numberOfProcessors} processors',
         ...lines,
         if (crashed.isNotEmpty) ...['--- the run before, which stopped without being closed ---', ...crashed],
         '--- receiver ---',

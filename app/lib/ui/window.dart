@@ -51,7 +51,7 @@ abstract final class AppWindow {
     await windowManager.ensureInitialized();
     windowManager.addListener(_Closing(onClose));
     await windowManager.setPreventClose(true); // so that onClose has its turn
-    const options = WindowOptions(size: Size(1440, 860), minimumSize: Size(960, 580), center: true, title: 'BoxDeck', backgroundColor: Look.back);
+    const options = WindowOptions(size: Size(1440, 860), minimumSize: Size(960, 580), center: true, title: 'BoxDeck TV', backgroundColor: Look.back);
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
       await windowManager.focus();

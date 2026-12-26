@@ -90,11 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "BoxDeck" "\0"
-            VALUE "FileDescription", "BoxDeck" "\0"
+            VALUE "FileDescription", "BoxDeck TV" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "boxdeck_app" "\0"
+            VALUE "InternalName", "BoxDeckTv" "\0"
             VALUE "LegalCopyright", "MIT licence" "\0"
-            VALUE "OriginalFilename", "boxdeck_app.exe" "\0"
+            VALUE "OriginalFilename", "BoxDeckTv.exe" "\0"
+            // The two names the settings folder comes from: another one would lose the saved receivers
             VALUE "ProductName", "BoxDeck" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

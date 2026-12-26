@@ -83,7 +83,7 @@ class BoxDeckApi {
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 6)
     ..idleTimeout = const Duration(seconds: 20)
-    ..userAgent = 'BoxDeck app';
+    ..userAgent = 'BoxDeck TV';
 
   /// A request to the receiver, with the login. Only to the receiver: a playlist's address could lead elsewhere.
   Future<HttpClientRequest> open(String path, {String method = 'GET'}) async {
