@@ -127,7 +127,7 @@ def channels(profile: xtream.Profile, file: str) -> Json:
     from . import watch
     if file not in profile["bouquets"]:
         raise ValueError("Unknown favourites list: %s" % file)
-    return watch.channels(file)
+    return watch.channels(file, profile["qualities"])
 
 
 def qualities(profile: xtream.Profile | None) -> Json:

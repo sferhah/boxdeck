@@ -165,7 +165,7 @@ class _WatchPageState extends State<WatchPage> {
           onFull: () => _setFull(!_full),
           over: over,
           onLists: () => _setOver(!_over),
-          choice: watch.current != null && watch.choosesQuality && !watch.current!.isIptv ? _Qualities(watch) : null),
+          choice: watch.current != null && watch.choosesQuality ? _Qualities(watch) : null),
       if (watch.showLog)
         Positioned(top: WindowBar.height, right: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
       AnimatedPositioned(
@@ -199,7 +199,7 @@ class _WatchPageState extends State<WatchPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               NowPlaying(watch, small: true),
-              if (watch.choosesQuality && !watch.current!.isIptv) ...[const SizedBox(height: 8), _Qualities(watch)],
+              if (watch.choosesQuality) ...[const SizedBox(height: 8), _Qualities(watch)],
             ]),
           ),
         if (watch.showLog && !typing) LogPanel(watch),
@@ -218,7 +218,7 @@ class _WatchPageState extends State<WatchPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
               child: LayoutBuilder(builder: (_, size) {
-                final choice = watch.choosesQuality && !watch.current!.isIptv ? _Qualities(watch) : null;
+                final choice = watch.choosesQuality ? _Qualities(watch) : null;
                 if (size.maxWidth >= 560 || choice == null) {
                   return Row(children: [Expanded(child: NowPlaying(watch)), if (choice != null) ...[const SizedBox(width: 20), choice]]);
                 }
@@ -239,11 +239,11 @@ class _Qualities extends StatelessWidget {
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(color: Look.raised, borderRadius: BorderRadius.circular(10)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (final q in watch.qualities)
+          for (final q in watch.choices)
             Tooltip(
               message: 'Quality: ${q.label}',
               child: Material(
-                color: q.id == watch.quality ? Look.accent : Colors.transparent,
+                color: q.id == watch.usedQuality ? Look.accent : Colors.transparent,
                 borderRadius: BorderRadius.circular(8),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
@@ -251,7 +251,7 @@ class _Qualities extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                     child: Text(q.label.split(' ').first,
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: q.id == watch.quality ? const Color(0xFF07101F) : Look.muted)),
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: q.id == watch.usedQuality ? const Color(0xFF07101F) : Look.muted)),
                   ),
                 ),
               ),

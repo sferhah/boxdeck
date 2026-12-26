@@ -49,6 +49,7 @@ class Viewers(unittest.TestCase):
             "api_version": 1, "capabilities": ["epg", "iptv", "logos", "transcoding", "users"]})  # the log is root's
         self.assertEqual([b["name"] for b in self.ask("GET", "api/bouquets", cookies=me)[1]["bouquets"]], ["Kids"])
         self.assertEqual(self.ask("GET", "api/channels", args={"bouquet": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["name"], "FRANCE 2")
+        self.assertEqual(self.ask("GET", "api/channels", args={"bouquet": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["qualities"], ["hd"])
         self.assertEqual(self.ask("GET", "api/channels", args={"bouquet": "userbouquet.all.tv"}, cookies=me)[0], 400)
         got = self.ask("GET", "api/qualities", cookies=me)[1]
         self.assertEqual(([q["id"] for q in got["qualities"]], got["original"]), (["hd"], False))

@@ -135,8 +135,7 @@ class _ListsPanelState extends State<ListsPanel> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 11),
             child: Row(children: [
-              Icon(b.onlyIptv ? Icons.public_rounded : Icons.satellite_alt_rounded,
-                  size: 15, color: b.onlyIptv ? Look.web : chosen ? Look.accent : Look.faint),
+              Icon(drawn(b.icon).icon, size: 15, color: drawn(b.icon).color ?? (chosen ? Look.accent : Look.faint)),
               const SizedBox(width: 10),
               Expanded(
                 child: Line(b.title,
@@ -291,8 +290,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
                   textAlign: TextAlign.center, style: const TextStyle(color: Look.muted))));
     }
     final now = DateTime.now();
-    // no badge on each channel where all are IPTV
-    final plain = watch.bouquets.where((b) => b.file == watch.list).firstOrNull?.onlyIptv ?? false;
+    final icon = watch.bouquets.where((b) => b.file == watch.list).firstOrNull?.icon ?? 'satellite';
     return Scrollbar(
       controller: _scroll,
       child: ListView.builder(
@@ -306,7 +304,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
               child: Line(s.title.toUpperCase(),
                   style: const TextStyle(fontSize: 11, color: Look.faint, fontWeight: FontWeight.w600, letterSpacing: .8)),
             ),
-          final Channel c => _ChannelRow(watch, c, now, plain: plain, onFull: widget.onFull, focus: _lines.putIfAbsent(i, FocusNode.new)),
+          final Channel c => _ChannelRow(watch, c, now, listIcon: icon, onFull: widget.onFull, focus: _lines.putIfAbsent(i, FocusNode.new)),
         },
       ),
     );
@@ -314,9 +312,11 @@ class ChannelsPanelState extends State<ChannelsPanel> {
 }
 
 class _ChannelRow extends StatelessWidget {
-  const _ChannelRow(this.watch, this.channel, this.time, {required this.plain, required this.onFull, required this.focus});
+  const _ChannelRow(this.watch, this.channel, this.time, {required this.listIcon, required this.onFull, required this.focus});
   final FocusNode focus;
-  final bool plain;
+
+  /// A channel says where it comes from only where it isn't as the others.
+  final String listIcon;
   final VoidCallback onFull;
   final WatchController watch;
   final Channel channel;
@@ -352,7 +352,7 @@ class _ChannelRow extends StatelessWidget {
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
                     Expanded(child: Line(channel.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
-                    if (channel.isIptv && !plain) const Padding(padding: EdgeInsets.only(left: 8), child: SourceBadge.iptv()),
+                    if (channel.badge case final badge? when channel.icon != listIcon) Padding(padding: const EdgeInsets.only(left: 8), child: SourceBadge(badge, channel.icon)),
                   ]),
                   if (now != null) ...[
                     const SizedBox(height: 1),

@@ -81,11 +81,11 @@ class _TvPageState extends State<TvPage> {
     super.dispose();
   }
 
-  String _quality() => 'Quality: ${watch.qualities.where((q) => q.id == watch.quality).firstOrNull?.label ?? watch.quality}';
+  String _quality() => 'Quality: ${watch.choices.where((q) => q.id == watch.usedQuality).firstOrNull?.label ?? watch.quality}';
 
   void _nextQuality() {
-    final all = watch.qualities;
-    if (all.isNotEmpty) watch.setQuality(all[(all.indexWhere((q) => q.id == watch.quality) + 1) % all.length].id);
+    final all = watch.choices;
+    if (all.isNotEmpty) watch.setQuality(all[(all.indexWhere((q) => q.id == watch.usedQuality) + 1) % all.length].id);
   }
 
   void _changed() {
@@ -197,6 +197,7 @@ class _TvPageState extends State<TvPage> {
   void _choose() {
     if (_open == _Column.lists) {
       final option = _line - watch.bouquets.length;
+      if (option >= _options.length) return setState(() => _line--); // the quality went away with the channel that had it
       return option >= 0 ? _options[option].run() : unawaited(_openList(watch.bouquets[_line]));
     }
     final shown = watch.shown, at = _at(shown);
@@ -349,7 +350,7 @@ class _TvPageState extends State<TvPage> {
                 chosen: chosen,
                 current: here,
                 child: Row(children: [
-                  Icon(b.onlyIptv ? Icons.public_rounded : Icons.satellite_alt_rounded, size: 16, color: chosen ? Colors.white : b.onlyIptv ? Look.web : here ? Look.accent : Look.faint),
+                  Icon(drawn(b.icon).icon, size: 16, color: chosen ? Colors.white : drawn(b.icon).color ?? (here ? Look.accent : Look.faint)),
                   const SizedBox(width: 10),
                   Expanded(child: Line(b.title, style: TextStyle(fontSize: 14.5, fontWeight: here ? FontWeight.w600 : FontWeight.w400))),
                 ]),
@@ -399,7 +400,7 @@ class _TvPageState extends State<TvPage> {
                   final Channel c => _Row(
                       chosen: _open == _Column.channels && i == at,
                       current: c.ref == watch.current?.ref,
-                      child: _channelLine(c, time, allIptv: list?.onlyIptv ?? false, chosen: _open == _Column.channels && i == at),
+                      child: _channelLine(c, time, listIcon: list?.icon ?? 'satellite', chosen: _open == _Column.channels && i == at),
                     ),
                 },
               ),
@@ -407,7 +408,7 @@ class _TvPageState extends State<TvPage> {
     ]);
   }
 
-  Widget _channelLine(Channel c, DateTime time, {required bool allIptv, required bool chosen}) => Row(children: [
+  Widget _channelLine(Channel c, DateTime time, {required String listIcon, required bool chosen}) => Row(children: [
         SizedBox(
           width: 34,
           child: Text('${c.number ?? ''}',
@@ -419,7 +420,7 @@ class _TvPageState extends State<TvPage> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Line(c.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600))),
-              if (c.isIptv && !allIptv) const Padding(padding: EdgeInsets.only(left: 8), child: SourceBadge.iptv()),
+              if (c.badge case final badge? when c.icon != listIcon) Padding(padding: const EdgeInsets.only(left: 8), child: SourceBadge(badge, c.icon)),
             ]),
             if (c.now case final now?) ...[
               Line(now.title, style: TextStyle(fontSize: 12.5, color: chosen ? const Color(0xFFD6E2F7) : const Color(0xFFAAB2BF))),

@@ -37,6 +37,7 @@ class Shape:
         self.assertEqual(len(found), lists)
         for b in found:
             self.assertEqual([type(b[k]) for k in ("file", "name", "channels", "iptv")], [str, str, int, int])
+            self.assertIn(b["icon"], ("satellite", "web"))
             for i in ask("channels", {"bouquet": b["file"]})["items"]:
                 self.assertIsInstance(i["name"], str)
                 if i["type"] == "section":
@@ -45,6 +46,12 @@ class Shape:
                 self.assertIsInstance(i["number"], MAYBE)
                 self.assertIsInstance(i["sat"], MAYBE)
                 self.assertIsInstance(i["logo"], (str, type(None)))
+                if i["available"]:
+                    self.assertIn(i["icon"], ("satellite", "web"))
+                    self.assertIsInstance(i["badge"], (str, type(None)))
+                    self.assertLessEqual(set(i["qualities"]), {"raw"} | {x["id"] for x in q["qualities"]})
+                    self.assertRegex(i["stream"], r"^[a-z]+[/?][\w.~%=-]+$")  # relative, encoded, with nobody's address
+                    self.assertIn(i["kind"], ("ts", "hls", "file", None))
                 self.programme(i.get("now"))
                 e = ask("epg", {"ref": i["ref"]})
                 self.programme(e["now"])
@@ -160,6 +167,17 @@ class Server(Shape, unittest.TestCase):
             code, data, _ = self.get("stream?ref=%s&q=raw" % quote(channel, safe=""), most=188 * 1000)
             self.assertEqual((code, set(self.packets(data))), (200, {0, testserver.PMT, testserver.VIDEO}))
         self.assertEqual([self.get("stream?ref=" + r)[0] for r in ("busy", "nosignal", "none")], [409, 502, 400])
+
+    def test_each_channel_is_where_it_says(self):
+        self.start()
+        for file in ("works", "iptv"):
+            for c in self.ask("channels", {"bouquet": file})["items"][1:]:
+                address = c["stream"]
+                if c["kind"] is None:
+                    self.assertEqual(json.loads(self.get(address + "?kind=1")[1]), {"kind": "hls"})
+                    self.assertTrue(self.get(address + ".m3u8")[1].startswith(b"#EXTM3U"))
+                else:
+                    self.assertEqual(self.get(address + ("&q=raw" if c["qualities"] else ""), most=188)[1][:1], b"\x47", address)
 
     def test_hls_pieces_follow_each_other(self):
         self.start()

@@ -65,8 +65,9 @@ class StreamRelay {
   String play(int play, String path) {
     stop();
     _play = play;
-    _main = path;
-    return 'http://127.0.0.1:${_server.port}/$_secret/$play/$path';
+    final address = Uri.parse('http://127.0.0.1:${_server.port}/$_secret/$play/$path');
+    _main = _asked(address); // as the player will ask for it, however the receiver wrote it
+    return '$address';
   }
 
   /// Closes every connection, so the receiver frees its tuner at once.
@@ -83,12 +84,15 @@ class StreamRelay {
     await _server.close(force: true);
   }
 
+  /// What is asked of the receiver by an address of this relay.
+  static String _asked(Uri address) => address.path.split('/').skip(3).join('/') + (address.hasQuery ? '?${address.query}' : '');
+
   Future<void> _serve(HttpRequest request) async {
     final answer = request.response;
     final parts = request.uri.path.split('/');
     final play = parts.length > 3 && parts[1] == _secret ? int.tryParse(parts[2]) : null;
     if (request.method != 'GET' || play == null || play != _play) return _end(answer, HttpStatus.notFound);
-    final path = parts.skip(3).join('/') + (request.uri.hasQuery ? '?${request.uri.query}' : '');
+    final path = _asked(request.uri);
     final isMain = path == _main;
     HttpClientRequest? upstream;
     trace('relay $play: asked $path');

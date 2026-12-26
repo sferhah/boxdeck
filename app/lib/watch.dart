@@ -119,8 +119,19 @@ class WatchController extends ChangeNotifier {
     }
   }
 
-  /// Whether there is something to choose.
-  bool get choosesQuality => qualities.length > 1;
+  /// What can be chosen for the channel being watched; before there is one, all that the receiver has.
+  List<Quality> get choices => switch (current?.qualities) {
+        null => qualities,
+        final some => [for (final q in qualities) if (some.contains(q.id)) q],
+      };
+
+  bool get choosesQuality => choices.length > 1;
+
+  /// The one it is watched in: the first of its own, if it hasn't the one that was chosen. Empty if it has none.
+  String get usedQuality {
+    final own = choices;
+    return own.any((q) => q.id == quality) ? quality : own.firstOrNull?.id ?? '';
+  }
 
   Iterable<Channel> get playable => entries.whereType<Channel>().where((c) => c.available);
 
@@ -183,8 +194,8 @@ class WatchController extends ChangeNotifier {
   }
 
   void play(Channel channel) {
-    trace('play ${channel.name}, $quality');
     current = channel;
+    trace('play ${channel.name}, ${usedQuality.isEmpty ? 'as it is' : usedQuality}');
     now = channel.now;
     next = null;
     _hasPlayed = false;
@@ -216,7 +227,7 @@ class WatchController extends ChangeNotifier {
     quality = id;
     unawaited(settings.setString(_own('quality'), id));
     final c = current;
-    if (c != null && !c.isIptv) return play(c);
+    if (c != null && choices.isNotEmpty) return play(c);
     _changed();
   }
 
@@ -313,7 +324,7 @@ class WatchController extends ChangeNotifier {
       ..start();
     _changed();
     try {
-      final path = await api.streamPath(channel, quality);
+      final path = await api.streamPath(channel, usedQuality);
       if (play != _play) return;
       await engine.open(relay.play(play, path));
     } on ApiError catch (e) {

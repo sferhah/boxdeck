@@ -307,7 +307,7 @@ class NowPlaying extends StatelessWidget {
               Padding(padding: const EdgeInsets.only(right: 9), child: Text('${c.number}', style: TextStyle(fontSize: big ? 20 : 17, color: Look.muted))),
             Flexible(child: Line(c.title, style: TextStyle(fontSize: big ? 24 : small ? 16.5 : 19, fontWeight: FontWeight.w700, height: 1.25))),
             const SizedBox(width: 10),
-            if (c.isIptv) const SourceBadge.iptv() else if (c.position != null) SourceBadge(c.position!),
+            if (c.badge case final badge?) SourceBadge(badge, c.icon),
           ]),
           const SizedBox(height: 4),
           if (now == null)

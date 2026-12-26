@@ -121,12 +121,23 @@ class Lists(Base):
     def test_a_list_shows_them_without_their_address(self):
         r = entry("http://user:secret@tv.example/live", "Arte")
         self.box.favourites("userbouquet.web.tv", "Web", [r])
-        self.assertEqual(watch.bouquets()["bouquets"], [{"file": "userbouquet.web.tv", "name": "Web", "channels": 1, "iptv": 1}])
+        self.assertEqual(watch.bouquets()["bouquets"], [{"file": "userbouquet.web.tv", "name": "Web", "channels": 1, "iptv": 1, "icon": "web"}])
         data = watch.channels("userbouquet.web.tv")
         self.assertNotIn("secret", json.dumps(data))
         self.assertNotIn("tv.example", json.dumps(data))
         self.assertEqual((data["items"][0]["name"], data["items"][0]["available"]), ("Arte", True))
         self.assertEqual(watch.epg(data["items"][0]["ref"])["name"], "Arte")
+
+    def test_what_an_app_needs_to_show_and_open_it(self):
+        self.box.channel(FR2, "FRANCE 2")
+        self.box.favourites("userbouquet.mix.tv", "Mix", [FR2, entry("http://a.example/1", "A")])
+        self.assertEqual(watch.bouquets()["bouquets"][0]["icon"], "satellite")
+        fr2, web = watch.channels("userbouquet.mix.tv")["items"]
+        self.assertEqual([fr2[k] for k in ("icon", "badge", "qualities", "kind")], ["satellite", "19.2\u00b0E", ["raw", "hd", "sd", "low"], "ts"])
+        self.assertEqual(fr2["stream"], "stream?ref=" + FR2.replace(":", "%3A"))
+        self.assertEqual([web[k] for k in ("icon", "badge", "qualities", "kind")], ["web", "IPTV", [], None])
+        self.assertEqual(web["stream"], "iptv/" + web["ref"][5:])
+        self.assertIn(web["stream"][5:], iptv.entries())
 
     def test_the_guide_by_the_dvb_numbers_they_carry(self):
         self.box.favourites("userbouquet.web.tv", "Web", [entry("http://a.example/1", "A", "11D4:162:1:2"), entry("http://a.example/2", "B")])

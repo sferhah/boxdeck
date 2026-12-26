@@ -202,12 +202,13 @@ class BoxDeckApi {
     return (Programme.of(d['now']), Programme.of(d['next']));
   }
 
-  /// Where the channel's stream is, under [base]. For an IPTV entry the receiver says what kind it is.
+  /// Where the channel's stream is, under [base]. [quality]: empty where there is nothing to choose. If the receiver didn't
+  /// say what kind it is, it is asked: a player looks at how an address ends.
   Future<String> streamPath(Channel c, String quality) async {
-    if (!c.isIptv) return 'stream?ref=${Uri.encodeQueryComponent(c.ref)}&q=$quality';
-    final path = 'iptv/${c.ref.substring(5)}';
-    final kind = (await get('$path?kind=1', timeout: const Duration(seconds: 25)))['kind'];
-    return kind == 'hls' ? '$path.m3u8' : kind == 'ts' ? '$path.ts' : path;
+    String add(String what) => '${c.stream}${c.stream.contains('?') ? '&' : '?'}$what';
+    if (c.kind != null) return quality.isEmpty ? c.stream : add('q=$quality');
+    final kind = (await get(add('kind=1'), timeout: const Duration(seconds: 25)))['kind'];
+    return '${c.stream}${const {'hls': '.m3u8', 'ts': '.ts'}[kind] ?? ''}';
   }
 
   /// The receiver's half of the log (BoxDeck 1.3.1 and later). Never fails.

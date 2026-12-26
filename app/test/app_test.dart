@@ -146,13 +146,30 @@ void main() {
     });
     test('a satellite position and logos', () {
       final c = Channel({'ref': '1:0:19:51C:D:800:DCA0000:0:0:0:', 'name': 'x', 'sat': 3530});
-      expect(c.position, '7.0°W');
+      expect(c.badge, '7.0°W');
       expect(c.logos, ['1_0_19_51C_D_800_DCA0000_0_0_0.png', '1_0_1_51C_D_800_DCA0000_0_0_0.png', 'x.png']);
       expect(Channel({'ref': 'iptv:a', 'name': 'Ciné+ Émotion HD'}).logos, ['cineplusemotionhd.png', 'cineplusemotion.png']);
       expect(Channel({'ref': 'iptv:a', 'name': 'الجزيرة'}).logos, isEmpty);
     // a receiver that says which file it is, or that there is none
     expect(Channel({'ref': 'iptv:a', 'name': 'x', 'logo': '5002_0_1_41_104_0_0_0_0_0.png'}).logos, ['5002_0_1_41_104_0_0_0_0_0.png']);
     expect(Channel({'ref': 'iptv:a', 'name': 'x', 'logo': null}).logos, isEmpty);
+    });
+  });
+
+  group('where a channel comes from', () {
+    test('is what the receiver says, whatever its reference looks like', () {
+      final c = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': 192, 'icon': 'cable', 'badge': 'Cable', 'qualities': ['raw'], 'stream': 'live/7', 'kind': 'ts'});
+      expect((c.icon, c.badge, c.stream, c.kind), ('cable', 'Cable', 'live/7', 'ts'));
+      expect(c.qualities, {'raw'});
+      expect(Channel({'ref': 'x', 'sat': 192, 'badge': null}).badge, null);
+      expect(Bouquet({'file': 'a', 'channels': 2, 'iptv': 2, 'icon': 'satellite'}).icon, 'satellite');
+    });
+    test('is guessed from BoxDeck 1.3.2 and older', () {
+      final web = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': null}), sat = Channel({'ref': '1:0:19:', 'name': 'x', 'sat': 192});
+      expect((web.icon, web.badge, web.stream, web.kind), ('web', 'IPTV', 'iptv/a', null));
+      expect(web.qualities, isEmpty);
+      expect((sat.icon, sat.badge, sat.stream, sat.kind, sat.qualities), ('satellite', '19.2\u00b0E', 'stream?ref=1%3A0%3A19%3A', 'ts', null));
+      expect([for (final n in [0, 1, 2]) Bouquet({'file': 'a', 'channels': 2, 'iptv': n}).icon], ['satellite', 'satellite', 'web']);
     });
   });
 
@@ -262,6 +279,49 @@ void main() {
       await until(() => asked.length == 2 && watch.phase == Phase.playing);
       expect(asked, ['hd', 'raw']);
       expect(watch.settings.getString('quality'), 'raw');
+    });
+
+    test('a channel is opened where the receiver says, with the qualities it has', () async {
+      final asked = <String>[];
+      box.stream = (r) async {
+        asked.add('${r.uri}');
+        if (!r.uri.queryParameters.containsKey('kind')) return send(r);
+        r.response.write('{"kind": "hls"}');
+        await r.response.close();
+      };
+      await watch.start();
+      Channel at(String stream, String? kind, List<String> qualities) =>
+          Channel({'ref': stream, 'name': 'x', 'available': true, 'stream': stream, 'kind': kind, 'qualities': qualities});
+      Future<void> play(Channel c) async {
+        asked.clear();
+        watch.play(c);
+        await until(() => watch.phase == Phase.playing);
+      }
+
+      await play(at('live/a%2fb%3a', 'ts', []));
+      expect(asked, ['/live/a%2Fb%3A']);
+      expect(watch.choosesQuality, false);
+      await play(at('live?id=1', 'ts', ['raw', 'hd', 'unknown']));
+      expect(asked, ['/live?id=1&q=hd']);
+      expect(watch.choosesQuality, true);
+      await play(at('live?id=2', 'ts', ['raw'])); // not the one chosen for the others
+      expect(asked, ['/live?id=2&q=raw']);
+      expect((watch.choosesQuality, watch.quality), (false, 'hd'));
+      await play(at('web/3', null, []));
+      expect(asked, ['/web/3?kind=1', '/web/3.m3u8']);
+      await play(channel('One'));
+      expect(asked.single, endsWith('&q=hd'));
+    });
+
+    test('a refused channel is known for it however its address is written', () async {
+      box.stream = (r) async {
+        r.response.statusCode = 504;
+        await r.response.close();
+      };
+      await watch.start();
+      watch.play(Channel({'ref': 'x', 'name': 'x', 'available': true, 'stream': 'stream?ref=%c3%a9%7e', 'kind': 'ts'}));
+      await until(() => watch.reason != null);
+      expect(watch.reason, contains('encrypted'));
     });
 
     test('a cut connection comes back by itself', () async {

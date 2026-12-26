@@ -28,12 +28,17 @@ class Bouquet {
       : file = j['file'] as String,
         name = j['name'] as String? ?? '',
         channels = j['channels'] as int? ?? 0,
-        iptv = j['iptv'] as int? ?? 0;
+        icon = j['icon'] as String? ?? _guess(j);
 
   final String file, name;
-  final int channels, iptv;
+  final int channels;
 
-  bool get onlyIptv => channels > 0 && iptv == channels;
+  /// What to draw beside it, by name.
+  final String icon;
+
+  /// BoxDeck 1.3.2 and older count the channels from the web instead.
+  static String _guess(Json j) => j['iptv'] is int && j['iptv'] == j['channels'] && j['iptv'] != 0 ? 'web' : 'satellite';
+
   String get title => tidy(name);
 }
 
@@ -68,31 +73,53 @@ class Section extends Entry {
 }
 
 class Channel extends Entry {
-  Channel(Json j)
+  factory Channel(Json j) => Channel._({..._guess(j), ...j});
+
+  Channel._(Json j)
       : ref = j['ref'] as String? ?? '',
         available = j['available'] == true,
         number = j['number'] as int?,
-        sat = j['sat'] as int?,
         now = Programme.of(j['now']),
+        icon = j['icon'] as String? ?? 'satellite',
+        badge = j['badge'] as String?,
+        qualities = (j['qualities'] as List?)?.whereType<String>().toSet(),
+        stream = j['stream'] as String? ?? '',
+        kind = j['kind'] as String?,
         _logo = j['logo'] as String?,
         _logoKnown = j.containsKey('logo'),
         super(j['name'] as String? ?? '');
 
   final String ref;
   final bool available;
-  final int? number, sat;
+  final int? number;
   final Programme? now;
+
+  /// What to draw for it, by name, and the word that says where it comes from.
+  final String icon;
+  final String? badge;
+
+  /// What can be chosen for it, by name: nothing if empty, all that the receiver has if null.
+  final Set<String>? qualities;
+
+  /// Where to open it, on the receiver, and what comes from there ("ts", "hls"...); null: the receiver has to be asked.
+  final String stream;
+  final String? kind;
+
   final String? _logo; // its file in the receiver's folder
   final bool _logoKnown; // false: a BoxDeck that doesn't say
 
-  bool get isIptv => ref.startsWith('iptv:');
-
-  /// The satellite's position ("7.0°W"), or null.
-  String? get position {
-    final s = sat;
-    if (s == null) return null;
-    return '${((s <= 1800 ? s : 3600 - s) / 10).toStringAsFixed(1)}°${s <= 1800 ? 'E' : 'W'}';
+  /// BoxDeck 1.3.2 and older give none of these: the only place that looks inside a reference to know where a channel comes from.
+  static Json _guess(Json j) {
+    final ref = j['ref'] as String? ?? '', sat = j['sat'] as int?;
+    if (ref.startsWith(_web)) return {'icon': 'web', 'badge': 'IPTV', 'qualities': const <String>[], 'stream': 'iptv/${ref.substring(_web.length)}'};
+    return {
+      'stream': 'stream?ref=${Uri.encodeQueryComponent(ref)}',
+      'kind': 'ts',
+      if (sat != null) 'badge': '${((sat <= 1800 ? sat : 3600 - sat) / 10).toStringAsFixed(1)}°${sat <= 1800 ? 'E' : 'W'}',
+    };
   }
+
+  static const _web = 'iptv:';
 
   /// Its logo's file in the receiver's folder, as the receiver says (none: it has no logo). BoxDeck 1.3.2 and older don't
   /// say: then the names it may have, the most precise first, as `_picon` in the plugin's `export.py` looks for them.
@@ -101,7 +128,7 @@ class Channel extends Entry {
   List<String> _guesses() {
     final names = <String>{};
     final f = ref.split(':').take(10).toList();
-    if (!isIptv && f.length == 10) {
+    if (!ref.startsWith(_web) && f.length == 10) {
       names
         ..add(f.join('_').toUpperCase())
         ..add([...f.take(2), '1', ...f.skip(3)].join('_').toUpperCase());

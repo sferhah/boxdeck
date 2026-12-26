@@ -65,10 +65,16 @@ class Line extends StatelessWidget {
       style: style);
 }
 
-/// "IPTV", or a satellite's position.
+/// How this app draws what the receiver names, for a list or a channel. [color]: its own, if it has one.
+({IconData icon, Color? color}) drawn(String name) => switch (name) {
+      'satellite' => (icon: Icons.satellite_alt_rounded, color: null),
+      'web' => (icon: Icons.public_rounded, color: Look.web),
+      _ => (icon: Icons.tv_rounded, color: null), // newer than this app
+    };
+
+/// Where a channel comes from, in the receiver's words: "IPTV", a satellite's position.
 class SourceBadge extends StatelessWidget {
-  const SourceBadge(this.text, {super.key, this.color = Look.muted});
-  const SourceBadge.iptv({super.key}) : text = 'IPTV', color = Look.web;
+  SourceBadge(this.text, String icon, {super.key}) : color = drawn(icon).color ?? Look.muted;
   final String text;
   final Color color;
 

@@ -19,7 +19,7 @@ import zlib
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, NamedTuple, Optional
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 API_VERSION = 1
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
@@ -35,6 +35,15 @@ class Channel(NamedTuple):
     name: str
     does: str = "play"  # or "end" or "silence", after 10 s; or the HTTP error it answers
     sat: Optional[int] = None
+
+    def shown(self, qualities: list[str]) -> Json:
+        """What an app shows of it, and where it opens it."""
+        if self.ref.startswith("iptv:"):  # only this server looks at that; one that knows what it sends says so
+            known = not self.ref.startswith("iptv:hls")
+            return {"icon": "web", "badge": "IPTV", "qualities": [], "stream": "iptv/" + self.ref[5:] + (".ts" if known else ""), "kind": "ts" if known else None}
+        east = self.sat is not None and self.sat <= 1800
+        badge = None if self.sat is None else "%.1f\u00b0%s" % ((self.sat if east else 3600 - self.sat) / 10, "E" if east else "W")
+        return {"icon": "satellite", "badge": badge, "qualities": qualities, "stream": "stream?ref=" + quote(self.ref, safe=""), "kind": "ts"}
 
 
 LISTS: dict[str, tuple[str, list[Channel]]] = {
@@ -348,16 +357,18 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "No such endpoint")
         lists = server.lists(user)
         if path == "bouquets":
-            return self._json({"bouquets": [{"file": k, "name": name, "channels": len(channels), "iptv": len(channels) if k == "iptv" else 0}
+            return self._json({"bouquets": [{"file": k, "name": name, "channels": len(channels), "iptv": len(channels) if k == "iptv" else 0,
+                                             "icon": "web" if k == "iptv" else "satellite"}
                                             for k, (name, channels) in lists.items()]})
         if path == "channels":
             if query.get("bouquet") not in lists:
                 raise Refused(400, "Unknown favourites list")
             title, channels = lists[query["bouquet"]]
             items: list[Json] = [{"type": "section", "name": title}]
+            qualities = ["raw"] + ([str(q["id"]) for q in QUALITIES] if "transcoding" in server.can else [])
             for c in channels:
                 item: Json = {"type": "channel", "ref": c.ref, "name": c.name, "available": True, "number": c.number, "sat": c.sat,
-                              "logo": "%d.png" % c.number if "logos" in server.can else None}
+                              "logo": "%d.png" % c.number if "logos" in server.can else None, **c.shown(qualities)}
                 if "epg" in server.can:
                     item.update(now=programme(c), next=programme(c, 1))
                 items.append(item)

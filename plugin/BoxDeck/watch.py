@@ -5,12 +5,13 @@ from __future__ import annotations
 import socket
 import time
 from typing import Any, TypedDict
+from urllib.parse import quote
 
 from enigma import eEPGCache, eServiceCenter, eServiceReference
 from twisted.internet import protocol, reactor
 
 from . import auth, iptv, watchlog
-from .core import Json, Later, controller, fix_mojibake, log
+from .core import Json, Later, controller, fix_mojibake, log, pos_label
 
 STREAM_PORT = 8001
 EpgEvent = tuple[int, int, str]  # (begin, duration in seconds, title)
@@ -70,11 +71,14 @@ def bouquets() -> Json:
         web = sum(1 for ref, kind, _ in kinds if kind == "iptv" and iptv.id_of(ref))
         available = web + sum(1 for _, _, key in kinds if key in services)
         if available:
-            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": available, "iptv": web})
+            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": available, "iptv": web,
+                        "icon": "web" if web == available else "satellite"})
     return {"bouquets": out}
 
 
-def channels(bouquet: str) -> Json:
+def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
+    """qualities: those a user may choose from, None for all. An app only shows and opens what is said here (docs/PROTOCOL.md):
+    it doesn't look at the reference to know where a channel comes from."""
     from . import export
     ctl = controller()
     if bouquet not in ctl._bouquet_files():
@@ -83,6 +87,7 @@ def channels(bouquet: str) -> Json:
     _, _, entries = ctl._parse_bouquet(bouquet)
     numbers = ctl.channel_numbers().get(bouquet, {})
     logos = export._picon_files()
+    of = ["raw", *QUALITIES] if qualities is None else qualities
     items: list[Json] = []
     for i, ref, desc in entries:
         kind, key = ctl._classify(ref)
@@ -90,13 +95,19 @@ def channels(bouquet: str) -> Json:
             items.append({"type": "section", "name": desc or ref.split(":")[-1]})
         elif key is not None:  # dvb
             name = services.get(key) or desc or ref
+            sat = ctl._sat_of(key)
             items.append({"type": "channel", "ref": ref, "name": name, "available": key in services,
-                          "sat": ctl._sat_of(key), "number": numbers.get(i),
+                          "sat": sat, "number": numbers.get(i),
                           "logo": export._picon(ref, name, logos)})
+            if key in services:
+                items[-1].update(icon="satellite", badge=None if sat is None else pos_label(sat), qualities=of,
+                                 stream="stream?ref=" + quote(ref, safe=""), kind="ts")
         elif kind == "iptv" and iptv.id_of(ref):  # never its address: it can hold a login
             name = iptv.name_of(ref, desc)
             items.append({"type": "channel", "ref": iptv.PREFIX + iptv.id_of(ref), "name": name,
                           "available": True, "sat": None, "number": numbers.get(i),
+                          "icon": "web", "badge": "IPTV", "qualities": [],
+                          "stream": "iptv/" + iptv.id_of(ref), "kind": None,  # known only once its server is asked
                           "logo": export._picon(ref, name, logos)})  # found here: the page doesn't know its real ref
     refs = [i["ref"] for i in items if i.get("available")]
     now, nxt = _epg_lookup(refs, 0), _epg_lookup(refs, 1)
