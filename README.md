@@ -467,8 +467,9 @@ directly (by `id`, else by name), and back/forward move between channels.
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
   such as CNEWS work.
 - "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
-  Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD:
-  pairing their fields in the player and skipping the first pictures didn't help). The page then says that the browser can't play it. Such a stream names every channel of its frequency: the
+  Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD, Berbere TV:
+  pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which
+  played Original where Edge failed, and the app. Such a stream names every channel of its frequency: the
   page tells the player which one (`programNumber`).
 - A receiver without an encoder can't give HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
   BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy). The qualities are

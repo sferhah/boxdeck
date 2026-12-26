@@ -453,6 +453,7 @@ async function playHls(it, url) {
   startVideo();
 }
 function cannotPlay() { errored = true; setOverlay(T`This browser can't play this channel. Safari, Chrome or an IPTV app may.`, true); }
+function cannotPlayOriginal() { errored = true; setOverlay(T`This browser can't play this channel in Original quality. Firefox or the BoxDeck TV app may be able to; otherwise choose HD 720p.`, true); }
 video.addEventListener('error', () => { if (native && video.error) cannotPlay(); });
 
 function playTs(it, iptvUrl) {
@@ -487,7 +488,7 @@ function playTs(it, iptvUrl) {
     dbg(`player error: ${type} ${detail} ${JSON.stringify(info)}`);
     errored = true;
     setTimeout(stopPlayer, 0);  // no retries; the message stays until another channel is chosen
-    if (!iptvUrl && q === 'raw' && type === mpegts.ErrorTypes.MEDIA_ERROR) { cannotPlay(); return; }  // 1080i in fields, for one
+    if (!iptvUrl && q === 'raw' && type === mpegts.ErrorTypes.MEDIA_ERROR) { cannotPlayOriginal(); return; }  // 1080i in fields, for one
     setOverlay(code === 409 ? T`The receiver is busy (detection or scan running).`
              : code === 423 ? T`No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.`
              : code === 502 ? T`The receiver could not stream this channel (no signal or tuner busy).`
@@ -501,7 +502,7 @@ function playTs(it, iptvUrl) {
   startVideo();
   const mine = player;
   if (!iptvUrl && q === 'raw') setTimeout(() => {  // MPEG-2 video, for one: the player would wait for ever
-    if (player === mine && !errored && !video.videoWidth) { stopPlayer(); cannotPlay(); }
+    if (player === mine && !errored && !video.videoWidth) { stopPlayer(); cannotPlayOriginal(); }
   }, 15000);
 }
 function startVideo() {

@@ -447,6 +447,7 @@
   "Theme: light": "المظهر: فاتح",
   "This box has no root password: anyone on the home network can take it over, and BoxDeck can't be used from outside. Choose one.": "ليس لهذا الجهاز كلمة مرور root: يستطيع أي شخص في الشبكة المنزلية السيطرة عليه، ولا يمكن استخدام BoxDeck من الخارج. اختر كلمة مرور.",
   "This browser": "هذا المتصفح",
+  "This browser can't play this channel in Original quality. Firefox or the BoxDeck TV app may be able to; otherwise choose HD 720p.": "لا يستطيع هذا المتصفح تشغيل هذه القناة بالجودة الأصلية. قد يستطيع ذلك Firefox أو تطبيق BoxDeck TV؛ وإلا فاختر HD 720p.",
   "This browser can't play this channel. Safari, Chrome or an IPTV app may.": "لا يستطيع هذا المتصفح تشغيل هذه القناة. قد يستطيع ذلك Safari أو Chrome أو تطبيق IPTV.",
   "This browser cannot play live streams (no Media Source Extensions).": "لا يستطيع هذا المتصفح تشغيل البث المباشر (لا يدعم Media Source Extensions).",
   "This browser is outside the home network and reaches BoxDeck at": "هذا المتصفح خارج الشبكة المنزلية ويصل إلى BoxDeck عبر",

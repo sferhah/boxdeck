@@ -447,6 +447,7 @@
   "Theme: light": "Тема: светлая",
   "This box has no root password: anyone on the home network can take it over, and BoxDeck can't be used from outside. Choose one.": "На этом ресивере не задан пароль root: любой в домашней сети может получить над ним полный контроль, а BoxDeck недоступен извне. Задайте пароль.",
   "This browser": "Этот браузер",
+  "This browser can't play this channel in Original quality. Firefox or the BoxDeck TV app may be able to; otherwise choose HD 720p.": "Этот браузер не может воспроизвести этот канал в качестве «Оригинал». Возможно, получится в Firefox или в приложении BoxDeck TV; иначе выберите HD 720p.",
   "This browser can't play this channel. Safari, Chrome or an IPTV app may.": "Этот браузер не может воспроизвести этот канал. Возможно, смогут Safari, Chrome или приложение IPTV.",
   "This browser cannot play live streams (no Media Source Extensions).": "Этот браузер не может воспроизводить прямые трансляции (нет Media Source Extensions).",
   "This browser is outside the home network and reaches BoxDeck at": "Этот браузер находится вне домашней сети и открывает BoxDeck по адресу",
