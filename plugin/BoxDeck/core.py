@@ -15,7 +15,7 @@ from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceMan
 from Components.config import config, configfile
 from Components.NimManager import nimmanager
 
-VERSION = "1.3.2"  # the package's too (tools/make_ipk.py)
+VERSION = "1.4.0"  # the package's too (tools/make_ipk.py)
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(PLUGIN_DIR, "worker.py")
 E2DIR = "/etc/enigma2"
