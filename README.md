@@ -470,7 +470,8 @@ directly (by `id`, else by name), and back/forward move between channels.
   connected tuner, the box receives one transponder at a time. If a stream beside the TV's channel gives no
   picture within 5 s, the TV is switched after all. That is "Smart zap", the default. "TV while watching" on the Tuners screen
   also offers "Always zap" (the TV follows) and "Never zap" (a channel no tuner can receive beside the TV's is
-  refused, with 423). Detection and scans refuse to start (409) while a stream is open.
+  refused, with 423). If the image itself fails to switch the TV, the channel is streamed beside the TV's when a tuner can receive it, and
+  the reason is in the Watch page's log. Detection and scans refuse to start (409) while a stream is open.
 
 - **Channel numbers** are the receiver's: on from one list to the next, or from 1 in each list if the
   receiver is set to alternative numbering. The search box takes a number too.

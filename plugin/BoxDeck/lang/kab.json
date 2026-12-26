@@ -725,6 +725,7 @@
   "The provider's server can't be reached": "Aqeddac n useǧǧaw ur yezmir ara ad yettwaweḍ",
   "The provider's server is too slow": "Aqeddac n useǧǧaw ẓẓay aṭas",
   "The provider's server refused (error {0}): is the login right?": "Aqeddac n useǧǧaw yugi (tuccḍa {0}) : anekcum d ameɣtu?",
+  "The receiver could not stream this channel (no signal or tuner busy).": "Anarmas ur yezmir ara ad isuddem tabadut-a (ulac asignal neɣ tuner yettwaṭṭef).",
   "The receiver's boot partition was not found": "Aḥric n usenker n unarmas ur yettwaf ara",
   "The receiver's other systems can't be opened: {0}": "Inagrawen nniḍen n unarmas ur zmiren ara ad ldin: {0}",
   "The receiver's stream ended before any picture": "Asuddem n unarmas yekfa uqbel ad d-tban tugna",

@@ -725,6 +725,7 @@
   "The provider's server can't be reached": "Sağlayıcının sunucusuna ulaşılamıyor",
   "The provider's server is too slow": "Sağlayıcının sunucusu çok yavaş",
   "The provider's server refused (error {0}): is the login right?": "Sağlayıcının sunucusu reddetti (hata {0}): giriş bilgileri doğru mu?",
+  "The receiver could not stream this channel (no signal or tuner busy).": "Alıcı bu kanalın yayınını aktaramadı (sinyal yok veya tuner meşgul).",
   "The receiver's boot partition was not found": "Alıcının önyükleme bölümü bulunamadı",
   "The receiver's other systems can't be opened: {0}": "Alıcının diğer sistemleri açılamıyor: {0}",
   "The receiver's stream ended before any picture": "Alıcının akışı daha görüntü gelmeden sona erdi",

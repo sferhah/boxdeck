@@ -207,6 +207,38 @@ class ChangingChannel(unittest.TestCase):
         self.relay(self.B)
         self.assertEqual(self.nav.calls, [self.B])
 
+    def test_an_image_that_fails_to_switch(self):
+        """Beside the TV's channel if a tuner can, else a proper error; the reason is in the log. Never tried in a loop."""
+        self.mode("always")
+        self.nav.playService = mock.Mock(side_effect=AttributeError("no such setting"))
+        for self.free in (True, False):
+            with self.subTest(free=self.free):
+                watch.watchlog._steps.clear()
+                self.nav.playService.reset_mock()
+                r = self.relay(self.B)
+                if self.free:
+                    self.assertEqual((r.apart, r.closed), (True, False))
+                    r.upstream_lost()  # nothing came
+                self.assertEqual((r.request.code, r.request.finished, self.nav.playService.call_count), (502, True, 1))
+                self.assertRegex("\n".join(watch.watchlog._steps), r"failed to switch: AttributeError\('no such setting'\) at \S+:\d+ \(\w+\)")
+                self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
+
+    def test_an_image_that_fails_the_second_time(self):
+        self.relay(self.B)
+        self.nav.ref, self.nav.locked = self.B, False
+        self.nav.stopService = mock.Mock(side_effect=RuntimeError)
+        while self.later:
+            self.later.pop(0)()
+        self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
+
+    def test_any_other_error_is_told_too(self):
+        request = FakeRequest()
+        ctl = mock.Mock(busy=lambda: False, _classify=lambda ref: ("dvb", (1,)))
+        with mock.patch.object(web, "get_controller", lambda: ctl), mock.patch.object(watch, "_tuned", side_effect=KeyError("x")):
+            web.start_stream(request, self.B, "hd")
+        self.assertEqual((request.code, request.finished), (502, True))
+        self.assertIn("failed: KeyError('x')", watch.watchlog._steps[-2])
+
     def test_never_refuses_without_a_free_tuner(self):
         self.mode("never")
         r = self.relay(self.B)

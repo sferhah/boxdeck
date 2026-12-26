@@ -725,6 +725,7 @@
   "The provider's server can't be reached": "De server van de aanbieder is niet bereikbaar",
   "The provider's server is too slow": "De server van de aanbieder is te traag",
   "The provider's server refused (error {0}): is the login right?": "De server van de aanbieder weigerde (fout {0}): kloppen de inloggegevens?",
+  "The receiver could not stream this channel (no signal or tuner busy).": "De ontvanger kon deze zender niet streamen (geen signaal of tuner bezet).",
   "The receiver's boot partition was not found": "De opstartpartitie van de ontvanger is niet gevonden",
   "The receiver's other systems can't be opened: {0}": "De andere systemen van de ontvanger kunnen niet worden geopend: {0}",
   "The receiver's stream ended before any picture": "De stream van de ontvanger stopte voordat er beeld was",

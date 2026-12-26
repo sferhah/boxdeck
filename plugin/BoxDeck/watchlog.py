@@ -3,6 +3,7 @@ browser's half of the story doesn't say why there is no picture. Kept in memory 
 from __future__ import annotations
 import os
 import time
+import traceback
 from collections import deque
 from typing import Any
 
@@ -22,6 +23,12 @@ def step(msg: str) -> None:
     now = time.time()
     _steps.append("%s.%d  %s" % (time.strftime("%H:%M:%S", time.localtime(now)), int(now * 10) % 10, msg))
     log("watch: " + msg)
+
+
+def why(e: BaseException) -> str:
+    """An error and the last places it went through: it can come from the image, or from a plugin that hooks into it."""
+    places = traceback.extract_tb(e.__traceback__)[-4:]
+    return "%r at %s" % (e, " < ".join("%s:%s (%s)" % (os.path.basename(p.filename), p.lineno, p.name) for p in reversed(places)))
 
 
 NO_LIST = "no list of its contents yet"

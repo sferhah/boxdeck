@@ -725,6 +725,7 @@
   "The provider's server can't be reached": "تعذّر الوصول إلى خادم المزوّد",
   "The provider's server is too slow": "خادم المزوّد بطيء جدًا",
   "The provider's server refused (error {0}): is the login right?": "رفض خادم المزوّد الطلب (الخطأ {0}): هل بيانات الدخول صحيحة؟",
+  "The receiver could not stream this channel (no signal or tuner busy).": "لم يستطع الجهاز بث هذه القناة (لا إشارة، أو الموالف مشغول).",
   "The receiver's boot partition was not found": "لم يوجد قسم الإقلاع في الجهاز",
   "The receiver's other systems can't be opened: {0}": "تعذر فتح أنظمة الجهاز الأخرى: {0}",
   "The receiver's stream ended before any picture": "انتهى بث الجهاز قبل ظهور أي صورة",

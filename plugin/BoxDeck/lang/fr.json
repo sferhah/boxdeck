@@ -725,6 +725,7 @@
   "The provider's server can't be reached": "Le serveur du fournisseur est injoignable",
   "The provider's server is too slow": "Le serveur du fournisseur est trop lent",
   "The provider's server refused (error {0}): is the login right?": "Le serveur du fournisseur a refusé (erreur {0}) : les identifiants sont-ils corrects ?",
+  "The receiver could not stream this channel (no signal or tuner busy).": "Le récepteur n'a pas pu diffuser cette chaîne (pas de signal ou tuner occupé).",
   "The receiver's boot partition was not found": "La partition de démarrage du récepteur est introuvable",
   "The receiver's other systems can't be opened: {0}": "Les autres systèmes du récepteur ne peuvent pas être ouverts : {0}",
   "The receiver's stream ended before any picture": "Le flux du récepteur s'est arrêté avant toute image",

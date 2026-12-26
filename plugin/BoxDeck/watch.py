@@ -251,6 +251,7 @@ class Relay(object):
         self.looks = 0  # for the tuner's lock
         self.apart = False  # streaming while the TV stays on another channel
         self.zap = auth.settings()["zap"]  # "smart": the TV is switched only if needed; "always"; "never"
+        self.broken = False  # the receiver's image failed to switch the TV
         self.asked = 0  # times no tuner was free, for "never"
         # Hold the response until real picture data arrives: a channel the receiver can't
         # unlock gives the encoder nothing, and the browser would otherwise wait forever.
@@ -340,12 +341,12 @@ class Relay(object):
 
     def _switch(self, nav: Any) -> None:
         watchlog.step("switching, was: %s" % watchlog.playing(nav))
-        self._play(nav)
-        Later(ZAP_WAIT, self._await_lock)
+        if self._play(nav):
+            Later(ZAP_WAIT, self._await_lock)
 
     def _switch_after_all(self, why: str = "") -> bool:
         """For a stream beside the TV's channel that gave nothing: once more, the TV switched to it."""
-        if not self.apart or self.zap == "never" or self.flowing or self.closed:
+        if not self.apart or self.broken or self.zap == "never" or self.flowing or self.closed:
             return False
         self.apart = False
         watchlog.step("beside the TV's channel: %s" % (why or "no picture"))
@@ -359,11 +360,25 @@ class Relay(object):
         self._switch(controller().session.nav)
         return True
 
-    def _play(self, nav: Any) -> None:
-        cur = nav.getCurrentlyPlayingServiceOrGroup()
-        if cur is not None and cur.toString() == self.ref:
-            nav.stopService()  # else playing the same channel again does nothing
-        nav.playService(eServiceReference(self.ref))
+    def _play(self, nav: Any) -> bool:
+        """False if the image failed to switch the TV (seen on a Zgemma H17 on 2026-12-26): playService runs its own code and
+        that of plugins. The channel is then streamed beside the TV's if a tuner can."""
+        try:
+            cur = nav.getCurrentlyPlayingServiceOrGroup()
+            if cur is not None and cur.toString() == self.ref:
+                nav.stopService()  # else playing the same channel again does nothing
+            nav.playService(eServiceReference(self.ref))
+            return True
+        except Exception as e:
+            watchlog.step("the receiver's image failed to switch: %s" % watchlog.why(e))
+        self.broken = True
+        if _reachable(self.ref):
+            watchlog.step("a tuner can receive it: beside the TV's channel after all")
+            self.apart = True
+            self._connect()
+        else:
+            self.fail(502, "The receiver could not stream this channel (no signal or tuner busy).")
+        return False
 
     def _await_lock(self) -> None:
         """The stream only once the tuner has locked. The stream before may have held it a little too
@@ -377,7 +392,8 @@ class Relay(object):
             return
         if self.looks == LOCK_STEPS:
             watchlog.step("no lock yet, switching again: %s" % watchlog.playing(nav))
-            self._play(nav)
+            if not self._play(nav):
+                return
         Later(LOCK_STEP, self._await_lock)
 
     def _connect(self) -> None:

@@ -725,6 +725,7 @@
   "The provider's server can't be reached": "Сервер провайдера недоступен",
   "The provider's server is too slow": "Сервер провайдера слишком медленный",
   "The provider's server refused (error {0}): is the login right?": "Сервер провайдера отказал (ошибка {0}): верны ли данные для входа?",
+  "The receiver could not stream this channel (no signal or tuner busy).": "Ресивер не смог передать поток этого канала (нет сигнала или тюнер занят).",
   "The receiver's boot partition was not found": "Загрузочный раздел ресивера не найден",
   "The receiver's other systems can't be opened: {0}": "Не удаётся открыть другие системы ресивера: {0}",
   "The receiver's stream ended before any picture": "Поток ресивера прервался до появления изображения",

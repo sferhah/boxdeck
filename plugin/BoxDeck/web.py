@@ -351,7 +351,7 @@ class Upload(resource.Resource):
 def start_stream(request: Request, ref: str, quality: str) -> object:
     """Relays a channel, switching the TV to it if needed (the Watch page, IPTV apps). bytes for an
     error, or NOT_DONE_YET: the relay writes the stream as it comes."""
-    from . import watch
+    from . import watch, watchlog
     ctl = get_controller()
     if ctl is None:
         return _text(request, 503, "Plugin not started yet")
@@ -364,7 +364,12 @@ def start_stream(request: Request, ref: str, quality: str) -> object:
         return _text(request, 409, "A %s is running on the receiver: watching is not possible until it ends" % ctl.current_job().kind)
     request.setHeader(b"Content-Type", b"video/mp2t")
     request.setHeader(b"Cache-Control", b"no-store")
-    watch.Relay(request, ref, quality).start()
+    relay = watch.Relay(request, ref, quality)
+    try:
+        relay.start()
+    except Exception as e:  # else the browser gets a bare "Internal Server Error", and the reason is lost
+        watchlog.step("failed: %s" % watchlog.why(e))
+        relay.fail(502, "The receiver could not stream this channel (no signal or tuner busy).")
     return server.NOT_DONE_YET
 
 
