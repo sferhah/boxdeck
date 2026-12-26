@@ -296,5 +296,23 @@ void main() {
     expect(field(2).focusNode.hasFocus, true);
     await press(tester, LogicalKeyboardKey.arrowDown); // not through the button
     expect(Focus.of(tester.element(find.text('Connect'))).hasFocus, true);
+
+    await tester.pumpWidget(MaterialApp(
+        theme: Look.theme(),
+        home: ConnectPage(Logins(await SharedPreferences.getInstance()), key: const Key('several'), onConnected: (_) {}, find: (found, {required stop, known = const []}) async {
+          found(Uri.parse('http://192.168.1.20:8099/'));
+          found(Uri.parse('http://192.168.1.30:8099/'));
+        })));
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.arrowUp, 3); // from "Connect"
+    expect(field(0).focusNode.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.arrowRight); // the button beside it: the servers found
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    await press(tester, LogicalKeyboardKey.arrowDown, 2);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(field(0).controller.text, '192.168.1.30');
+    expect(Focus.of(tester.element(find.text('Connect'))).hasFocus, true);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

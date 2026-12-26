@@ -209,13 +209,25 @@ void main() {
     expect(typed(), '192.168.1.20');
     expect(find.text('Found on this network'), findsOneWidget);
 
-    // a second one doesn't replace it, but can be chosen
-    found(Uri.parse('http://192.168.1.30:8099/'));
-    await tester.pump();
+    // a second one doesn't replace it, but can be chosen; nothing moves, however many there are
+    List<double> places() => [
+          for (final f in find.byType(TextField).evaluate()) tester.getTopLeft(find.byWidget(f.widget)).dy,
+          tester.getTopLeft(find.widgetWithText(FilledButton, 'Connect')).dy,
+        ];
+    final before = places();
+    for (final last in [30, 31, 32, 33, 34]) {
+      found(Uri.parse('http://192.168.1.$last:8099/'));
+      await tester.pump();
+      expect(places(), before);
+    }
     expect(typed(), '192.168.1.20');
-    await tester.tap(find.widgetWithText(OutlinedButton, '192.168.1.30'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Found on this network'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    await tester.tap(find.text('192.168.1.30'));
+    await tester.pumpAndSettle();
     expect(typed(), '192.168.1.30');
+    expect(places(), before);
 
     await tester.enterText(find.byType(TextField).first, 'tv.example');
     found(Uri.parse('http://192.168.1.40:8099/'));

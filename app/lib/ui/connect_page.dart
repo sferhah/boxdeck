@@ -31,8 +31,10 @@ class _ConnectPageState extends State<ConnectPage> {
   /// The first user, or the address: where a remote starts. (autofocus does nothing while the screen before still has the focus.)
   final _firstFocus = FocusNode(), _connectFocus = FocusNode();
 
-  /// The button that shows the password. With a remote it is beside the field, on its side only: down goes on to Connect.
-  final _eyeFocus = FocusNode(skipTraversal: tv);
+  /// The buttons of the fields: to show the password, to choose among the servers found. With a remote they are beside the
+  /// field, on its side only: up and down go through the fields.
+  final _eyeFocus = FocusNode(skipTraversal: tv), _moreFocus = FocusNode(skipTraversal: tv);
+  final _addressPlace = GlobalKey();
   bool _shown = false;
   String? _error;
   bool _busy = false;
@@ -71,7 +73,7 @@ class _ConnectPageState extends State<ConnectPage> {
   @override
   void dispose() {
     _soon?.cancel();
-    for (final c in [_address, _user, _password, _passwordFocus, _firstFocus, _connectFocus, _eyeFocus]) {
+    for (final c in [_address, _user, _password, _passwordFocus, _firstFocus, _connectFocus, _eyeFocus, _moreFocus]) {
       c.dispose();
     }
     super.dispose();
@@ -85,7 +87,6 @@ class _ConnectPageState extends State<ConnectPage> {
       if (!mounted) return;
       setState(() => _found.add(base));
       if (_address.text.isEmpty) _take(base);
-      if (_connectFocus.hasFocus) _showConnect(); // the choice pushes it down
     }, stop: () => !mounted, known: [for (final p in widget.logins.places) p.base]);
     if (mounted) setState(() => _looking = false);
   }
@@ -174,13 +175,31 @@ class _ConnectPageState extends State<ConnectPage> {
         _ => null,
       };
 
-  /// The choice when several were found.
-  Widget _choice() => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
-          for (final base in _found) OutlinedButton(onPressed: _busy ? null : () => _take(base), child: Text(Place(base).host)),
-        ]),
-      );
+  /// The list of the servers found, under the address, as wide as it.
+  Future<void> _choose() async {
+    final field = _addressPlace.currentContext!.findRenderObject()! as RenderBox, page = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final at = field.localToGlobal(Offset.zero, ancestor: page) & field.size;
+    final base = await showMenu<Uri>(
+      context: context,
+      color: Look.raised,
+      constraints: BoxConstraints.tightFor(width: at.width),
+      position: RelativeRect.fromLTRB(at.left, at.bottom + 4, page.size.width - at.right, 0),
+      items: [
+        for (final base in _found)
+          PopupMenuItem(
+            value: base,
+            child: Row(children: [
+              Expanded(child: Line(Place(base).host)),
+              if (_ready && base == _answered) const Icon(Icons.check_rounded, size: 18, color: Look.accent),
+            ]),
+          ),
+      ],
+    );
+    if (base != null && mounted) _take(base);
+  }
+
+  Widget _more() => IconButton(
+      focusNode: _moreFocus, onPressed: _busy ? null : _choose, tooltip: tr('Found on this network'), icon: const Icon(Icons.arrow_drop_down_rounded, size: 26), color: Look.muted);
 
   void _edited(TextEditingController text) {
     if (text != _address) {
@@ -278,7 +297,16 @@ class _ConnectPageState extends State<ConnectPage> {
     if (_form) unawaited(_look());
   }
 
-  Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus}) => Padding(
+  Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus, Widget? button}) {
+    final field = _box(text, label, hint, secret, focus, tv ? null : button);
+    if (!tv || button == null) return field;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: field),
+      Padding(padding: const EdgeInsetsDirectional.only(start: 6, top: 4), child: button),
+    ]);
+  }
+
+  Widget _box(TextEditingController text, String label, String hint, bool secret, FocusNode? focus, Widget? button) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: _remote(text, TextField(
           controller: text,
@@ -297,7 +325,7 @@ class _ConnectPageState extends State<ConnectPage> {
             hintText: hint,
             hintTextDirection: rtl ? TextDirection.rtl : null,
             hintStyle: const TextStyle(color: Look.faint),
-            suffixIcon: secret && !tv ? _eye() : null,
+            suffixIcon: button,
             filled: true,
             fillColor: Look.raised,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
@@ -331,7 +359,8 @@ class _ConnectPageState extends State<ConnectPage> {
           unawaited(_ask());
         },
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => FocusScope.of(context).previousFocus(),
-        if (text == _password) SingleActivator(rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight): _eyeFocus.requestFocus,
+        if (text == _password || text == _address && _found.length > 1)
+          SingleActivator(rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight): (text == _password ? _eyeFocus : _moreFocus).requestFocus,
         if (_writing != text) ...{
           const SingleActivator(LogicalKeyboardKey.select): write,
           const SingleActivator(LogicalKeyboardKey.enter): write,
@@ -379,10 +408,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Widget _who() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _field(_user, tr('User'), tr('Empty: everything')),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: _field(_password, tr('Password'), tr('If the server asks for one'), secret: true, focus: _passwordFocus)),
-          if (tv) Padding(padding: const EdgeInsetsDirectional.only(start: 6, top: 4), child: _eye()),
-        ]),
+        _field(_password, tr('Password'), tr('If the server asks for one'), secret: true, focus: _passwordFocus, button: _eye()),
         Text(tr('A user can only watch, and sees what was chosen for them. Without a user, everything is shown.'),
             textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
         const SizedBox(height: 14),
@@ -428,9 +454,10 @@ class _ConnectPageState extends State<ConnectPage> {
                         label: Text(tr('Another user or server')))
                   else ...[
                     if (widget.logins.places.isNotEmpty) const SizedBox(height: 14),
-                    _field(_address, tr('Server'), tr('192.168.1.20, or https://… from outside')),
+                    KeyedSubtree(
+                        key: _addressPlace,
+                        child: _field(_address, tr('Server'), tr('192.168.1.20, or https://… from outside'), button: _found.length > 1 ? _more() : null)),
                     _state(),
-                    if (_found.length > 1) _choice(),
                     // a certificate to accept or not takes the place of what can't be used until then: nothing moves
                     Stack(alignment: Alignment.topCenter, children: [
                       Visibility(
