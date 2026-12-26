@@ -21,12 +21,20 @@ class _Api extends BoxDeckApi {
   Future<void> login(String password) async => password == 'right' ? token = 'secret-1' : throw const ApiError('Wrong password', status: 403);
 }
 
+/// A receiver at home, which asks nobody for a password; root's is "right".
+class _OpenApi extends _Api {
+  _OpenApi(super.base);
+  @override
+  Future<bool> loginNeeded() async => false;
+}
+
 class _Logins extends Logins {
-  _Logins(super.settings);
+  _Logins(super.settings, {this.open = false});
+  final bool open;
   String? saved;
 
   @override
-  BoxDeckApi api(Place place) => _Api(place.base, user: place.user, token: saved, trusted: certificate(place.base));
+  BoxDeckApi api(Place place) => open ? _OpenApi(place.base) : _Api(place.base, user: place.user, token: saved, trusted: certificate(place.base));
   @override
   Future<void> save(Place place, String token) async => saved = token;
 }
@@ -63,6 +71,27 @@ void main() {
     await press('Connect');
     expect('$connected', 'https://tv.example:8443');
     expect(logins.saved, 'secret-1');
+  });
+
+  testWidgets('a wrong password is refused even where none is asked; without one, in', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final logins = _Logins(await SharedPreferences.getInstance(), open: true);
+    var connected = 0;
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) => connected++, find: (_, {required stop, known = const []}) async {})));
+    Future<void> connect(String password) async {
+      await tester.enterText(find.byType(TextField).first, '192.168.1.20');
+      await tester.enterText(find.byType(TextField).last, password);
+      await tester.ensureVisible(find.text('Connect'));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await connect('fake');
+    expect(find.text('Wrong password'), findsOneWidget);
+    expect((connected, logins.saved), (0, null));
+    await connect('');
+    expect((connected, logins.saved), (1, null));
   });
 
   testWidgets('the receiver is found: its address is filled in, unless one is typed', (tester) async {

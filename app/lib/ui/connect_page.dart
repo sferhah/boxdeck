@@ -139,7 +139,7 @@ class _ConnectPageState extends State<ConnectPage> {
     var ask = false;
     try {
       ask = await api.loginNeeded();
-      if (ask && password.isNotEmpty) {
+      if (password.isNotEmpty) { // checked even where none is asked: a wrong one must not seem right
         await api.login(password);
         await widget.logins.save(place, api.token!);
         ask = false;
