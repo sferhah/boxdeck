@@ -145,11 +145,15 @@ void main() {
 
   testWidgets('another list, then one of its channels', (tester) async {
     await show(tester);
-    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.arrowLeft); // the channels, as with Back
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.select);
-    expect(watch.did, ['open b.tv']);
-    await press(tester, LogicalKeyboardKey.arrowDown, 2);
+    expect(watch.did, ['play Channel 2']);
+    await press(tester, LogicalKeyboardKey.arrowLeft); // then the lists
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(watch.did.last, 'open b.tv');
+    await press(tester, LogicalKeyboardKey.arrowDown); // from channel 2, which plays
     await press(tester, LogicalKeyboardKey.select);
     expect(watch.did.last, 'play Channel 3');
     await end(tester);
@@ -157,7 +161,7 @@ void main() {
 
   testWidgets('the options under the lists', (tester) async {
     await show(tester);
-    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.arrowLeft, 2);
     await press(tester, LogicalKeyboardKey.arrowDown, 2);
     expect(find.text('Quality: HD'), findsOneWidget);
     await press(tester, LogicalKeyboardKey.select);

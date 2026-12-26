@@ -21,7 +21,7 @@ It starts in the lists, over the last channel's picture:
 |---|---|---|
 | Up, down | Previous, next channel | Move |
 | OK | Shows the channels | Plays the channel, once more: full screen; opens the list |
-| Left | Shows the lists | From the channels to the lists |
+| Left | Shows the channels | From the channels to the lists |
 | Right | What is on now | From the lists to the channels; there, plays the channel in full screen |
 | CH+, CH- | Next, previous channel | A page up, down |
 | Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |

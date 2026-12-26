@@ -18,7 +18,7 @@ enum _Column { lists, channels }
 ///
 /// In the lists, where it starts: the arrows move, OK plays a channel, and once more puts the lists away; right does
 /// both at once; Back twice leaves the app.
-/// Full screen: up and down change the channel, OK and Back show the channels, left the lists, right says what is on.
+/// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
   final WatchController watch;
@@ -236,7 +236,7 @@ class _TvPageState extends State<TvPage> {
       final step = key == LogicalKeyboardKey.pageDown ? 1 : -1;
       _open == null ? watch.zap(step) : _move(step * 7, again: again);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
-      if (_open != _Column.lists) _show(_Column.lists);
+      if (_open != _Column.lists) _show(_open == null ? _Column.channels : _Column.lists);
     } else if (key == LogicalKeyboardKey.arrowRight) {
       if (_open == null) {
         setState(_say);
