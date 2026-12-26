@@ -125,8 +125,6 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final watch = _watch;
-    // Flutter's own words (Copy, Paste) and the direction; it has no Kabyle
-    final locale = Locale(language == 'kab' ? 'fr' : language);
     return MaterialApp(
       key: ValueKey(language),
       locale: locale,

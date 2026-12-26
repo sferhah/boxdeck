@@ -3,7 +3,7 @@
 library;
 
 import 'dart:convert';
-import 'dart:ui' show PlatformDispatcher;
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/services.dart';
 
@@ -14,6 +14,9 @@ Map<String, Object?> _texts = const {};
 
 /// Whether the screens go from right to left.
 bool get rtl => language == 'ar';
+
+/// For Flutter's own words (Copy, Paste) and the direction: it has no Kabyle.
+Locale get locale => Locale(language == 'kab' ? 'fr' : language);
 
 /// Reads the texts, before the first screen. A file without its name isn't finished: left out. Whether the language changed.
 Future<bool> loadTexts([List<String>? wanted]) async {

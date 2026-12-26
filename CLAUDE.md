@@ -109,7 +109,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Android TV / Google TV (2026-12-25): the same package, with its own screen (`ui/tv_page.dart`, `tv` in `ui/window.dart`); every action must work with
   arrows, OK and Back only. Tried in Google's TV emulator (32-bit ARM package, as many sticks), not on a real television yet.
   Its texts (2026-12-26): `tr()` of `lib/i18n.dart`, files in `app/lang/`, checked by `tests/test_i18n.py`; `python tools/i18n.py --app`. Written by Claude (French,
-  German and Arabic for the user to check); Kabyle comes from the user: its file waits, unused, while its `"name"` is empty. Sides are always start and end
+  German and Arabic for the user to check); Kabyle comes from the user (2026-12-26); a file whose `"name"` is empty waits, unused. Sides are always start and end
   (`EdgeInsetsDirectional`...), since Arabic mirrors everything.
   Still to do: the login (outside use), a way to publish it (a plugin release holds one file only).
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app

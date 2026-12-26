@@ -40,7 +40,6 @@ void main() {
       ..physicalSize = size
       ..devicePixelRatio = ratio;
     addTearDown(tester.view.reset);
-    final locale = Locale(language);
     await tester.pumpWidget(MaterialApp(
         key: UniqueKey(), locale: locale, supportedLocales: [locale], localizationsDelegates: GlobalMaterialLocalizations.delegates, theme: Look.theme(), home: page));
     await tester.pump();
