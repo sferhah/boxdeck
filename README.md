@@ -298,7 +298,7 @@ root's password with HTTP Basic (user `root`).
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 | `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
 | `POST login` | `{"password": "…"}` root's; sets the login cookie (30 days). Open without a login |
-| `GET session` | `{"logged_in", "login_needed"}` for this browser. Open without a login |
+| `GET session` | `{"logged_in", "login_needed", "api_version", "capabilities"}` for this browser (and `user`, for one who only watches). Open without a login. `api_version` (1) goes up only when an app made for the one before would no longer work. `capabilities`, what an app can count on: `epg` (`GET epg`), `iptv` (`/iptv/`), `log` (`GET watch/log`, not for those who only watch), `logos` (`/picon/`), `transcoding` (qualities other than `raw`), `users` (`POST login` with a `username`). Without these two: BoxDeck 1.3.2 or older |
 | `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |

@@ -24,6 +24,10 @@ MOUNT = b"boxdeck"  # the plugin's folder in OpenWebif (port 80): /boxdeck/
 OWN_PORT: Json = {"port": FALLBACK_PORT, "listening": False, "error": None}
 # The HTTPS port (from outside the home network), as register() left it, with the certificate's fingerprint
 TLS: Json = {"port": 8443, "listening": False, "error": None, "fingerprint": None}
+# For the app (GET session, which answers anyone: never the plugin's own version there). The number goes up only when
+# an app made for the one before would no longer work; something new is a word more in the list.
+API_VERSION = 1
+CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
 
 
@@ -94,11 +98,14 @@ class Api(resource.Resource):
             if route == ("POST", "login") and str(body.get("username") or "root") != "root":  # one who only watches
                 return viewers.login(request, str(body["username"]), str(body.get("password") or ""))
             if viewers.is_viewer(request) and route in (("GET", "session"), ("POST", "logout")):
-                return viewers.session(request) if method == "GET" else viewers.logout(request)
+                if method == "POST":
+                    return viewers.logout(request)
+                return dict(viewers.session(request), api_version=API_VERSION, capabilities=[c for c in CAPABILITIES if c != "log"])  # root's only
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
             if route == ("GET", "session"):  # for the login page: already logged in, or no need?
-                return {"logged_in": auth.logged_in(request), "login_needed": auth.login_needed(request)}
+                return {"logged_in": auth.logged_in(request), "login_needed": auth.login_needed(request),
+                        "api_version": API_VERSION, "capabilities": list(CAPABILITIES)}
             if route == ("POST", "logout"):
                 return auth.logout(request)
             if route == ("POST", "logout/all"):  # every browser logged in
