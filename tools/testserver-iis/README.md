@@ -29,9 +29,10 @@ dotnet run --project tools/testserver-iis --urls http://127.0.0.1:8099
    {"TestServer": {"Users": {"review": "A PASSWORD OF ITS OWN"}}}
    ```
 
-4. In IIS Manager, add a **site of its own** with that folder (not an application under another site: the app asks for
-   everything at the top of the address), with an **HTTPS** binding and a certificate that browsers trust. The app sends no
-   password over plain HTTP outside the home network.
+4. In IIS Manager, add a site of its own with that folder, or an **application** under a site that is there already (alias
+   `boxdeck-test`, say: `https://SERVER/boxdeck-test` is then the address to type in the app). It needs an **HTTPS** binding
+   and a certificate that browsers trust: the app sends no password over plain HTTP outside the home network. A site of its
+   own on port 443 is typed with its port, `https://SERVER:443`.
 5. Its application pool: *.NET CLR version* "No Managed Code", *Start Mode* "AlwaysRunning", *Idle Time-out* 0, *Regular Time
    Interval* (recycling) 0, *Maximum Worker Processes* 1. The logins are kept in memory: each restart asks for the password again.
 

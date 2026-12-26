@@ -31,7 +31,8 @@ class ApiError implements Exception {
 }
 
 /// The server's address as people type it: "192.168.1.20", "box.local:8099", "https://name.example:8443/watch".
-/// Without a port: the protocol's. Without http or https: http at home, https for a name or address of the internet.
+/// Without a port: the protocol's, or the web's own (443, 80) for a server in a folder of a site, "https://name.example/tv".
+/// Without http or https: http at home, https for a name or address of the internet. It ends with a slash.
 /// Null if it can't be one.
 Uri? parseAddress(String typed) {
   var text = typed.trim();
@@ -43,7 +44,9 @@ Uri? parseAddress(String typed) {
   final u = Uri.tryParse(text);
   if (u == null || !(u.isScheme('http') || u.isScheme('https')) || u.host.isEmpty || u.userInfo.isNotEmpty) return null;
   final given = RegExp(r'^https?://(\[[^\]]*\]|[^/:]*):\d+').hasMatch(text.toLowerCase());
-  return Uri(scheme: u.scheme, host: u.host, port: given ? u.port : (u.isScheme('https') ? 8443 : 8099), path: '/');
+  final folder = u.path.replaceFirst(RegExp(r'(/watch)?/*$'), ''); // the page's address, as copied from a browser, is the server's
+  final usual = folder.isNotEmpty ? u.port : u.isScheme('https') ? 8443 : 8099;
+  return Uri(scheme: u.scheme, host: u.host, port: given ? u.port : usual, path: '$folder/');
 }
 
 /// An address only a home network (or a VPN into it) has: a private one, or a local name. As the plugin's `auth.py`.
@@ -93,10 +96,11 @@ class BoxDeckApi {
     ..idleTimeout = const Duration(seconds: 20)
     ..userAgent = 'BoxDeck TV';
 
-  /// A request to the server, with the login. Only to the server: a playlist's address could lead elsewhere.
+  /// A request to the server, with the login. Only to the server: a playlist's address could lead elsewhere, or to
+  /// something else of the same site.
   Future<HttpClientRequest> open(String path, {String method = 'GET'}) async {
     final url = base.resolve(path);
-    if (url.origin != base.origin) throw ApiError('Not an address of the server: ${url.host}');
+    if (url.origin != base.origin || !url.path.startsWith(base.path)) throw ApiError('Not an address of the server: ${url.host}');
     final request = await client.openUrl(method, url);
     final login = token, spoken = languages;
     if (spoken.isNotEmpty) request.headers.set(HttpHeaders.acceptLanguageHeader, spoken);

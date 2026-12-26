@@ -133,6 +133,10 @@ void main() {
       expect('${parseAddress('8.8.8.8:443')}', 'https://8.8.8.8/');
       expect('${parseAddress('box')} ${parseAddress('172.20.0.2')} ${parseAddress('172.32.0.2')}', 'http://box:8099/ http://172.20.0.2:8099/ https://172.32.0.2:8443/');
       expect('${parseAddress('[fd00::1]')}', 'http://[fd00::1]:8099/');
+      for (final typed in ['tv.example/a/b', 'https://tv.example/a/b/', 'https://tv.example:443/a/b/watch?x=1#y']) {
+        expect('${parseAddress(typed)}', 'https://tv.example/a/b/', reason: typed);
+      }
+      expect('${parseAddress('box/a')} ${parseAddress('box:8099/a')} ${parseAddress('box/watch/')}', 'http://box/a/ http://box:8099/a/ http://box:8099/');
       for (final bad in ['', 'a b', 'ftp://x', 'http://', 'http://me:pw@x']) {
         expect(parseAddress(bad), null, reason: bad);
       }

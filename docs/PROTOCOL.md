@@ -5,7 +5,9 @@ receiver: BoxDeck's plugin for Enigma2 is one server, and [tools/testserver.py](
 small one to read or to try an app with. The plugin's other calls (tuners, images, plugins...) aren't part of it.
 
 - HTTP, on port **8099** (the app looks for servers of the home network there), or HTTPS, on port 8443. Another port works
-  if it is typed. Everything is at the top of the address: `http://SERVER:8099/api/session`.
+  if it is typed. Everything is at the top of the address: `http://SERVER:8099/api/session`. A server can also be in a folder
+  of a web site: `https://SERVER/FOLDER` is typed, on the web's own port (443, or 80 for HTTP) unless another is given, and
+  everything is under it (`https://SERVER/FOLDER/api/session`). The app asks for nothing outside it.
 - JSON in UTF-8. A `POST` sends `Content-Type: application/json`, and its body may come in chunks
   (`Transfer-Encoding: chunked`, without a `Content-Length`): the app does so.
 - An app ignores the fields it doesn't know. A field marked *optional* may be missing or `null`.

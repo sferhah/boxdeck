@@ -22,11 +22,14 @@ class Place {
     return base == null ? null : Place(base, at < 0 ? '' : text.substring(at + 1));
   }
 
-  /// "192.168.1.20", with its port if it isn't one of the protocol's.
-  String get host => const [8099, 8443].contains(base.port) ? base.host : base.authority;
+  /// "192.168.1.20", with its port if it isn't the one [parseAddress] would take: "tv.example:443", "tv.example/folder".
+  String get host => _folder.isNotEmpty ? '${base.authority}$_folder' : const [8099, 8443].contains(base.port) ? base.host : _withPort;
+
+  String get _folder => base.path.endsWith('/') ? base.path.substring(0, base.path.length - 1) : base.path;
+  String get _withPort => base.hasPort ? base.authority : '${base.authority}:${base.port}';
 
   @override
-  String toString() => user.isEmpty ? base.origin : '${base.origin} $user';
+  String toString() => '${base.scheme}://$_withPort$_folder${user.isEmpty ? '' : ' $user'}';
   @override
   bool operator ==(Object other) => other is Place && '$other' == '$this';
   @override

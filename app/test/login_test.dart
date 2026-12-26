@@ -146,6 +146,34 @@ void main() {
     expect(box.login, null); // ended there too
   });
 
+  test('an address is kept whole: its port, its folder', () {
+    for (final (typed, shown) in [
+      ('https://tv.example', 'tv.example'),
+      ('https://tv.example:443', 'tv.example:443'),
+      ('https://tv.example/a', 'tv.example/a'),
+      ('https://tv.example:8443/a', 'tv.example:8443/a'),
+      ('http://box:80', 'box:80'),
+      ('http://box:8099/a', 'box:8099/a'),
+    ]) {
+      final place = Place(parseAddress(typed)!, 'kids');
+      expect(place.host, shown);
+      expect(Place.read('$place')!.base, place.base, reason: '$place');
+      expect(parseAddress('${place.base.scheme}://${place.host}'), place.base, reason: 'as the first screen writes it again');
+    }
+  });
+
+  test('a server in a folder of a site: everything is asked there, and the login goes nowhere else', () async {
+    box = await LockedServer.plain();
+    final api = BoxDeckApi(parseAddress('127.0.0.1:${box.server.port}/tv')!, token: 'all=secret-1');
+    addTearDown(api.close);
+    await api.get('api/session').then((_) {}, onError: (Object _) {});
+    expect(box.asked, ['/tv/api/session']);
+    for (final elsewhere in ['/api/session', '../App', 'iptv/../../App', '%2e%2e/App', '/tvs/x']) {
+      await expectLater(api.open(elsewhere), refused((e) => e), reason: elsewhere);
+    }
+    expect(box.asked, hasLength(1));
+  });
+
   test('the login goes to the server only', () async {
     box = await LockedServer.plain();
     final api = BoxDeckApi(box.base('http'), token: 'all=secret-1');
