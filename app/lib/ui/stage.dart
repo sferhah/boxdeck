@@ -76,24 +76,41 @@ class _StageState extends State<Stage> {
         cursor: widget.alone && !_controls ? SystemMouseCursors.none : MouseCursor.defer,
         onHover: (_) => _show(),
         onExit: (_) => widget.full ? null : setState(() => _controls = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _tap,
-          onDoubleTap: widget.onFull,
-          child: ColoredBox(
-            color: Colors.black,
-            child: Stack(fit: StackFit.expand, children: [
-              watch.engine.view(),
-              Padding(padding: EdgeInsets.only(left: widget.over ?? 0), child: StageStatus(watch)),
-              IgnorePointer(
-                ignoring: !_controls,
-                child: AnimatedOpacity(
-                  opacity: _controls ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Align(alignment: Alignment.bottomCenter, child: _bar(context)),
+        child: Stack(fit: StackFit.expand, children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _tap,
+            onDoubleTap: widget.onFull,
+            child: ColoredBox(
+              color: Colors.black,
+              child: Stack(fit: StackFit.expand, children: [
+                watch.engine.view(),
+                Padding(padding: EdgeInsets.only(left: widget.over ?? 0), child: StageStatus(watch)),
+                IgnorePointer(
+                  ignoring: !_controls,
+                  child: AnimatedOpacity(
+                    opacity: _controls ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Align(alignment: Alignment.bottomCenter, child: _bar(context)),
+                  ),
                 ),
-              ),
-            ]),
+              ]),
+            ),
+          ),
+          // not inside the picture's clicks: its buttons would wait for a second one
+          if (widget.over != null && !widget.full) Positioned(top: 0, left: widget.over, right: 0, child: _top()),
+        ]),
+      );
+
+  /// The window's buttons, which come and go with the controls.
+  Widget _top() => IgnorePointer(
+        ignoring: !_controls,
+        child: AnimatedOpacity(
+          opacity: _controls ? 1 : 0,
+          duration: const Duration(milliseconds: 180),
+          child: const DecoratedBox(
+            decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xB3000000), Color(0x00000000)])),
+            child: Padding(padding: EdgeInsets.only(bottom: 24), child: WindowBar()),
           ),
         ),
       );

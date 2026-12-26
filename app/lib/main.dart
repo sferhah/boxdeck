@@ -110,6 +110,9 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
+  /// On a computer, with the window's buttons; the watching screen has its own.
+  Widget _framed(Widget page) => touch ? page : Stack(children: [page, const Positioned(top: 0, left: 0, right: 0, child: WindowBar())]);
+
   @override
   Widget build(BuildContext context) {
     final watch = _watch;
@@ -118,9 +121,9 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
       debugShowCheckedModeBanner: false,
       theme: Look.theme(tv: tv),
       home: watch == null
-          ? ConnectPage(widget.logins, again: _again, onConnected: _connected)
+          ? _framed(ConnectPage(widget.logins, again: _again, onConnected: _connected))
           : tv
-              ? TvPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave)
+              ? _framed(TvPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave))
               : WatchPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave),
     );
   }

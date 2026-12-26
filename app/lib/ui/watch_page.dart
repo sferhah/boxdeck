@@ -166,7 +166,7 @@ class _WatchPageState extends State<WatchPage> {
           onLists: () => _setOver(!_over),
           choice: watch.current != null && watch.choosesQuality && !watch.current!.isIptv ? _Qualities(watch) : null),
       if (watch.showLog)
-        Positioned(top: 6, right: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
+        Positioned(top: WindowBar.height, right: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
       AnimatedPositioned(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,

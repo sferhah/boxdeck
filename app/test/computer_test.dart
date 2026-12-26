@@ -6,6 +6,7 @@ import 'package:boxdeck_app/ui/lists.dart';
 import 'package:boxdeck_app/ui/stage.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/watch_page.dart';
+import 'package:boxdeck_app/ui/window.dart';
 import 'package:boxdeck_app/watch.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -121,6 +122,28 @@ void main() {
     expect(lists(tester), true);
     await press(tester, LogicalKeyboardKey.escape);
     expect(lists(tester), false);
+    await end(tester);
+  }, variant: windows);
+
+  testWidgets("the window's buttons come with the mouse, beside the lists, and not in full screen", (tester) async {
+    await show(tester);
+    double seen() => tester.widget<AnimatedOpacity>(find.ancestor(of: find.byType(WindowBar), matching: find.byType(AnimatedOpacity))).opacity;
+    expect(seen(), 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1300, 300));
+    await mouse.moveTo(const Offset(1300, 10)); // over the bar itself
+    await settle(tester);
+    expect(seen(), 1);
+    expect(tester.getTopLeft(find.byType(WindowBar)).dx, tester.getTopRight(find.byType(ChannelsPanel)).dx);
+    await tester.pump(const Duration(seconds: 4));
+    expect(seen(), 0);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(tester.getTopLeft(find.byType(WindowBar)), Offset.zero);
+    await press(tester, LogicalKeyboardKey.keyF);
+    expect(find.byType(WindowBar), findsNothing);
+    await press(tester, LogicalKeyboardKey.keyF);
+    expect(find.byType(WindowBar), findsOneWidget);
+    await mouse.removePointer();
     await end(tester);
   }, variant: windows);
 

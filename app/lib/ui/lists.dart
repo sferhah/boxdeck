@@ -57,11 +57,23 @@ class _ListsPanelState extends State<ListsPanel> {
         color: widget.over ? const Color(0xF50E1217) : Look.panel,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 12, 18),
+            padding: const EdgeInsets.only(right: 12),
             child: Row(children: [
-              const Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('BoxDeck TV', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
+              const Expanded(
+                child: MovesWindow(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(20, 20, 0, 18),
+                    child: SizedBox(
+                      height: 40,
+                      child: Row(children: [
+                        Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
+                        SizedBox(width: 10),
+                        Expanded(child: Text('BoxDeck TV', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
               IconButton(
                 onPressed: watch.toggleLog,
                 icon: const Icon(Icons.article_outlined, size: 18),
@@ -220,7 +232,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
       color: widget.over ? const Color(0xEB12161C) : const Color(0xFF0F1318),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.onLists == null)
-          Padding(padding: const EdgeInsets.fromLTRB(18, 20, 18, 12), child: _title(list))
+          MovesWindow(child: Padding(padding: const EdgeInsets.fromLTRB(18, 20, 18, 12), child: _title(list)))
         else
           InkWell(
             onTap: widget.onLists,
