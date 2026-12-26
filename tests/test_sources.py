@@ -12,8 +12,8 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from boxstubs import ROOT_PASSWORD, FakeBox, Request, ref
-from BoxDeck import core, iptv, sources, watch, web
+from boxstubs import EPG, ROOT_PASSWORD, FakeBox, Request, ref
+from BoxDeck import core, guide, iptv, sources, watch, web
 
 FR2 = ref(0x245A)
 M3U = """#EXTM3U
@@ -36,6 +36,7 @@ http://tv.example/4
 
 class Server(http.server.BaseHTTPRequestHandler):
     m3u = M3U
+    xmltv = ""
     code = 200
     asked = []
 
@@ -48,9 +49,13 @@ class Server(http.server.BaseHTTPRequestHandler):
             body = Server.m3u.encode()
         elif u.path == "/list.gz":
             body = gzip.compress(Server.m3u.encode())
+        elif u.path == "/guide.xml":
+            body = Server.xmltv.encode()
+        elif u.path == "/guide.xml.gz" or u.path == "/xmltv.php" and q == {"username": "joe", "password": "p/w"} and Server.xmltv:
+            body = gzip.compress(Server.xmltv.encode())
         elif u.path == "/player_api.php":
             good = (q["username"], q["password"]) == ("joe", "p/w")
-            streams = [{"name": "Two", "stream_id": 2, "category_id": "20"}, {"name": "One", "stream_id": 1, "category_id": "10"},
+            streams = [{"name": "Two", "stream_id": 2, "category_id": "20"}, {"name": "One", "stream_id": 1, "category_id": "10", "epg_channel_id": "a"},
                        {"name": "Lost", "stream_id": "3", "category_id": None}, {"name": "Bad", "stream_id": "../x", "category_id": "10"}]
             body = json.dumps({"user_info": {"auth": int(good), "status": "Active"}} if "action" not in q else
                               [{"category_id": "10", "category_name": "First"}, {"category_id": 20, "category_name": "Second"}]
@@ -83,11 +88,19 @@ class Base(unittest.TestCase):
         self.addCleanup(self.box.close)
         self.box.channel(FR2, "FRANCE 2")
         self.box.favourites("userbouquet.fr.tv", "TNT", [FR2])
-        Server.m3u, Server.code, Server.asked = M3U, 200, []
+        Server.m3u, Server.xmltv, Server.code, Server.asked = M3U, "", 200, []
+        sources._guiding.clear()
+        iptv._Index.seen, iptv._Index.ids = None, {}  # another box's
+        self.main = []  # what the reading threads leave to the main loop: wait() is that loop here
+        from twisted.internet import reactor
+        patch = mock.patch.object(reactor, "callFromThread", lambda f, *a: self.main.append((f, a)))
+        patch.start()
+        self.addCleanup(patch.stop)
         self.reloads = []
         patch = mock.patch.object(sources.eDVBDB, "reloadBouquets", lambda db: self.reloads.append(1), create=True)
         patch.start()
         self.addCleanup(patch.stop)
+        self.addCleanup(self.wait, lambda: sources._guiding)  # its thread ends before the box does
         sources._busy.clear()
         sources._draft.update(token="", busy=False, source=None, groups={})
 
@@ -99,7 +112,12 @@ class Base(unittest.TestCase):
 
     def wait(self, busy):
         end = time.time() + 5
-        while busy() and time.time() < end:
+        while time.time() < end:
+            while self.main:
+                f, a = self.main.pop(0)
+                f(*a)
+            if not busy():
+                break
             time.sleep(0.01)
         self.assertFalse(busy())
 
@@ -108,14 +126,14 @@ class Base(unittest.TestCase):
         self.wait(lambda: self.api("GET", "sources/read", token=token)["busy"])
         return token, self.api("GET", "sources/read", token=token)
 
-    def add(self, *groups, name="Mine", **body):
+    def add(self, *groups, name="Mine", guide_url=None, **body):
         token, _ = self.read(**(body or {"kind": "m3u", "url": self.base + "/list.m3u"}))
-        return self.api("POST", "sources", token=token, name=name, groups=list(groups))
+        return self.api("POST", "sources", token=token, name=name, groups=list(groups), **({} if guide_url is None else {"guide_url": guide_url}))
 
     def refresh(self):
         sid = sources.load()[0]["id"]
         self.api("POST", "sources/refresh", id=sid)
-        self.wait(lambda: sid in sources._busy)
+        self.wait(lambda: sid in sources._busy or sources._guiding)
         return sources.summary()["sources"][0]
 
     def text(self, name):
@@ -325,6 +343,158 @@ class Refreshing(Base):
                 sources._tick()
             refresh.assert_called_once()
             self.assertEqual(later.call_count, 2)
+
+
+def when(seconds):
+    return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(seconds))
+
+
+class Guide(Base):
+    def setUp(self):
+        super().setUp()
+        self.now = int(time.time()) // 60 * 60
+        self.address = self.base + "/guide.xml"
+        Server.xmltv = self.xmltv()
+
+    def xmltv(self, more=""):
+        def programme(channel, begin, minutes, title):
+            return '<programme start="%s" stop="%s" channel="%s"><title>%s</title><sub-title>Sub</sub-title><desc>About\nit &amp; more</desc></programme>' % (
+                when(self.now + begin * 60), when(self.now + (begin + minutes) * 60), channel, title)
+        return "<?xml version='1.0' encoding='UTF-8'?><!DOCTYPE tv SYSTEM 'xmltv.dtd'><tv><channel id='A'><display-name>Whatever</display-name></channel>" \
+            "<channel id='x2'><display-name>TWO HD</display-name></channel><channel id='x9'><display-name>Nobody</display-name></channel>" \
+            + programme("A", -10, 30, "Now on A") + programme("A", 20, 30, "Next on A") + programme("A", -90, 60, "Over") + programme("A", 60 * 24 * 9, 30, "Far") \
+            + programme("x2", -5, 60, "On Two") + programme("x9", -5, 60, "On none") + more + "</tv>"
+
+    def names(self, index=1):
+        """{channel: what is on now}, as the Watch page has it."""
+        self.wait(lambda: sources._guiding)
+        EPG.nownext = {(r, 0): (b, d, t) for r, b, d, t, _, _ in EPG.events if b <= time.time() < b + d}
+        items = watch.channels(watch.bouquets()["bouquets"][index]["file"])["items"]
+        return {i["name"]: (i.get("now") or {}).get("title") for i in items}
+
+    def test_the_guide_the_playlist_names(self):
+        for header in ('x-tvg-url="%s"' % self.address, 'url-tvg="%s/page,/guide.xml.gz"' % self.base):  # the second of two, and relative
+            with self.subTest(header):
+                EPG.events = []
+                Server.m3u = M3U.replace("#EXTM3U", "#EXTM3U " + header, 1)
+                self.assertTrue(self.read(kind="m3u", url=self.base + "/list.m3u")[1]["guide"])
+                self.add("News", name=header[:5])
+                self.assertEqual(self.names(), {"News: 24, live": "Now on A", "Two": "On Two"})
+                self.assertEqual([(e[1] - self.now, e[2], e[3], e[4], e[5]) for e in EPG.events if "A" == e[3][-1]],
+                                 [(-600, 1800, "Now on A", "Sub", "About it & more"), (1200, 1800, "Next on A", "Sub", "About it & more")])
+                self.assertEqual(sources.summary()["sources"][-1]["guide"], {"channels": 2, "error": None})
+
+    def test_the_xtream_login_s_own(self):
+        self.add("First", "Second", kind="xtream", url=self.base, username="joe", password="p/w")
+        self.assertEqual((self.names(1), self.names(2)), ({"One": "Now on A"}, {"Two": "On Two"}))
+        self.assertNotIn("p%2Fw", json.dumps(self.api("GET", "sources")))
+
+    def test_one_given_instead_then_the_provider_s_again(self):
+        self.assertFalse(self.read(kind="m3u", url=self.base + "/list.m3u")[1]["guide"])
+        self.add("News", guide_url=self.address)
+        self.assertEqual(self.names()["Two"], "On Two")
+        answer = self.api("GET", "sources")
+        self.assertTrue(answer["sources"][0]["own_guide"])
+        self.assertNotIn("guide.xml", json.dumps(answer))
+        EPG.events = []
+        self.refresh()  # every day
+        self.assertEqual(self.names()["Two"], "On Two")
+        sid = sources.load()[0]["id"]
+        for given, own in (({}, True), ({"guide_url": ""}, False)):
+            token, _ = self.read(id=sid)
+            self.api("POST", "sources", token=token, name="Mine", groups=["News"], **given)
+            self.wait(lambda: sources._guiding)
+            self.assertEqual(sources.summary()["sources"][0]["own_guide"], own)
+        self.assertIsNone(sources.summary()["sources"][0]["guide"])
+        token, _ = self.read(id=sid)
+        self.api("POST", "sources", token=token, name="Mine", groups=["News"], guide_url="file:///etc/shadow")
+        self.assertEqual(self.code, 400)
+
+    def test_what_goes_wrong_leaves_the_lists(self):
+        for path, error in (("/page", sources.NOT_A_GUIDE), ("/list.m3u", sources.NOT_A_GUIDE)):
+            self.add("News", name=path, guide_url=self.base + path)
+            self.wait(lambda: sources._guiding)
+            s = sources.summary()["sources"][-1]
+            self.assertEqual((s["guide"], s["error"], s["channels"]), ({"channels": 0, "error": error}, None, 2))
+        self.assertEqual(EPG.events, [])
+
+    def test_a_playlist_can_t_lead_into_the_home_network(self):
+        Server.m3u = M3U.replace("#EXTM3U", '#EXTM3U url-tvg="http://127.0.0.2:%d/guide.xml"' % self.server.server_port, 1)
+        self.add("News")
+        self.wait(lambda: sources._guiding)
+        self.assertEqual(sources.summary()["sources"][0]["guide"], {"channels": 0, "error": sources.UNREACHABLE})
+        self.assertNotIn("/guide.xml", Server.asked)
+
+    def test_read_again_when_enigma2_lost_it(self):
+        self.add("News", guide_url=self.address)
+        self.names()
+        with mock.patch.object(sources, "Later"), mock.patch.object(sources, "refresh") as refresh:
+            sources._tick(True)
+            refresh.assert_not_called()
+            EPG.nownext = {}
+            sources._tick()
+            refresh.assert_not_called()  # only at the start: a guide can have gaps
+            sources._tick(True)
+            refresh.assert_called_once()
+
+    def test_each_channel_has_numbers_of_its_own(self):
+        self.add("News", "Sport", "")
+        refs = [r.split(":") for r, _ in iptv.entries().values()]
+        self.assertEqual(len({tuple(r[3:6]) for r in refs}), 4)
+        for r in refs:
+            self.assertTrue(all(0 < int(x, 16) < 0xFFFF for x in r[3:6]), r)
+            self.assertGreaterEqual(int(r[5], 16), 0xFF00)
+
+
+class GuideFile(unittest.TestCase):
+    NOW = 1798000000
+
+    def parse(self, body, *wanted):
+        return guide.parse(iter([b"<tv>" + body.encode() + b"</tv>"]), [guide.Wanted(*w) for w in wanted], self.NOW)
+
+    def test_times(self):
+        for text, want in (("20261223042640 +0000", self.NOW), ("20261223052640 +0100", self.NOW), ("20261223002640 -0400", self.NOW),
+                           ("20261223042640", self.NOW), ("202612230426", self.NOW - 40), ("20261399", 0), ("", 0), (None, 0), ("soon", 0)):
+            self.assertEqual(guide._time(text), want, text)
+
+    def test_names(self):
+        for a, b in (("TF1 HD", "tf1"), ("France 2 (1080p)", "FRANCE 2"), ("T\u00e9l\u00e9 4K", "Tele"), ("Canal+ [Geo-blocked]", "canal+")):
+            self.assertEqual(guide._name(a), guide._name(b))
+        self.assertNotEqual(guide._name("TF1 +1"), guide._name("TF1"))
+
+    def test_the_id_comes_before_the_name(self):
+        body = '<channel id="n"><display-name>One</display-name></channel><channel id="One.fr"><display-name>1</display-name></channel>' + "".join(
+            '<programme start="20261223050000 +0000" stop="20261223060000 +0000" channel="%s"><title>%s</title></programme>' % x for x in (("n", "by name"), ("One.fr", "by id")))
+        found = self.parse(body, ("r1", "one.fr@SD", "One"), ("r2", "gone.fr", "One HD"), ("r3", "", "Other"))
+        self.assertEqual({r: [e[2] for e in events] for r, events in found.items()}, {"r1": ["by id"], "r2": ["by name"]})
+
+    def test_without_ends_overlapping_and_without_titles(self):
+        def p(start, title, stop=""):
+            return '<programme start="2026122305%s00 +0000" %s channel="a"><title>%s</title></programme>' % (start, 'stop="2026122305%s00 +0000"' % stop if stop else "", title)
+        found = self.parse(p("20", "Second") + p("00", "First") + p("30", "Inside", "35") + p("25", "") + p("40", "Last", "50"), ("r", "a", ""))
+        self.assertEqual([(e[1], e[2]) for e in found["r"]], [(1200, "First"), (300, "Second"), (300, "Inside"), (600, "Last")])
+
+    def test_cut_short(self):
+        good = b'<tv><programme start="20261223050000" stop="20261223060000" channel="a"><title>T</title></programme><program'
+        self.assertEqual(len(guide.parse(iter([good]), [guide.Wanted("r", "a", "")], self.NOW)), 1)
+        for bad in (b"", b"<html></html>", b"#EXTM3U", b'{"a": 1}'):
+            with self.assertRaises(guide.NoGuide):
+                guide.parse(iter([bad]), [], self.NOW)
+
+    def test_fewer_days_for_many_channels(self):
+        body = "".join('<programme start="202612%02d050000" stop="202612%02d060000" channel="a"><title>T</title></programme>' % (d, d) for d in range(23, 31))
+        for many, days in ((1, 4), (2000, 2), (5000, 1)):
+            self.assertEqual(len(self.parse(body, *[("r%d" % i, "a" if not i else "z%d" % i, "") for i in range(many)])["r0"]), days)
+
+    def test_stored_a_few_at_a_time(self):
+        later, ended = [], []
+        EPG.events = []
+        self.addCleanup(setattr, EPG, "events", [])
+        with mock.patch.object(guide, "Later", lambda s, fn: later.append(fn)):
+            guide.store({"r%d" % i: [(1, 2, "t", "", "", 0)] for i in range(guide.AT_ONCE + 1)}, ended.append)
+            self.assertEqual((len(EPG.events), ended), (guide.AT_ONCE, []))
+            later.pop()()
+            self.assertEqual((len(EPG.events), ended, later), (guide.AT_ONCE + 1, [guide.AT_ONCE + 1], []))
 
 
 if __name__ == "__main__":

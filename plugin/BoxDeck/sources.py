@@ -25,16 +25,18 @@ import time
 import zlib
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
-from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
 from enigma import eDVBDB
 
-from . import core, iptv
+from . import core, guide, iptv
 from .core import Busy, Json, Later, controller, log
 
 MB = 1024 * 1024
 MAX_BYTES = 200 * MB  # of a playlist: a provider's films and series, left out, can be most of it
 MAX_JSON = 64 * MB
+MAX_GUIDE = 600 * MB  # a guide's file, uncompressed: it is read as it comes
+GUIDE_SECONDS = 420.0  # for all the guides a playlist names
 MAX_SECONDS = 180.0
 MAX_CHANNELS = 10000  # in the lists of one source: more would slow the TV's menus down
 FIRST_CHECK_SECONDS = 120.0
@@ -44,6 +46,7 @@ RETRY = 3 * 3600.0  # after a failure
 SCHEMES = ("http", "https", "rtsp", "rtmp", "udp", "rtp")
 FILMS = re.compile(r"/(movie|series)/|\.(mp4|mkv|avi|mov|wmv|flv|mpg|mpeg)$", re.I)
 UNREACHABLE = "The provider's server can't be reached"
+NOT_A_GUIDE = "The TV guide's address gives no TV guide (XMLTV)"
 
 
 class Channel(NamedTuple):
@@ -51,6 +54,12 @@ class Channel(NamedTuple):
     name: str
     url: str
     headers: tuple[tuple[str, str], ...] = ()
+    guide: str = ""  # what the provider's TV guide calls it
+
+
+class Groups(dict[str, list[Channel]]):
+    """{category: its channels}, and the addresses of the TV guide that the playlist names."""
+    guides: tuple[str, ...] = ()
 
 
 class Failed(Exception):
@@ -127,11 +136,12 @@ def _address(text: object) -> str:
     return url
 
 
-def _pieces(url: str, limit: int) -> Iterator[bytes]:
-    """What the address gives, decompressed if need be."""
+def _pieces(url: str, limit: int, named_by: str = "") -> Iterator[bytes]:
+    """What the address gives, decompressed if need be. named_by: the source it comes from, if nobody typed it: it can't
+    lead to another device of the home network then."""
     end = time.monotonic() + MAX_SECONDS
     try:
-        answer = iptv.fetch(url, iptv.Source(url, ()))
+        answer = iptv.fetch(url, iptv.Source(named_by or url, ()))
     except iptv.Refused as e:
         raise Failed("The provider's server refused (error %d): is the login right?" % e.status if e.status else UNREACHABLE) from None
     try:
@@ -173,19 +183,23 @@ _ATTRIBUTE = re.compile(r'([\w-]+)="([^"]*)"')
 _HEADERS = {"http-user-agent": "User-Agent", "http-referrer": "Referer", "http-referer": "Referer", "http-origin": "Origin"}
 
 
-def parse_m3u(lines: Iterator[str]) -> Iterator[Channel]:
-    """The channels of a playlist; not its films and series."""
-    name = group = ""
+def parse_m3u(lines: Iterator[str], guides: list[str] | None = None) -> Iterator[Channel]:
+    """The channels of a playlist; not its films and series. guides: gets the addresses of its TV guide."""
+    name = group = tvg = ""
     headers: dict[str, str] = {}
     started = False
     for line in lines:
         if line.startswith("#EXT-X-"):
             raise Failed("This address is a single channel, not a list of channels")
-        if line.startswith("#EXTINF:"):
+        if line.startswith("#EXTM3U") and guides is not None:
+            tags = {k.lower(): v for k, v in _ATTRIBUTE.findall(line)}
+            guides += [x.strip() for x in (tags.get("x-tvg-url") or tags.get("url-tvg") or "").split(",") if x.strip()]
+        elif line.startswith("#EXTINF:"):
             started = True
             tags = {k.lower(): v for k, v in _ATTRIBUTE.findall(line)}
             name = _clean(_ATTRIBUTE.sub("", line).partition(",")[2]) or _clean(tags.get("tvg-name", ""))
             group = tags.get("group-title", "") or group
+            tvg = tags.get("tvg-id", "").strip()
         elif line.startswith("#EXTGRP:"):
             group = line[8:]
         elif line.startswith("#EXTVLCOPT:"):
@@ -202,8 +216,8 @@ def parse_m3u(lines: Iterator[str]) -> Iterator[Channel]:
             if started and _playable(url) and not FILMS.search(url.partition("?")[0]):
                 # several categories ("News;Public"): the first
                 yield Channel(_clean(group.split(";")[0]), name or _clean(url.rpartition("/")[2]) or "IPTV", url,
-                              tuple((k, v) for k, v in headers.items() if v and v.isprintable() and "&" not in v))
-            name = group = ""
+                              tuple((k, v) for k, v in headers.items() if v and v.isprintable() and "&" not in v), tvg)
+            name = group = tvg = ""
             headers = {}
     if not started:
         raise Failed("This address gives no playlist")
@@ -246,29 +260,56 @@ def _xtream(source: Json) -> Iterator[Channel]:
     for s in streams:
         if isinstance(s, dict) and re.match(r"^\d+$", str(s.get("stream_id"))):
             found.append(Channel(names.get(str(s.get("category_id")), ""), _clean(str(s.get("name") or "")) or "IPTV",
-                                 "%s/live/%s/%s/%s.%s" % (server, quote(user, safe=""), quote(password, safe=""), s["stream_id"], kind)))
+                                 "%s/live/%s/%s/%s.%s" % (server, quote(user, safe=""), quote(password, safe=""), s["stream_id"], kind),
+                                 guide=str(s.get("epg_channel_id") or "").strip()))
     yield from sorted(found, key=lambda c: order.get(c.group, len(order)))  # the provider's order of categories
 
 
-def read(source: Json) -> dict[str, list[Channel]]:
+def read(source: Json) -> Groups:
     """{category: its channels}, in the source's order. Failed if there is none."""
-    groups: dict[str, list[Channel]] = {}
+    groups = Groups()
+    guides: list[str] = []
     seen: set[tuple[str, str]] = set()
-    channels = _xtream(source) if source["kind"] == "xtream" else parse_m3u(_lines(_pieces(source["url"], MAX_BYTES)))
+    channels = _xtream(source) if source["kind"] == "xtream" else parse_m3u(_lines(_pieces(source["url"], MAX_BYTES)), guides)
     for c in channels:
         if (c.group, c.url) not in seen:
             seen.add((c.group, c.url))
             groups.setdefault(c.group, []).append(c)
     if not groups:
         raise Failed("The provider's list has no channel")
+    if source["kind"] == "xtream":
+        guides = ["%s/xmltv.php?%s" % (source["url"].rstrip("/"), urlencode({"username": source["username"], "password": source["password"]}))]
+    groups.guides = tuple(dict.fromkeys(urljoin(source["url"], g) for g in guides))
     return groups
 
 
-def _in_thread(source: Json, then: Callable[[dict[str, list[Channel]], str | None], None]) -> None:
+def read_guide(addresses: tuple[str, ...], named_by: str, wanted: list[guide.Wanted]) -> dict[str, list[guide.Event]]:
+    """{channel: its programmes}: from the first address, then from the next for the channels still without any."""
+    found: dict[str, list[guide.Event]] = {}
+    error: Failed | None = None
+    end = time.monotonic() + GUIDE_SECONDS
+    for url in addresses:
+        rest = [w for w in wanted if w.ref not in found]
+        if not rest or time.monotonic() > end:
+            break
+        try:
+            if urlsplit(url).scheme.lower() not in ("http", "https"):
+                raise guide.NoGuide
+            found.update(guide.parse(_pieces(url, MAX_GUIDE, named_by), rest, time.time()))
+        except guide.NoGuide:
+            error = Failed(NOT_A_GUIDE)
+        except Failed as e:
+            error = e
+    if error and not found:
+        raise error
+    return found
+
+
+def _in_thread(source: Json, then: Callable[[Groups, str | None], None]) -> None:
     """Reads the source, then calls then(categories, error) on the main loop."""
     def work() -> None:
         from twisted.internet import reactor
-        groups: dict[str, list[Channel]] = {}
+        groups = Groups()
         error = None
         try:
             groups = read(source)
@@ -294,8 +335,9 @@ def _escape(text: str) -> str:
 
 
 def _ref(c: Channel) -> str:
+    """With DVB numbers of its own, by which Enigma2 knows its programmes."""
     headers = "&".join("%s=%s" % h for h in c.headers)
-    return "4097:0:1:0:0:0:0:0:0:0:%s:%s" % (_escape(c.url + ("#" + headers if headers else "")), _escape(c.name))
+    return "4097:0:1:%s:0:0:0:0:%s:%s" % (guide.numbers(c.url), _escape(c.url + ("#" + headers if headers else "")), _escape(c.name))
 
 
 def _list_text(source: Json, group: str, channels: list[Channel]) -> str:
@@ -347,7 +389,7 @@ def _apply(source: Json, texts: dict[str, str], wanted: set[str]) -> None:
         eDVBDB.getInstance().reloadBouquets()
 
 
-def _update(source: Json, groups: dict[str, list[Channel]]) -> None:
+def _update(source: Json, groups: Groups) -> None:
     """The source's lists as it is now. A category that isn't there any more keeps its list as it was."""
     chosen = {g: groups[g] for g in source["groups"] if g in groups}
     count = sum(len(c) for c in chosen.values())
@@ -358,6 +400,61 @@ def _update(source: Json, groups: dict[str, list[Channel]]) -> None:
     source.update(channels=count, missing=[g for g in source["groups"] if g not in groups], updated=now, tried=now, error=None)
     _keep(source)
     log("sources: %s: %d lists, %d channels" % (source["id"], len(chosen), count))
+    _guide(source, [c for channels in chosen.values() for c in channels], groups.guides)
+
+
+# ---------------------------------------------------------------- their TV guide
+
+_guiding: dict[str, object] = {}  # {source whose guide is being read: which reading}
+
+
+def _guide(source: Json, channels: list[Channel], named: tuple[str, ...]) -> None:
+    """Reads the source's guide: the one typed for it, else the provider's own."""
+    sid, own = source["id"], source.get("guide_url") or ""
+    addresses = (own,) if own else named
+    if not addresses:
+        _guiding.pop(sid, None)
+        source["guide"] = None
+        return _keep(source)
+    wanted = {r: guide.Wanted(r, c.guide, c.name) for c in channels for r in ["1:0:1:%s:0:0:0:0:" % guide.numbers(c.url)]}
+    mine = _guiding[sid] = object()
+
+    def done(found: dict[str, list[guide.Event]], error: str | None) -> None:
+        if _guiding.get(sid) is mine:  # else it was read again since, or deleted
+            guide.store(found, lambda count: kept(count, error))
+
+    def kept(count: int, error: str | None) -> None:
+        if _guiding.get(sid) is not mine:
+            return
+        try:
+            now = next((s for s in load() if s["id"] == sid), None)
+            if now is not None:
+                now["guide"] = {"channels": count, "error": error}
+                _keep(now)
+            log("sources: %s: TV guide for %d channels%s" % (sid, count, ", " + error if error else ""))
+        finally:
+            _guiding.pop(sid, None)
+
+    def work() -> None:
+        from twisted.internet import reactor
+        found: dict[str, list[guide.Event]] = {}
+        error = None
+        try:
+            found = read_guide(addresses, "" if own else source["url"], list(wanted.values()))
+        except Failed as e:
+            error = str(e)
+        except Exception as e:
+            log("sources: guide: %s" % type(e).__name__)  # its message could hold the address
+            error = NOT_A_GUIDE
+        reactor.callFromThread(done, found, error)
+    threading.Thread(target=work, name="boxdeck-guide", daemon=True).start()
+
+
+def _guide_lost(source: Json) -> bool:
+    if not (source.get("guide") or {}).get("channels"):
+        return False
+    refs = [r for g in source["groups"] for _, r, _ in controller()._parse_bouquet(_file(source, g))[2]]
+    return guide.lost("1:0:1:%s:0:0:0:0:" % ":".join(r.split(":")[3:6]) for r in refs)
 
 
 # ---------------------------------------------------------------- what the page does
@@ -369,7 +466,8 @@ _draft: Json = {"token": "", "busy": False, "error": None, "source": None, "grou
 def summary() -> Json:
     return {"lists": others(), "sources": [{"id": s["id"], "name": s["name"], "kind": s["kind"], "server": urlsplit(s["url"]).hostname or "",
                          "groups": s["groups"], "channels": s["channels"], "missing": s["missing"], "updated": s["updated"],
-                         "error": s["error"], "busy": s["id"] in _busy} for s in load()]}
+                         "error": s["error"], "busy": s["id"] in _busy or s["id"] in _guiding,
+                         "guide": s.get("guide"), "own_guide": bool(s.get("guide_url")), "guide_busy": s["id"] in _guiding} for s in load()]}
 
 
 def start_reading(body: Json) -> Json:
@@ -394,7 +492,7 @@ def start_reading(body: Json) -> Json:
     token = secrets.token_hex(8)
     _draft.update(token=token, busy=True, error=None, source=source, groups={})
 
-    def done(groups: dict[str, list[Channel]], error: str | None) -> None:
+    def done(groups: Groups, error: str | None) -> None:
         if _draft["token"] == token:  # else another one was started since
             _draft.update(busy=False, error=error, groups=groups)
     _in_thread(source, done)
@@ -411,12 +509,13 @@ def reading(token: object) -> Json:
     """How far the reading is, then the categories."""
     d = _drafted(token)
     s = d["source"]
-    return {"busy": d["busy"], "error": d["error"], "name": s["name"] or urlsplit(s["url"]).hostname, "chosen": s["groups"],
+    return {"busy": d["busy"], "error": d["error"], "guide": bool(getattr(d["groups"], "guides", ())), "name": s["name"] or urlsplit(s["url"]).hostname, "chosen": s["groups"],
             "groups": [{"name": g, "channels": len(c)} for g, c in d["groups"].items()], "most": MAX_CHANNELS}
 
 
 def save(body: Json) -> Json:
-    """{"token", "name", "groups": [...]}: keeps the source and writes its lists."""
+    """{"token", "name", "groups": [...], "guide_url"}: keeps the source and writes its lists. guide_url: a TV guide's address,
+    "" for the provider's own; left out, it stays as it was."""
     d = _drafted(body.get("token"))
     wanted = body.get("groups")
     if d["busy"] or not d["groups"] or not isinstance(wanted, list):
@@ -429,6 +528,8 @@ def save(body: Json) -> Json:
     source["groups"] = [g for g in d["groups"] if g in wanted]
     if not source["groups"]:
         raise ValueError("Choose at least one category")
+    if body.get("guide_url") is not None:
+        source["guide_url"] = _address(body["guide_url"]) if str(body["guide_url"]).strip() else ""
     _update(source, d["groups"])
     _draft.update(token="", source=None, groups={})
     return summary()
@@ -439,7 +540,7 @@ def refresh(sid: object) -> Json:
     if source["id"] not in _busy:
         _busy.add(source["id"])
 
-        def done(groups: dict[str, list[Channel]], error: str | None) -> None:
+        def done(groups: Groups, error: str | None) -> None:
             try:
                 _refreshed(source["id"], groups, error)
             finally:
@@ -448,7 +549,7 @@ def refresh(sid: object) -> Json:
     return summary()
 
 
-def _refreshed(sid: str, groups: dict[str, list[Channel]], error: str | None) -> None:
+def _refreshed(sid: str, groups: Groups, error: str | None) -> None:
     source = next((s for s in load() if s["id"] == sid), None)  # as it is now: edited, or deleted, meanwhile
     if source is None:
         return
@@ -470,6 +571,7 @@ def delete(sid: object) -> Json:
     """The source, with its lists."""
     source = _find(sid)
     _apply(source, {}, set())
+    _guiding.pop(source["id"], None)
     _write(_path(), json.dumps({"sources": [s for s in load() if s["id"] != sid]}, ensure_ascii=False, indent=1), 0o600)
     return summary()
 
@@ -550,12 +652,12 @@ def due(source: Json, now: float) -> bool:
     return since > (RETRY if source["error"] else DAY) or since < -DAY  # the clock was wrong then
 
 
-def _tick() -> None:
+def _tick(first: bool = False) -> None:
     try:
         now = time.time()
         if now > 1.7e9 and not controller().busy():  # else the clock isn't set yet
             for s in load():
-                if due(s, now):
+                if due(s, now) or first and _guide_lost(s):
                     refresh(s["id"])
     except Exception as e:
         log("sources: %s" % type(e).__name__)
@@ -563,4 +665,4 @@ def _tick() -> None:
 
 
 def start() -> None:
-    Later(FIRST_CHECK_SECONDS, _tick)
+    Later(FIRST_CHECK_SECONDS, lambda: _tick(True))

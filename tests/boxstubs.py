@@ -32,6 +32,9 @@ class FakeEPG(object):
         self.events = []
         self.nownext = {}
 
+    def importEvents(self, ref, events):
+        self.events = [e for e in self.events if e[0] != ref] + [(ref,) + tuple(e[:5]) for e in events]
+
     def lookupEvent(self, query):
         fmt, wanted = query[0], query[1:]
         if fmt == "RBDTSE":  # (ref, 0, -1, -1): every event of these services

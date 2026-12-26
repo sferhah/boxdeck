@@ -96,6 +96,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   as they are, after root's password: the user wants no editing or viewing of addresses there, decided 2026-12-25); a source's address and login are never sent back or logged, nor sent to another
   server than theirs. Files are written on the main loop, never in the reading thread. To try it: iptv-org's public lists
   (`https://iptv-org.github.io/iptv/countries/fr.m3u`), and BoxDeck's own Xtream server at `127.0.0.1:8099`.
+  Films and series are out (decided 2026-12-26: Jellyfin does that). Their TV guide (`guide.py`, 2026-12-26): Enigma2 finds a channel's programmes by
+  its DVB numbers only, so each imported channel gets made-up ones from its address (`guide.numbers()`): changing them loses the guide and the channel's id.
+  To try it: `https://i.mjh.nz/au/all/raw-tv.m3u8` names its own guide; iptv-org's fr list with `https://xmltvfr.fr/xmltv/xmltv_tnt.xml`.
 - The app (`app/`, 2026-12-24, Flutter; its README): the Watch page as a native app, since IPTV apps don't reconnect and hide
   errors. Windows first, then Android, iOS. Watching only. Two player libraries, fvp and media_kit; the user wants only fvp
   tested until the look is good. Flutter is in `develop\flutter` in the user's home folder (not on PATH). `flutter test` and `dart analyze`

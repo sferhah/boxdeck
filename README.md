@@ -291,7 +291,7 @@ root's password with HTTP Basic (user `root`).
 | `GET sources` | The IPTV sources: name, server, categories, last reading. Never an address or a login |
 | `POST sources/read` | `{"kind":"m3u", "url":"…"}`, `{"kind":"xtream", "url":"http://server:port", "username":"…", "password":"…"}`, or `{"id":"…"}` for one kept (with what changes): starts reading its categories, gives a `token` |
 | `GET sources/read?token=…` | The categories and their number of channels, once `busy` is false |
-| `POST sources` | `{"token":"…", "name":"…", "groups":["News"]}` keeps the source and writes one favourites list per category |
+| `POST sources` | `{"token":"…", "name":"…", "groups":["News"]}` (and `"guide_url"`, another TV guide's address, `""` for the provider's own) keeps the source and writes one favourites list per category |
 | `POST sources/download` | `{"file":"userbouquet.x.tv", "as":"m3u", "password":"…"}` (root's; `"as":"list"` for Enigma2's own file): a list that isn't a source's, in base64 (`data`) |
 | `POST sources/refresh`, `POST sources/delete` | `{"id":"…"}` reads it again now; removes it with its lists |
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
@@ -536,6 +536,11 @@ and plays them by itself: no other plugin is needed.
 - Only live channels: films and series are left out. At most 10,000 channels per source.
 - The lists are read again every day (a failure leaves them as they were, and is tried again three hours later), or with "Read
   again". A category that disappears at the provider keeps its list, and the page says so.
+- **TV guide** (`guide.py`): the provider's own XMLTV guide (named in the playlist's first line, `x-tvg-url` or `url-tvg`, or the
+  Xtream login's) is read with the lists and put into Enigma2's guide. So it is everywhere: the TV's menus, the Watch page, the app
+  and the profiles. Another guide's address can be given for the source instead. Channels are matched by the provider's id for them
+  (`tvg-id`), else by name, whatever the quality ("TF1 HD" is "TF1"). Four days are kept, two above 1,500 channels, one above
+  4,000. A guide that can't be read changes nothing in the lists; it is tried again the next day.
 - BoxDeck only writes and removes its own lists (`userbouquet.boxdeck_…`). New ones go to the end, so the other channels keep their
   numbers. `bouquets.tv` is saved in `/etc/enigma2/boxdeck-backup` before each change. A list deleted on the TV or in OpenWebif
   isn't made again.

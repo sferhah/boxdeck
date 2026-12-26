@@ -132,9 +132,9 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .seg button { border-radius:0; margin-inline-start:-1px; }
   .seg button:first-child { border-start-start-radius:7px; border-end-start-radius:7px; } .seg button:last-child { border-start-end-radius:7px; border-end-end-radius:7px; }
   /* right to left (Arabic): addresses, keys, logs and charts keep their own direction */
-  code, pre, .sig-fig svg, input[type=password], #xt-user, #xt-pass, #src-url, #src-user, #img-url, #img-page-url, #cert-name, #key-text { direction:ltr; }
+  code, pre, .sig-fig svg, input[type=password], #xt-user, #xt-pass, #src-url, #src-user, #src-guide, #img-url, #img-page-url, #cert-name, #key-text { direction:ltr; }
   code { unicode-bidi:isolate; }
-  [dir=rtl] :is(input[type=password], #xt-user, #xt-pass, #src-url, #src-user, #img-url, #img-page-url, #cert-name) { text-align:right; }
+  [dir=rtl] :is(input[type=password], #xt-user, #xt-pass, #src-url, #src-user, #src-guide, #img-url, #img-page-url, #cert-name) { text-align:right; }
   #menu .foot select { width:calc(100% - 20px); margin:0 10px 6px; font-size:13px; }
   .off { display:none !important; }
   select, input[type=search], input[type=text], input[type=password] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
@@ -305,6 +305,10 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <p class="hint">The page never shows the address or the login again. Enigma2 needs them in its favourites files on the receiver, though.</p>
     <div id="src-chosen" class="off">
       <div class="row"><label>Name <input type="text" id="src-name" autocomplete="off" maxlength="40"></label></div>
+      <h3 class="part">TV guide</h3>
+      <p class="hint" id="src-guide-state"></p>
+      <div class="row"><label>Another TV guide (XMLTV address) <input type="text" id="src-guide" autocomplete="off" spellcheck="false" maxlength="2000" size="40"></label></div>
+      <div class="row" id="src-guide-own-row"><label><input type="checkbox" id="src-guide-own"> Use the provider's own guide again</label></div>
       <h3 class="part">Categories</h3>
       <div class="row"><input type="search" id="src-search" placeholder="Search a category" aria-label="Search a category" oninput="sourceSearch()"><button class="secondary" onclick="sourceAll(true)">All</button><button class="secondary" onclick="sourceAll(false)">None</button><span class="msg" id="src-count"></span></div>
       <div class="sats" id="src-groups" style="max-height:50vh; overflow:auto"></div>
@@ -1140,7 +1144,9 @@ function showSources(data) {
       el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : T`${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`,
         s.missing.length ? el('div', { class: 'warn' }, T`No longer at the provider: ${s.missing.map(g => isolate(g || T`No category`)).join(', ')}`) : ''),
       el('td', { class: 'num' }, fmtNumber(s.channels)),
-      el('td', {}, s.busy ? T`Reading…` : s.updated ? dayTime(s.updated) : '', s.error && !s.busy ? el('div', { class: 'bad' }, tr(s.error)) : ''),
+      el('td', {}, s.busy && !s.guide_busy ? T`Reading…` : s.updated ? dayTime(s.updated) : '', s.error && !s.busy ? el('div', { class: 'bad' }, tr(s.error)) : '',
+        s.guide_busy ? el('div', { class: 'msg' }, T`Reading the TV guide…`) : s.busy ? '' : !s.guide ? el('div', { class: 'msg' }, T`No TV guide`)
+          : s.guide.error ? el('div', { class: 'warn' }, tr(s.guide.error)) : el('div', { class: 'msg' }, T`TV guide: ${s.guide.channels} channels`)),
       el('td', { class: 'nowrap' }, el('button', Object.assign({ class: 'secondary', onclick: () => sourceAction('sources/refresh', s) }, s.busy ? { disabled: '' } : {}), T`Read again`), ' ',
         el('button', { class: 'secondary', onclick: () => editSource(s) }, T`Edit`), ' ',
         el('button', { class: 'danger', onclick: () => deleteSource(s) }, T`Delete`)));
@@ -1234,6 +1240,11 @@ async function pollSource(token) {
     el('label', {}, el('input', Object.assign({ type: 'checkbox', value: g.name, onchange: sourceCount }, chosen.has(g.name) || d.groups.length === 1 ? { checked: '' } : {})),
       isolate(g.name || T`No category`), el('span', { class: 'tag', 'data-n': g.channels }, fmtNumber(g.channels)))));
   src.most = d.most;
+  const own = !!(src.editing && src.editing.own_guide), field = document.getElementById('src-guide');
+  field.value = ''; field.placeholder = own ? T`unchanged` : '';
+  document.getElementById('src-guide-own').checked = false;
+  document.getElementById('src-guide-own-row').hidden = !own;
+  document.getElementById('src-guide-state').textContent = d.guide ? T`The provider has a guide: it is used unless you give another.` : T`The provider names no guide. If you know one for these channels, give its address.`;
   document.getElementById('src-chosen').classList.remove('off');
   sourceCount();
 }
@@ -1257,7 +1268,10 @@ async function saveSource() {
   const btn = document.getElementById('src-save'); btn.disabled = true;
   const groups = [...document.querySelectorAll('#src-groups input:checked')].map(i => i.value);
   try {
-    const data = await api('sources', { token: src.token, name: document.getElementById('src-name').value.trim(), groups });
+    const body = { token: src.token, name: document.getElementById('src-name').value.trim(), groups };
+    const other = document.getElementById('src-guide').value.trim();
+    if (other || document.getElementById('src-guide-own').checked) body.guide_url = other;  // else it stays as it was
+    const data = await api('sources', body);
     closeSource(); showSources(data); showError(null);
     loadProfiles();  // the new lists can be chosen there
   } catch (e) { sourceMessage(e.message, true); btn.disabled = false; }
