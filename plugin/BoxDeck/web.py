@@ -297,8 +297,8 @@ class Api(resource.Resource):
 
 
 class Stream(resource.Resource):
-    """/stream?ref=SERVICE_REF&q=hd|sd|low|raw : switches the receiver to the channel and
-    relays its stream (MPEG-TS), transcoded, or as broadcast with q=raw."""
+    """/stream?ref=SERVICE_REF&q=hd|sd|low|raw : relays the channel's stream (MPEG-TS),
+    transcoded, or as broadcast with q=raw. The TV is switched to it only if no tuner can receive it otherwise."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> object:
@@ -330,7 +330,7 @@ class Upload(resource.Resource):
 
 
 def start_stream(request: Request, ref: str, quality: str) -> object:
-    """Switches the receiver to the channel and relays it (the Watch page, IPTV apps). bytes for an
+    """Relays a channel, switching the TV to it if needed (the Watch page, IPTV apps). bytes for an
     error, or NOT_DONE_YET: the relay writes the stream as it comes."""
     from . import watch
     ctl = get_controller()

@@ -135,7 +135,7 @@ class FakeActionMap(object):
 
 
 _module("enigma", eActionMap=FakeActionMap, eComponentScan=object, eConsoleAppContainer=FakeContainer, eDVBDB=_DB,
-        eDVBResourceManager=FakeResourceManager, eTimer=_Timer, eServiceReference=lambda ref: ref,
+        eDVBResourceManager=FakeResourceManager, eTimer=_Timer, eServiceReference=lambda ref="": ref, eServiceCenter=None,
         eEPGCache=types.SimpleNamespace(getInstance=lambda: EPG), getDesktop=lambda n: None,
         iFrontendInformation=types.SimpleNamespace(signalQuality=1, signalQualitydB=2, signalPower=3, lockState=4))
 _module("Screens")

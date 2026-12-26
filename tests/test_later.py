@@ -107,6 +107,10 @@ class ChangingChannel(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.addCleanup(watch._open.clear)
+        patch = mock.patch.object(watch, "_reachable", lambda ref: self.free)
+        self.free = False
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def relay(self, ref):
         r = watch.Relay(FakeRequest(), ref, "hd")
@@ -169,6 +173,51 @@ class ChangingChannel(unittest.TestCase):
         new._client_gone(None)
         self.later.pop()()
         self.assertEqual((self.nav.calls, self.ctl.active_streams), ([], 1))
+
+    def test_a_free_tuner_leaves_the_tv_alone(self):
+        self.free = True
+        r = self.relay(self.B)
+        r.feed(b"G" * watch.PREBUFFER)
+        r.upstream_lost()
+        self.assertEqual((self.nav.calls, r.request.code, r.request.finished), ([], 200, True))
+        self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
+
+    def test_no_picture_beside_the_tv_switches_it_once(self):
+        for ending in ("_no_picture", "upstream_lost"):
+            with self.subTest(ending):
+                self.nav.calls, self.free = [], True
+                r = self.relay(self.B)
+                old = r.upstream = mock.Mock()
+                r.feed(b"G")
+                getattr(r, ending)()
+                self.assertTrue(old.loseConnection.called)
+                self.assertEqual((self.nav.calls, r.closed, r.upstream, r.prebuf_len), ([self.B], False, None, 0))
+                getattr(r, ending)()  # nothing after the switch either: an error, no second switch
+                self.assertEqual((self.nav.calls, r.request.finished), ([self.B], True))
+                self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
+
+    def test_a_given_up_connection_says_nothing_more(self):
+        self.free = True
+        r = self.relay(self.B)
+        up = watch._Upstream(r)
+        up.transport = mock.Mock()
+        r.upstream = mock.Mock()  # the next one
+        up.dataReceived(b"HTTP/1.0 200 OK\r\n\r\nG")
+        up.connectionLost(None)
+        self.assertEqual((r.prebuf_len, r.closed, self.nav.calls), (0, False, []))
+
+
+class Reachable(unittest.TestCase):
+    def test_enigma2_decides(self):
+        for answer, expected in ((1, True), (0, False)):
+            info = mock.Mock(isPlayable=lambda ref, ignore: answer)
+            with mock.patch.object(watch, "eServiceCenter", mock.Mock(getInstance=lambda: mock.Mock(info=lambda ref: info))), \
+                    mock.patch.object(watch, "eServiceReference", lambda *a: a):
+                self.assertIs(watch._reachable("1:0:1:1:1:1:1:0:0:0:"), expected)
+
+    def test_unknown_means_no(self):
+        with mock.patch.object(watch, "eServiceCenter", mock.Mock(getInstance=mock.Mock(side_effect=RuntimeError))):
+            self.assertFalse(watch._reachable("1:0:1:1:1:1:1:0:0:0:"))
 
 
 if __name__ == "__main__":

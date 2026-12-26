@@ -6,7 +6,7 @@ import socket
 import time
 from typing import Any, TypedDict
 
-from enigma import eEPGCache, eServiceReference
+from enigma import eEPGCache, eServiceCenter, eServiceReference
 from twisted.internet import protocol, reactor
 
 from . import iptv, watchlog
@@ -36,6 +36,7 @@ LEAVE_STEP, LEAVE_STEPS = 0.25, 8  # how often, and how many times, to look whet
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
 LOOK_AGAIN = 1024 * 1024  # bytes after which the log looks again at a stream that began encrypted, or without saying what it holds
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
+APART_TIMEOUT = 5.0  # the same for a stream beside the TV's channel, before switching the TV to it after all
 
 
 def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
@@ -137,6 +138,8 @@ class _Upstream(protocol.Protocol):
         self.relay.request.registerProducer(self.transport, True)
 
     def dataReceived(self, data: bytes) -> None:
+        if self.relay.upstream is not self.transport:  # given up for another try
+            return
         if not self.started:
             self.head += data
             if b"\r\n\r\n" not in self.head:
@@ -156,7 +159,8 @@ class _Upstream(protocol.Protocol):
             self.relay.feed(data)
 
     def connectionLost(self, reason: Any) -> None:
-        self.relay.upstream_lost()
+        if self.relay.upstream is self.transport:
+            self.relay.upstream_lost()
 
 
 class _Factory(protocol.ClientFactory):
@@ -197,6 +201,18 @@ def _tuned(nav: Any, ref: str) -> bool:
     return bool(info and info.getFrontendInfo(iFrontendInformation.lockState))
 
 
+def _reachable(ref: str) -> bool:
+    """Whether a tuner can receive the channel while the TV keeps its own: one is free, or already on
+    the same transponder. Enigma2's own answer, which knows the cables, the switches and linked tuners."""
+    try:
+        service = eServiceReference(ref)
+        info = eServiceCenter.getInstance().info(service)
+        return bool(info and info.isPlayable(service, eServiceReference()))
+    except Exception as e:
+        log("watch: can't tell whether a tuner is free: %s" % e)
+        return False
+
+
 class Relay(object):
     def __init__(self, request: Request, ref: str, quality: str) -> None:
         self.request = request
@@ -215,6 +231,7 @@ class Relay(object):
         self.counted = False
         self.waits = 0  # for the previous stream to end
         self.looks = 0  # for the tuner's lock
+        self.apart = False  # streaming while the TV stays on another channel
         # Hold the response until real picture data arrives: a channel the receiver can't
         # unlock gives the encoder nothing, and the browser would otherwise wait forever.
         self.flowing = False
@@ -252,6 +269,8 @@ class Relay(object):
 
     def _no_picture(self) -> None:
         if not self.flowing and not self.closed:
+            if self._switch_after_all():
+                return
             watchlog.step("no picture: %d bytes in %d s, %s" % (self.prebuf_len, NO_PICTURE_TIMEOUT, watchlog.contents(b"".join(self.prebuf), self.ref)))
             self.fail(504, "No picture from this channel: it is probably encrypted and the receiver can't unlock it, or the signal is too weak")
 
@@ -274,12 +293,36 @@ class Relay(object):
         ctl.active_streams += 1
         self.counted = True
         _open.add(self)
-        if not tuned:
-            watchlog.step("switching, was: %s" % watchlog.playing(nav))
-            self._play(nav)
-            Later(ZAP_WAIT, self._await_lock)
-        else:
+        cur = nav.getCurrentlyPlayingServiceOrGroup()
+        if tuned:
             self._connect()
+        elif (cur is None or cur.toString() != self.ref) and _reachable(self.ref):
+            watchlog.step("a tuner can receive it: the TV isn't switched")
+            self.apart = True
+            self._connect()
+        else:
+            self._switch(nav)
+
+    def _switch(self, nav: Any) -> None:
+        watchlog.step("switching, was: %s" % watchlog.playing(nav))
+        self._play(nav)
+        Later(ZAP_WAIT, self._await_lock)
+
+    def _switch_after_all(self, why: str = "") -> bool:
+        """For a stream beside the TV's channel that gave nothing: once more, the TV switched to it."""
+        if not self.apart or self.flowing or self.closed:
+            return False
+        self.apart = False
+        watchlog.step("beside the TV's channel: %s" % (why or "no picture"))
+        if self.watchdog:
+            self.watchdog.cancel()
+        old, self.upstream = self.upstream, None
+        if old is not None:
+            self.request.unregisterProducer()
+            old.loseConnection()
+        self.prebuf, self.prebuf_len = [], 0
+        self._switch(controller().session.nav)
+        return True
 
     def _play(self, nav: Any) -> None:
         cur = nav.getCurrentlyPlayingServiceOrGroup()
@@ -306,11 +349,11 @@ class Relay(object):
         if self.closed:
             return
         watchlog.step("asking the stream server, %s" % watchlog.playing(controller().session.nav))
-        self.watchdog = Later(NO_PICTURE_TIMEOUT, self._no_picture)
+        self.watchdog = Later(APART_TIMEOUT if self.apart else NO_PICTURE_TIMEOUT, self._no_picture)
         reactor.connectTCP("127.0.0.1", STREAM_PORT, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:
-        if self.closed:
+        if self.closed or self._switch_after_all(msg):
             return
         watchlog.step("answered %d: %s" % (code, msg))
         try:
@@ -326,8 +369,9 @@ class Relay(object):
         if self.flowing and not self.closed:
             watchlog.step("the receiver ended the stream after %d kB" % (self.sent // 1000))
         if not self.flowing:
-            self.fail(502, "The receiver's stream ended before any picture")
-        self._finish()
+            self.fail(502, "The receiver's stream ended before any picture")  # or tries again
+        else:
+            self._finish()
 
     def _client_gone(self, _: Any) -> None:
         if not self.closed:

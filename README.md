@@ -87,7 +87,8 @@ with, didn't work well on my receiver, a Novaler Multibox 4K PRO:
   they fail unless those ports are open too. BoxDeck writes the address the app used: name, port and HTTPS.
 - **The links in those lists** play only channels a tuner can reach at that moment. On this receiver with one
   dish cable and the TV on, only the TV's own channel played out of 6 tried; in standby all 6 did. BoxDeck
-  switches the receiver to the channel first, so all 6 played with the TV on (the TV changes channel too).
+  switches the receiver to the channel first when no tuner can reach it, so all 6 played with the TV on
+  (the TV then changes channel too).
 - **Its TV guide** shows some accents wrongly (`ActualitÃ©s` for `Actualités`), when a broadcaster
   doesn't say how its text is encoded. BoxDeck repairs these.
 
@@ -460,8 +461,10 @@ directly (by `id`, else by name), and back/forward move between channels.
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
   such as CNEWS work.
-- With one connected tuner, the box can show one transponder at a time: watching zaps it, so
-  only one channel plays at once. Detection and scans refuse to start (409) while a stream is open.
+- The TV keeps its channel when a tuner can receive the other one beside it: a free tuner, or a channel on
+  the same transponder. Enigma2 itself is asked (`isPlayable`). Otherwise the TV is switched to the channel: with one
+  connected tuner, the box receives one transponder at a time. If a stream beside the TV's channel gives no
+  picture within 5 s, the TV is switched after all. Detection and scans refuse to start (409) while a stream is open.
 
 - **Channel numbers** are the receiver's: on from one list to the next, or from 1 in each list if the
   receiver is set to alternative numbering. The search box takes a number too.
@@ -513,7 +516,7 @@ stream link, so it must not be a real password (the page offers a random one).
   only serves a channel a tuner can reach right now: with the box on a Nilesat channel, an Astra
   link on 8001 answers "200 OK" followed by "400 Bad Request". (OpenWebif's "Zap before
   streaming" doesn't apply to direct 8001 links.) The plugin switches the box to the channel
-  first, then passes the stream on unchanged. A channel starts in about 1.5–2.5 s.
+  first if no tuner can reach it, then passes the stream on unchanged. A channel starts in about 1.5–2.5 s.
 - "Original" is the broadcast as is (H.264 with MP2/AC3 sound, 1080i on many channels): IPTV
   apps built on VLC/ffmpeg play it. Choose a transcoded quality only for apps that can't.
 - The guide only has programmes the receiver has seen: channels on transponders it has tuned
