@@ -18,6 +18,7 @@ class _Api extends BoxDeckApi {
   @override
   Future<Json> session() async => switch (base.host) {
         'nobody.example' => throw const ApiError('Nobody there'),
+        'new.example' => throw ApiError('No known authority', certificate: List.filled(32, 'AA').join(':')),
         'slow.example' => await Future.delayed(const Duration(seconds: 3), () => {'login_needed': true}),
         _ => trusted == 'AA:BB' ? {'login_needed': true} : throw const ApiError('Nobody vouches for it', certificate: 'AA:BB'),
       };
@@ -102,10 +103,12 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'nobody');
     await tester.pump();
     expect(places(), start); // nothing said
-    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('slow.example', 'Asking'), ('tv.example', 'The receiver answers')]) {
+    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('new.example', 'No known authority'), ('slow.example', 'Asking'), ('tv.example', 'The receiver answers')]) {
       await address(tester, text);
       expect(find.textContaining(said), findsOneWidget);
       expect(places(), start, reason: said);
+      final trust = find.text('They are the same: trust it').hitTestable(), user = find.byType(TextField).at(1).hitTestable();
+      expect((trust.evaluate().length, user.evaluate().length), text == 'new.example' ? (1, 0) : (0, 1), reason: said);
     }
     await tester.pump(const Duration(seconds: 4));
     await tester.enterText(find.byType(TextField).first, '');

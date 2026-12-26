@@ -144,7 +144,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
   void _showQuestion() => WidgetsBinding.instance.addPostFrameCallback((_) {
         final shown = _question.currentContext;
-        if (shown != null) Scrollable.ensureVisible(shown, alignment: 1);
+        if (shown != null) Scrollable.ensureVisible(shown, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
       });
 
   /// Under the address: whether a receiver answers there, or how the search goes. It keeps its room, two lines, when
@@ -241,13 +241,13 @@ class _ConnectPageState extends State<ConnectPage> {
     if (error == null) return widget.onConnected(place);
     setState(() {
       _busy = false;
-      _error = error;
+      _error = certificate == null ? error : null;
       _certificate = certificate;
       _resume = certificate != null;
       if (ask) _answered = place.base;
       if (ask || certificate != null) {
         _form = true;
-        _wrong = null;
+        _wrong = certificate == null ? null : error;
         _address.text = place.base.isScheme('https') ? '${place.base.scheme}://${place.host}' : place.host;
         _user.text = place.user;
       }
@@ -308,7 +308,7 @@ class _ConnectPageState extends State<ConnectPage> {
       onFocusChange: (on) => !on && _writing == text ? setState(() => _writing = null) : null,
       child: CallbackShortcuts(bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowDown): () {
-          if (text != _address || _ready) {
+          if (text != _address || _ready || _certificate != null) {
             FocusScope.of(context).nextFocus();
             return;
           }
@@ -361,6 +361,21 @@ class _ConnectPageState extends State<ConnectPage> {
         OutlinedButton(autofocus: tv, onPressed: () => _trust(fingerprint), child: const Text('They are the same: trust it')),
       ]);
 
+  Widget _who() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _field(_user, 'User', 'Empty: everything'),
+        _field(_password, 'Password', 'If the receiver asks for one', secret: true, focus: _passwordFocus),
+        const Text('A user is one of BoxDeck\'s IPTV profiles, and can only watch. Without a user, the password is root\'s.',
+            textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
+        const SizedBox(height: 14),
+        FilledButton(
+          focusNode: _connectFocus,
+          onPressed: _busy || !_ready ? null : _submit,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))
+              .copyWith(side: tv ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : null) : null),
+          child: const Text('Connect'),
+        ),
+      ]);
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: DecoratedBox(
@@ -397,19 +412,17 @@ class _ConnectPageState extends State<ConnectPage> {
                     _field(_address, 'Receiver', '192.168.1.20, or https://… from outside'),
                     _state(),
                     if (_found.length > 1) _choice(),
-                    _field(_user, 'User', 'Empty: everything'),
-                    _field(_password, 'Password', 'If the receiver asks for one', secret: true, focus: _passwordFocus),
-                    const Text('A user is one of BoxDeck\'s IPTV profiles, and can only watch. Without a user, the password is root\'s.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
-                    const SizedBox(height: 14),
-                    FilledButton(
-                      focusNode: _connectFocus,
-                      onPressed: _busy || !_ready ? null : _submit,
-                      style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))
-                          .copyWith(side: tv ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : null) : null),
-                      child: const Text('Connect'),
-                    ),
+                    // a certificate to accept or not takes the place of what can't be used until then: nothing moves
+                    Stack(alignment: Alignment.topCenter, children: [
+                      Visibility(
+                        visible: _certificate == null,
+                        maintainState: true,
+                        maintainAnimation: true,
+                        maintainSize: true,
+                        child: ExcludeFocus(excluding: _certificate != null, child: _who()),
+                      ),
+                      if (_certificate case final print?) _trustBox(print),
+                    ]),
                   ],
                   ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 64),
@@ -418,7 +431,6 @@ class _ConnectPageState extends State<ConnectPage> {
                             ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                             : Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Look.bad, fontSize: 13))),
                   ),
-                  if (_certificate case final print?) _trustBox(print),
                 ]),
               ),
             ),
