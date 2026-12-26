@@ -147,32 +147,34 @@ class _ConnectPageState extends State<ConnectPage> {
         if (shown != null) Scrollable.ensureVisible(shown, alignment: 1);
       });
 
-  /// Under the address: whether a receiver answers there.
+  /// Under the address: whether a receiver answers there, or how the search goes. It keeps its room, two lines, when
+  /// there is nothing to say: what is under it must not move while one types.
   Widget _state() {
     final wrong = _wrong;
     final text = _checking
         ? 'Asking this address…'
-        : wrong ?? (_ready ? (_found.contains(_answered) ? 'Found on this network' : 'The receiver answers') : null);
-    if (text == null) return const SizedBox();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: wrong != null ? Look.bad : _ready ? Look.accent : Look.muted, fontSize: 12.5)),
+        : wrong ?? (_ready ? (_found.contains(_answered) ? 'Found on this network' : 'The receiver answers') : _searching());
+    return Container(
+      constraints: const BoxConstraints(minHeight: 38),
+      margin: const EdgeInsets.only(bottom: 10),
+      alignment: Alignment.center,
+      child: Text(text ?? '', textAlign: TextAlign.center, style: TextStyle(color: wrong != null ? Look.bad : _ready ? Look.accent : Look.muted, fontSize: 12.5)),
     );
   }
 
-  /// How the search goes, and the choice when there are several.
-  Widget _search() => Padding(
+  /// How the search goes, until an address is typed.
+  String? _searching() => switch (_looking) {
+        final looking? when _found.isEmpty && _address.text.trim().isEmpty =>
+          looking ? 'Looking for the receiver on this network…' : 'No receiver found on this network: type its address',
+        _ => null,
+      };
+
+  /// The choice when several were found.
+  Widget _choice() => Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: _found.length > 1
-            ? Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
-                for (final base in _found) OutlinedButton(onPressed: _busy ? null : () => _take(base), child: Text(Place(base).host)),
-              ])
-            : Text(
-                _looking!
-                        ? 'Looking for the receiver on this network…'
-                        : 'No receiver found on this network: type its address',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Look.muted, fontSize: 12.5)),
+        child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
+          for (final base in _found) OutlinedButton(onPressed: _busy ? null : () => _take(base), child: Text(Place(base).host)),
+        ]),
       );
 
   void _edited(TextEditingController text) {
@@ -394,7 +396,7 @@ class _ConnectPageState extends State<ConnectPage> {
                     if (widget.logins.places.isNotEmpty) const SizedBox(height: 14),
                     _field(_address, 'Receiver', '192.168.1.20, or https://… from outside'),
                     _state(),
-                    if (_looking != null && (_found.length > 1 || _found.isEmpty && _address.text.trim().isEmpty)) _search(),
+                    if (_found.length > 1) _choice(),
                     _field(_user, 'User', 'Empty: everything'),
                     _field(_password, 'Password', 'If the receiver asks for one', secret: true, focus: _passwordFocus),
                     const Text('A user is one of BoxDeck\'s IPTV profiles, and can only watch. Without a user, the password is root\'s.',

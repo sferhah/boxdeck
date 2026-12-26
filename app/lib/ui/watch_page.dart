@@ -49,6 +49,7 @@ class _WatchPageState extends State<WatchPage> {
     watch.removeListener(_changed);
     _search.dispose();
     AppWindow.setAwake(false);
+    AppWindow.setTitle('BoxDeck TV');
     super.dispose();
   }
 

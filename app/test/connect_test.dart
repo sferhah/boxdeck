@@ -89,6 +89,32 @@ void main() {
     expect(usable(tester), no); // at once
   });
 
+  testWidgets('nothing moves while an address is typed, whatever is said about it', (tester) async {
+    SharedPreferences.setMockInitialValues({'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
+    final logins = _Logins(await SharedPreferences.getInstance()), looked = Completer<void>();
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) => looked.future)));
+    List<double> places() => [
+          for (final f in find.byType(TextField).evaluate()) tester.getTopLeft(find.byWidget(f.widget)).dy,
+          tester.getTopLeft(find.widgetWithText(FilledButton, 'Connect')).dy,
+        ];
+    expect(find.textContaining('Looking for'), findsOneWidget);
+    final start = places();
+    await tester.enterText(find.byType(TextField).first, 'nobody');
+    await tester.pump();
+    expect(places(), start); // nothing said
+    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('slow.example', 'Asking'), ('tv.example', 'The receiver answers')]) {
+      await address(tester, text);
+      expect(find.textContaining(said), findsOneWidget);
+      expect(places(), start, reason: said);
+    }
+    await tester.pump(const Duration(seconds: 4));
+    await tester.enterText(find.byType(TextField).first, '');
+    looked.complete();
+    await tester.pump();
+    expect(find.textContaining('No receiver found'), findsOneWidget);
+    expect(places(), start);
+  });
+
   testWidgets('the certificate, then the password, then in', (tester) async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
