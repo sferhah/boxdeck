@@ -70,6 +70,7 @@
   .info .epg { color:var(--muted); }
   .info .right { margin-inline-start:auto; display:flex; gap:10px; align-items:center; }
   .info select { width:auto; }
+  #original-note { flex-basis:100%; color:var(--muted); }
   .err { color:var(--bad); }
   @media (max-width: 760px) {
     .layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
@@ -116,6 +117,7 @@
         <label for="quality" style="color:var(--muted)">Quality</label>
         <select id="quality"></select>
       </div>
+      <div id="original-note" hidden>Use the BoxDeck TV app for this quality: a browser can have trouble with its picture or sound.</div>
     </div>
     <div id="debug-panel" hidden>
       <div class="bar"><button id="debug-copy" type="button">Copy log</button><span id="debug-copied" role="status"></span></div>
@@ -123,7 +125,7 @@
     </div>
   </main>
 </div>
-<script src="mpegts.js?v=2"></script>  <!-- ?v: a new number after each change to the library (it is cached a day) -->
+<script src="mpegts.js?v=3"></script>  <!-- ?v: a new number after each change to the library (it is cached a day) -->
 <script>
 const video = document.getElementById('video');
 const overlay = document.getElementById('overlay');
@@ -380,6 +382,9 @@ async function showEpg() {
   } catch (e) {}
 }
 
+// The broadcast as it is: browsers manage it more or less well, so the page says what does it better
+const original = it => !isIptv(it) && document.getElementById('quality').value === 'raw';
+
 function play(it) {
   forgetNumber();
   current = it;
@@ -391,6 +396,7 @@ function play(it) {
   clearInterval(epgTimer); epgTimer = setInterval(showEpg, 60000);
   stopPlayer();
   document.getElementById('quality-row').style.display = isIptv(it) ? 'none' : '';  // IPTV is passed on as it is
+  document.getElementById('original-note').hidden = !original(it);
   if (isIptv(it)) playIptv(it); else playTs(it);
 }
 
@@ -466,6 +472,7 @@ function playTs(it, iptvUrl) {
     if (qs.get('worker') === '0') { config.enableWorker = false; tries.push('no worker'); }
     if (qs.get('chase') === '0') { config.liveBufferLatencyChasing = false; tries.push('no latency chasing'); }
   }
+  if (!iptvUrl) config.programNumber = parseInt(it.ref.split(':')[3], 16);  // as broadcast, the stream names every channel of its frequency
   player = mpegts.createPlayer(source, config);
   errored = false;
   if (DEBUG) {
@@ -480,10 +487,11 @@ function playTs(it, iptvUrl) {
     dbg(`player error: ${type} ${detail} ${JSON.stringify(info)}`);
     errored = true;
     setTimeout(stopPlayer, 0);  // no retries; the message stays until another channel is chosen
+    if (!iptvUrl && q === 'raw' && type === mpegts.ErrorTypes.MEDIA_ERROR) { cannotPlay(); return; }  // 1080i in fields, for one
     setOverlay(code === 409 ? T`The receiver is busy (detection or scan running).`
              : code === 423 ? T`No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.`
              : code === 502 ? T`The receiver could not stream this channel (no signal or tuner busy).`
-             : code === 501 ? T`This receiver doesn't seem able to convert video, which browsers need. An IPTV app such as VLC can play its channels in Original quality.`
+             : code === 501 ? T`This receiver doesn't seem able to convert video: choose the quality Original.`
              : code === 503 ? T`The receiver's encoder is busy. Try again in a moment.`
              : code === 504 ? T`No picture from this channel: it may be encrypted, or have no signal. Trying again can help.`
              : T`Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
@@ -491,6 +499,10 @@ function playTs(it, iptvUrl) {
   player.attachMediaElement(video);
   player.load();
   startVideo();
+  const mine = player;
+  if (!iptvUrl && q === 'raw') setTimeout(() => {  // MPEG-2 video, for one: the player would wait for ever
+    if (player === mine && !errored && !video.videoWidth) { stopPlayer(); cannotPlay(); }
+  }, 15000);
 }
 function startVideo() {
   video.play().catch(e => {
@@ -576,9 +588,10 @@ translatePage();
 document.title = T`Watch` + ' — BoxDeck';
 (async () => {
   try {
-    const qs = (await api('qualities')).qualities;
+    const { qualities: qs, original: asBroadcast } = await api('qualities');
     const qsel = document.getElementById('quality');
     for (const q of qs) qsel.append(new Option(tr(q.label), q.id));
+    if (asBroadcast) qsel.prepend(new Option(T`Original`, 'raw'));
     qsel.value = localStorage.getItem('ts.quality') || 'hd';
     const b = bouquets = (await api('bouquets')).bouquets;
     const saved = localStorage.getItem('ts.bouquet');

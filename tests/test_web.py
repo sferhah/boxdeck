@@ -276,6 +276,14 @@ class PageScreens(unittest.TestCase):
         self.assertEqual(set(calls), {"await", "function"})
         self.assertEqual(len(calls), len(re.findall(r"\baskFirst\([^)]", self.text)))
 
+    def test_the_watch_page_chooses_the_channel_of_a_broadcast(self):
+        """A frequency's table names all its channels: without the patch, the player takes the first."""
+        folder = os.path.dirname(web.PAGE)
+        with open(os.path.join(folder, "vendor", "mpegts.js"), encoding="utf-8") as f:
+            self.assertEqual(f.read().count("program_number_"), 3)
+        with open(os.path.join(folder, "watch.html"), encoding="utf-8") as f:
+            self.assertIn("config.programNumber = parseInt(it.ref.split(':')[3], 16)", f.read())
+
     def test_the_root_password_is_asked_for_in_the_window(self):
         # one field for every action, in the question's window; only changing the password has its own form
         fields = re.findall(r'<input type="password" id="([^"]+)"', self.text)

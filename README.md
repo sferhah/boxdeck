@@ -453,7 +453,7 @@ directly (by `id`, else by name), and back/forward move between channels.
   H.264/AAC (HD 1280x720 2.5 Mbit/s, SD 1024x576 1.2 Mbit/s, Low 640x360 0.6 Mbit/s), and relays
   the stream from port 8001. Browsers can't read port 8001 directly: it sends no CORS headers and
   is a different origin, so the plugin relays it through its own port. The page plays it with
-  mpegts.js 1.8.2 (Apache-2.0, `web/vendor/`), with two patches for Safari/WebKit (described at
+  mpegts.js 1.8.2 (Apache-2.0, `web/vendor/`), with a patch to choose the channel in a stream as broadcast, and two for Safari/WebKit (described at
   the top of the file; keep them when updating the library, and raise the `?v=` number in
   `watch.html`, since browsers cache the file a day). iPhone Safari stopped after ~4 s with
   "Media failed to decode": the box's encoder sends a different SPS from its 2nd keyframe on
@@ -466,6 +466,10 @@ directly (by `id`, else by name), and back/forward move between channels.
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
   such as CNEWS work.
+- "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
+  Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD:
+  pairing their fields in the player and skipping the first pictures didn't help). The page then says that the browser can't play it. Such a stream names every channel of its frequency: the
+  page tells the player which one (`programNumber`).
 - A receiver without an encoder can't give HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
   BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy). The qualities are
   never hidden, since a receiver can have a kind of encoder BoxDeck doesn't know.
