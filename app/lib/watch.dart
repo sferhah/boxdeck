@@ -93,6 +93,9 @@ class WatchController extends ChangeNotifier {
   /// Reads the lists, again and again until the receiver answers; then the last channel plays.
   Future<void> connect() async {
     try {
+      await api.session();
+      trace('the receiver: ${api.abilities}');
+      if (_closed) return;
       final (q, b) = await (api.qualities(), api.bouquets()).wait;
       if (_closed) return;
       qualities = q;
@@ -111,9 +114,13 @@ class WatchController extends ChangeNotifier {
       trouble = '$error';
       _changed();
       if (error is ApiError && error.needsPerson) return _shutOut(error.message);
+      if (api.abilities.tooNew) return; // only an update helps
       Timer(const Duration(seconds: 5), () => _closed ? null : unawaited(connect()));
     }
   }
+
+  /// Whether there is something to choose.
+  bool get choosesQuality => qualities.length > 1;
 
   Iterable<Channel> get playable => entries.whereType<Channel>().where((c) => c.available);
 
@@ -263,7 +270,7 @@ class WatchController extends ChangeNotifier {
 
   Future<void> _loadEpg() async {
     final c = current;
-    if (c == null) return;
+    if (c == null || !api.abilities.can('epg')) return;
     try {
       final (a, b) = await api.epg(c.ref);
       if (c.ref != current?.ref || _closed) return;

@@ -134,7 +134,7 @@ class _WatchPageState extends State<WatchPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               NowPlaying(watch, small: true),
-              if (watch.qualities.isNotEmpty && !watch.current!.isIptv) ...[const SizedBox(height: 8), _Qualities(watch)],
+              if (watch.choosesQuality && !watch.current!.isIptv) ...[const SizedBox(height: 8), _Qualities(watch)],
             ]),
           ),
         if (watch.showLog && !typing) LogPanel(watch),
@@ -153,7 +153,7 @@ class _WatchPageState extends State<WatchPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
               child: LayoutBuilder(builder: (_, size) {
-                final choice = watch.qualities.isNotEmpty && !watch.current!.isIptv ? _Qualities(watch) : null;
+                final choice = watch.choosesQuality && !watch.current!.isIptv ? _Qualities(watch) : null;
                 if (size.maxWidth >= 560 || choice == null) {
                   return Row(children: [Expanded(child: NowPlaying(watch)), if (choice != null) ...[const SizedBox(width: 20), choice]]);
                 }

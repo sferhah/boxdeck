@@ -80,6 +80,9 @@ class BoxDeckApi {
   String? token;
   final String? trusted;
   String? _refused;
+
+  /// What the receiver can do, as [session] last heard.
+  Abilities abilities = const Abilities.unknown();
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 6)
     ..idleTimeout = const Duration(seconds: 20)
@@ -97,10 +100,21 @@ class BoxDeckApi {
 
   Future<Json> get(String path, {Duration timeout = const Duration(seconds: 15)}) async => (await _ask(path, timeout: timeout)).$1;
 
+  /// Who is logged in, and what the receiver can do. Asked before anything else: nothing else is understood for sure if it is too new.
+  Future<Json> session() async {
+    final session = await get('api/session');
+    abilities = Abilities(session);
+    if (abilities.tooNew) throw const ApiError('This receiver needs a newer BoxDeck TV: update the app');
+    return session;
+  }
+
   /// Whether the receiver wants the password before anything else. A user's, always: at home, the receiver may ask nobody.
   Future<bool> loginNeeded() async {
-    final session = await get('api/session');
-    if (user.isNotEmpty) return session['user'] != user;
+    final session = await this.session();
+    if (user.isNotEmpty) {
+      if (!abilities.can('users')) throw const ApiError('This receiver has no users: leave “User” empty');
+      return session['user'] != user;
+    }
     return session['login_needed'] == true && session['logged_in'] != true;
   }
 
@@ -173,7 +187,7 @@ class BoxDeckApi {
 
   Future<List<Entry>> channels(String file) async => [
         for (final i in (await get('api/channels?bouquet=${Uri.encodeQueryComponent(file)}'))['items'] as List? ?? const [])
-          Entry.of(i as Json)
+          Entry.of(abilities.can('logos') ? i as Json : {...i as Json, 'logo': null})
       ];
 
   /// The broadcast as it is first: the receiver's list has only what it transcodes, for browsers.
@@ -197,6 +211,7 @@ class BoxDeckApi {
 
   /// The receiver's half of the log (BoxDeck 1.3.1 and later). Never fails.
   Future<List<String>> watchLog() async {
+    if (!abilities.can('log')) return ['none: this receiver gives none'];
     try {
       final d = await get('api/watch/log', timeout: const Duration(seconds: 6));
       return [for (final part in ['box', 'steps']) ...(d[part] as List? ?? const []).map((l) => '$l')];

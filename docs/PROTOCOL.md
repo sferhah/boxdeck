@@ -41,7 +41,8 @@ Always answered, without a login. It is also how the app recognises a server: `l
 | `transcoding` | Qualities other than `raw` |
 | `users` | `POST api/login` with a `username` |
 
-BoxDeck TV 0.1.0 doesn't read `api_version` and `capabilities` yet: it asks for everything, and does without what is refused.
+The app asks this first. If `api_version` is higher than its own, it says that it must be updated and asks nothing more. What isn't in
+`capabilities` isn't asked for, nor shown. Without `capabilities`, it asks for everything, and does without what is refused.
 
 ### `POST api/login`
 
@@ -83,7 +84,7 @@ The channel lists, in the order to show them.
 - `available`: `false` hides the channel. It must be `true` for the others.
 - `number` (*optional*): its number on the remote.
 - `sat` (*optional*): the satellite, in tenths of a degree going east: 192 is 19.2°E, 3530 is 7.0°W.
-- `logo`: its file under `picon/`, or `null` for none. Always give it: when it is missing, the app guesses names.
+- `logo`: its file under `picon/`, or `null` for none. Always give it if you have the `logos` capability: when it is missing, the app guesses names.
 - `now`, `next` (*optional*): `begin` in seconds since 1970 (UTC), `duration` in seconds.
 
 The app asks again every 2 minutes, for what is on now.

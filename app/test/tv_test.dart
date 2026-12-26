@@ -172,6 +172,17 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('one quality only: nothing to choose', (tester) async {
+    await show(tester);
+    watch.qualities = [Quality.original];
+    await press(tester, LogicalKeyboardKey.arrowLeft, 2);
+    expect(find.textContaining('Quality:'), findsNothing);
+    await press(tester, LogicalKeyboardKey.arrowDown, 2); // the second list, then the first option
+    await press(tester, LogicalKeyboardKey.select);
+    expect(left, 1);
+    await end(tester);
+  });
+
   testWidgets('Back opens the lists, and twice there leaves', (tester) async {
     await show(tester);
     bool mayLeave() => tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope)).canPop;

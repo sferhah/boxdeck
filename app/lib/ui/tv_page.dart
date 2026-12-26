@@ -54,8 +54,8 @@ class _TvPageState extends State<TvPage> {
 
   WatchController get watch => widget.watch;
 
-  late final _options = <({IconData icon, String Function() text, VoidCallback run})>[
-    (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
+  List<({IconData icon, String Function() text, VoidCallback run})> get _options => [
+    if (watch.choosesQuality) (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
     (icon: Icons.swap_horiz_rounded, text: () => 'Another user or receiver', run: widget.onSwitch),
     (icon: Icons.article_outlined, text: () => watch.showLog ? 'Hide the log' : 'Show the log', run: watch.toggleLog),
   ];

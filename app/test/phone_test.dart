@@ -64,6 +64,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
+  testWidgets('a receiver too new for the app: nothing says that it tries again', (tester) async {
+    final watch = await show(tester, const Size(360, 780));
+    watch
+      ..current = null
+      ..phase = Phase.idle
+      ..trouble = 'Why';
+    Future<void> again() async {
+      watch.search(' '); // draws it again
+      await tester.pump();
+    }
+
+    await again();
+    expect(find.textContaining('Trying again'), findsOneWidget);
+    watch.api.abilities = Abilities({'api_version': 2});
+    await again();
+    expect(find.textContaining('Trying again'), findsNothing);
+    expect(find.text('Why'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
   testWidgets('full screen on a phone: back leaves it', (tester) async {
     await show(tester, const Size(360, 780));
     await tester.tap(find.textContaining('long name 1').last);

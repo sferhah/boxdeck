@@ -28,12 +28,18 @@ class Receiver {
   late HttpServer server;
   late Future<void> Function(HttpRequest) stream;
   int streams = 0;
+
+  /// What /api/session says; as BoxDeck 1.3.2 at first.
+  Map<String, Object?> session = {'logged_in': false, 'login_needed': false};
+  final asked = <String>[];
   Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
 
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((r) async {
+      asked.add(r.uri.path);
       final json = switch (r.uri.path) {
+        '/api/session' => session,
         '/api/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}]},
         '/api/bouquets' => {'bouquets': [{'file': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'iptv': 0}]},
         '/api/channels' => {
@@ -206,6 +212,40 @@ void main() {
       expect(watch.shown.map((e) => e.name), ['Two']);
       watch.search('1');
       expect(watch.shown.map((e) => e.name), ['One']);
+    });
+
+    test('a receiver that does not say what it can do is asked for everything', () async {
+      box.stream = send;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => box.asked.contains('/api/epg'));
+      expect(channel('One').logos, isNotEmpty); // guessed
+      expect(watch.choosesQuality, true);
+      await watch.api.watchLog();
+      expect(box.asked, contains('/api/watch/log'));
+    });
+
+    test('what a receiver can not do is not asked for', () async {
+      box
+        ..stream = send
+        ..session = {'logged_in': false, 'login_needed': false, 'api_version': 1, 'capabilities': <String>['new']};
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      expect(channel('One').logos, isEmpty);
+      expect(await watch.api.watchLog(), [contains('none')]);
+      expect(box.asked, isNot(anyOf(contains('/api/epg'), contains('/api/watch/log'))));
+      final kids = BoxDeckApi(box.base, user: 'kids');
+      addTearDown(kids.close);
+      await expectLater(kids.loginNeeded(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('no users'))));
+    });
+
+    test('a receiver too new for the app: it says so, and asks nothing more', () async {
+      box.session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': <String>[]};
+      await watch.start();
+      expect(watch.trouble, contains('update the app'));
+      expect(box.asked, ['/api/session']);
+      await expectLater(watch.api.loginNeeded(), throwsA(isA<ApiError>()));
     });
 
     test('the broadcast as it is can be chosen, and is remembered', () async {

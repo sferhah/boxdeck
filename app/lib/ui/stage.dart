@@ -145,7 +145,9 @@ class StageStatus extends StatelessWidget {
     final channel = watch.current, reason = watch.reason;
     final Widget? body = switch (watch.phase) {
       Phase.idle => watch.trouble != null
-          ? _box(const _Spinner(), watch.trouble!, 'Trying again until it answers')
+          ? watch.api.abilities.tooNew
+              ? _box(const Icon(Icons.system_update_rounded, size: 40, color: Look.accent), watch.trouble!, null)
+              : _box(const _Spinner(), watch.trouble!, 'Trying again until it answers')
           : _box(const Icon(Icons.live_tv_rounded, size: 40, color: Look.faint), 'Choose a channel', null),
       Phase.tuning => _box(const _Spinner(), channel?.title ?? '', reason == null ? 'Tuning…' : '$reason\nTrying again…'),
       Phase.reconnecting => _box(const _Spinner(), 'Reconnecting…', reason),

@@ -3,6 +3,26 @@ library;
 
 typedef Json = Map<String, dynamic>;
 
+/// What the receiver says it is and can do (docs/PROTOCOL.md).
+class Abilities {
+  /// Before it is known, and BoxDeck 1.3.2 and older, which don't say: everything is asked for.
+  const Abilities.unknown() : version = 1, _can = null;
+  Abilities(Json session)
+      : version = session['api_version'] is int ? session['api_version'] as int : 1,
+        _can = session['capabilities'] is List ? {...(session['capabilities'] as List).whereType<String>()} : null;
+
+  /// The protocol this app speaks: a higher one is for a newer app.
+  static const spoken = 1;
+  final int version;
+  final Set<String>? _can;
+  bool get tooNew => version > spoken;
+
+  bool can(String what) => _can?.contains(what) ?? true;
+
+  @override
+  String toString() => 'protocol $version, ${_can?.join(' ') ?? 'does not say what it can do'}';
+}
+
 class Bouquet {
   Bouquet(Json j)
       : file = j['file'] as String,
