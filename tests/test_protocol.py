@@ -1,8 +1,10 @@
-"""docs/PROTOCOL.md: the plugin and the test server (tools/testserver.py) both answer as it says."""
+"""docs/PROTOCOL.md: the plugin and the test servers (tools/testserver.py, tools/testserver-iis) all answer as it says."""
 import http.client
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -221,6 +223,119 @@ class Server(Shape, unittest.TestCase):
         """Every start code belongs to a unit: 3 for the first picture's setup, one for each picture, one to announce it."""
         data = testserver._NEW_PICTURE + testserver._SETUP + testserver._drawn(21, int(time.time())) + b"".join(testserver._same(i) for i in range(1, 25))
         self.assertEqual([data[m.end()] for m in re.finditer(b"\0\0\1", data)], [0x09, 0x67, 0x68, 0x65] + [0x41] * 24)
+
+
+def dotnet():
+    """The program that builds and runs tools/testserver-iis, if this computer has one recent enough."""
+    found = shutil.which("dotnet")
+    if not found or not os.path.isdir(CSHARP):
+        return None
+    sdks = subprocess.run([found, "--list-sdks"], capture_output=True, text=True).stdout
+    return found if any(int(v) >= 10 for v in re.findall(r"^(\d+)\.", sdks, re.M)) else None
+
+
+CSHARP = os.path.join(ROOT, "tools", "testserver-iis")
+
+
+class CSharpServer(Server):
+    """The same server for IIS, run here without IIS: all that the other one is asked, and what it does more."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dotnet = dotnet()
+        if not cls.dotnet:
+            raise unittest.SkipTest("needs the .NET SDK, 10 or newer")
+        built = subprocess.run([cls.dotnet, "build", CSHARP, "-c", "Release", "-nologo", "-v", "q"], capture_output=True, text=True)
+        if built.returncode:
+            raise AssertionError(built.stdout + built.stderr)
+
+    def start(self, password="", users=None, without=(), **settings):
+        args = [self.dotnet, os.path.join(CSHARP, "bin", "Release", "net10.0", "TestServer.dll"), "--urls", "http://127.0.0.1:0"]
+        given = dict({"Password": password, "Without": ",".join(without)}, **settings)
+        given.update({"Users:" + name: secret for name, secret in (users or {}).items()})
+        for name, value in given.items():
+            args.append("--TestServer:%s=%s" % (name, value))
+        # Its own folder: its settings are looked for in the current one
+        p = subprocess.Popen(args, cwd=os.path.dirname(args[1]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        said = ""
+        for line in p.stdout:
+            said += line
+            port = re.search(r"listening on: http://127\.0\.0\.1:(\d+)", line)
+            if port:
+                self.server = types.SimpleNamespace(server_address=("127.0.0.1", int(port.group(1))))
+                return
+        self.fail("It didn't start: " + said)
+
+    def test_pictures_have_no_false_start(self):
+        """The same bytes as the other server's, whose pictures are looked at there."""
+        self.start()
+        pieces = re.findall(r"^hls1-(\d+)\.ts$", self.get("iptv/hls1.m3u8")[1].decode(), re.M)
+        self.assertEqual(len(pieces), 5)
+        for n in map(int, pieces):
+            self.assertEqual(self.get("iptv/hls1-%d.ts" % n)[1], testserver.second_of(21, n * 2) + testserver.second_of(21, n * 2 + 1))
+        data = self.get("stream?ref=one", most=len(testserver.second_of(1, 0)) * 3)[1]
+        now = int(time.time())
+        self.assertIn(data, [b"".join(testserver.second_of(1, s + i) for i in range(3)) for s in range(now - 6, now)])
+
+    def test_the_same_answers(self):
+        """But for the time of the programmes, which could change between the two."""
+        self.start()
+        mine = {}
+        for path in ("session", "lists", "qualities", "channels?list=works", "channels?list=fails", "channels?list=iptv"):
+            mine[path] = json.loads(self.get("api/" + path)[1])
+        Server.start(self)
+        for path, answer in mine.items():
+            other = json.loads(self.get("api/" + path)[1])
+            for item in answer.get("items", []) + other.get("items", []):
+                item.pop("now", None), item.pop("next", None)
+            self.assertEqual(answer, other, path)
+
+    def test_users_alone_ask_for_a_login(self):
+        self.start(users={"review": "secret"})
+        self.assertTrue(self.ask("session", {})["login_needed"])
+        self.assertEqual([self.get("api/lists")[0], self.get("api/login", post={"password": ""})[0]], [401, 403])
+        cookie = self.get("api/login", post={"username": "review", "password": "secret"})[2]
+        self.assertEqual([b["id"] for b in json.loads(self.get("api/lists", cookie)[1])["lists"]], ["works"])
+
+    def test_too_many_tries(self):
+        self.start(users={"review": "secret"}, Tries=3)
+        tries = [self.get("api/login", post={"username": "review", "password": p})[0] for p in ("a", "secret", "a", "b", "c", "secret")]
+        self.assertEqual(tries, [403, 200, 403, 403, 403, 429])  # a right one starts the count again
+
+    def test_too_many_streams(self):
+        self.start(StreamsEach=1)
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
+        self.addCleanup(c.close)
+        c.request("GET", "/stream?ref=one")
+        r = c.getresponse()
+        self.addCleanup(r.close)
+        self.assertEqual((r.status, r.read(1)), (200, b"\x47"))
+        self.assertEqual(self.get("stream?ref=three")[0], 503)
+        r.close()
+        c.close()
+        for _ in range(50):  # it notices within a second or two that nobody is there
+            if self.get("stream?ref=three", most=1)[0] == 200:
+                return
+            time.sleep(0.1)
+        self.fail("the place of who left isn't free again")
+
+    def test_only_the_proxy_says_who_the_visitor_is(self):
+        def tries():
+            out = []
+            for i in range(3):
+                c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
+                c.request("POST", "/api/login", b'{"password": "x"}', {"Content-Type": "application/json", "X-Forwarded-For": "203.0.113.%d" % i})
+                with c.getresponse() as r:
+                    out.append(r.status)
+                c.close()
+            return out
+        self.start(password="right", Tries=1)
+        self.assertEqual(tries(), [403, 429, 429])
+        self.start(password="right", Tries=1, Proxy="127.0.0.1")
+        self.assertEqual(tries(), [403, 403, 403])
 
 
 if __name__ == "__main__":

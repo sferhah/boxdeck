@@ -1,0 +1,6 @@
+bin/
+obj/
+Properties/
+*.user
+# The passwords: this file stays on the server
+appsettings.Production.json

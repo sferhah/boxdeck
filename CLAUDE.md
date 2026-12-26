@@ -113,8 +113,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   (`EdgeInsetsDirectional`...), since Arabic mirrors everything.
   Still to do: the login (outside use), a way to publish it (a plugin release holds one file only).
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
-  asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver) and in `tests/test_protocol.py`,
-  which checks both. The app was never published (2026-12-26): no code for its older versions, nor for plugins that give no `api_version` (1.3.2 and older: it says to update).
+  asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver), in `tools/testserver-iis/` (the same in C#, 2026-12-26: the user hosts it in IIS
+  for the stores' reviewers; its video must stay byte for byte the Python one's) and in `tests/test_protocol.py`, which checks all three. The app was never published (2026-12-26): no code for its older versions, nor for plugins that give no `api_version` (1.3.2 and older: it says to update).
   The server says what to show and open (`icon`, `badge`, `qualities`, `stream`, `kind`; the user's choice, 2026-12-26): the app never looks inside a `ref`.
   The app is to be as agnostic as possible (user, 2026-12-26): no word of Enigma2, tuners, root or SSH in it, "server" and not "receiver", the server's own
   sentences for errors, any cookie name. The text font stays each system's own (decided that day). It sends the device's languages (`Accept-Language`): `i18n.answer()`

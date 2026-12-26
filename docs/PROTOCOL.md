@@ -156,4 +156,5 @@ An `api/` call that fails answers `{"error": "What happened"}`, a sentence that 
 ## Trying a server
 
 `python tools/testserver.py` starts one with channels that work, that fail in each of these ways, and IPTV.
-`tests/test_protocol.py` checks the answers of the plugin and of the test server against this page.
+[tools/testserver-iis](../tools/testserver-iis/README.md) is the same one in C#, to host in IIS.
+`tests/test_protocol.py` checks the answers of the plugin and of both test servers against this page.
