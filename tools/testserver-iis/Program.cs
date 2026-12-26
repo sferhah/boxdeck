@@ -230,7 +230,8 @@ sealed class Server
         _limits.WasRight(visitor);
         context.Response.Cookies.Append(Cookie, _logins.Add(name), new CookieOptions
         {
-            MaxAge = TimeSpan.FromDays(365), HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = context.Request.IsHttps, Path = "/",
+            MaxAge = TimeSpan.FromDays(365), HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = context.Request.IsHttps,
+            Path = context.Request.PathBase.HasValue ? context.Request.PathBase.Value : "/", // the site's other applications don't get it
         });
         var answer = new JsonObject { ["logged_in"] = true };
         if (name != "")
