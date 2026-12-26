@@ -35,6 +35,9 @@ button under the lists changes between them. A login lasts 30 days; the password
 network, type the receiver's HTTPS address. A certificate no known authority vouches for (BoxDeck's
 own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 
+What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
+then `--receiver=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
+
     flutter test
     flutter run -d windows
     flutter build apk --release --target-platform android-arm,android-arm64

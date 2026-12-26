@@ -109,6 +109,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Android TV / Google TV (2026-12-25): the same package, with its own screen (`ui/tv_page.dart`, `tv` in `ui/window.dart`); every action must work with
   arrows, OK and Back only. Tried in Google's TV emulator (32-bit ARM package, as many sticks), not on a real television yet.
   Still to do: the login (outside use), the plugin's translations, a way to publish it (a plugin release holds one file only).
+- The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
+  asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver) and in `tests/test_protocol.py`,
+  which checks both. Installed apps and plugins of different ages must keep working together.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 
