@@ -54,6 +54,9 @@ are in `pubspec.yaml`). Delete `build/windows/x64/runner/Release` first: everyth
 to try it here, unpack it with `makeappx unpack`, then `Add-AppxPackage -Register FOLDER\AppxManifest.xml` (Windows' developer mode). Each version sent
 to the Store needs a higher number, in `pubspec.yaml` and `lib/trace.dart`.
 
+Its page in the Store: `python tools/make_store_listing.py EXPORT.csv`, with the file of Partner Center's "Export listings". It fills it in with the texts of
+`packaging/microsoft-store/listing.json`, takes the screenshots (made-up channels, no receiver) and makes `dist/store-listing`, for "Import folder".
+
 Many television sticks are 32-bit (`android-arm`), even recent ones; phones are `android-arm64`.
 
 Android needs its SDK in a folder without spaces that can be written to (`flutter config --android-sdk FOLDER`). For now the
