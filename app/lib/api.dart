@@ -118,7 +118,7 @@ class BoxDeckApi {
     return session['login_needed'] == true && session['logged_in'] != true;
   }
 
-  /// Logs in with the user's password, or root's, which is not kept: [token] is, for 30 days.
+  /// Logs in with the user's password, or root's, which is not kept: [token] is, for as long as the receiver takes it.
   Future<void> login(String password) async {
     if (!base.isScheme('https') && !isAtHome(base.host)) {
       throw const ApiError('Outside the home network, the address must start with https://');
@@ -135,7 +135,7 @@ class BoxDeckApi {
     try {
       await _ask('api/logout', send: {}, timeout: const Duration(seconds: 6));
     } on ApiError {
-      // it ends by itself after 30 days
+      // it ends by itself one day
     }
     token = null;
   }

@@ -52,7 +52,8 @@ what the server chose for them. The answer sets a cookie, sent back with each re
 - `boxdeck_session` for everything, `boxdeck_viewer` for a user. They are never taken for each other.
 - 403: wrong password. 429: too many tries.
 
-The app keeps the cookie for later starts, never the password. It sends a password over plain HTTP only inside the home network.
+The app keeps the cookie for later starts, never the password, and doesn't read how long it lasts: the server decides. A user's should
+last as long as it is used, so that nobody has to type a password again. It sends a password over plain HTTP only inside the home network.
 A user's request whose login has ended gets 401, even from where no password is asked.
 
 ### `POST api/logout`

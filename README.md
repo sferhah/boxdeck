@@ -298,7 +298,7 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 | `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
-| `POST login` | `{"password": "…"}` root's; sets the login cookie (30 days). Open without a login |
+| `POST login` | `{"password": "…"}` root's; sets the login cookie (30 days; a user's, a year after its last use). Open without a login |
 | `GET session` | `{"logged_in", "login_needed", "api_version", "capabilities"}` for this browser (and `user`, for one who only watches). Open without a login. `api_version` (1) goes up only when an app made for the one before would no longer work. `capabilities`, what an app can count on: `epg` (`GET epg`), `iptv` (`/iptv/`), `log` (`GET watch/log`, not for those who only watch), `logos` (`/picon/`), `transcoding` (qualities other than `raw`), `users` (`POST login` with a `username`). Without these two: BoxDeck 1.3.2 or older |
 | `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
@@ -363,7 +363,7 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
 - Users who only watch (`viewers.py`): an IPTV profile's name and password also open BoxDeck TV, its app (`app/`). Such a
   user gets the profile's lists and qualities, the guide and the streams; every other address of the page and API
   refuses them, even inside the home network. They are not accounts of the box: no SSH. From outside, HTTPS only,
-  like root. The login lasts 30 days, and ends when the profile is deleted or gets another name or password
+  like root. The login lasts as long as it is used (it ends after a year without), and ends when the profile is deleted or gets another name or password
   (`/etc/enigma2/boxdeck-viewers.json`, hashed). `POST login` with `{"username": "…", "password": "…"}` gives it.
   The lists are what the user is shown, not a lock on the other channels.
 - The Security screen can change the root password, which SSH, FTP and telnet use too. It always asks

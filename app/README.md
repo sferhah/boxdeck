@@ -31,7 +31,7 @@ The quality, another user or receiver, and the log are under the lists.
 
 A user is one of BoxDeck's IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
 shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with: the
-button under the lists changes between them. A login lasts 30 days; the password itself is never kept. Outside the home
+button under the lists changes between them. A user's login lasts as long as it is used (a year without ends it), root's 30 days; the password itself is never kept. Outside the home
 network, type the receiver's HTTPS address. A certificate no known authority vouches for (BoxDeck's
 own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 

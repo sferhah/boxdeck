@@ -4,7 +4,8 @@ the user on 2026-12-25. They have nothing to do with the box's own accounts, nor
 A viewer's login is a cookie of its own, kept in a file of its own, so it can never be taken for root's
 (auth.py). It opens what MAY lists and nothing else, even inside the home network, where BoxDeck may ask
 no password: an app logged in as somebody stays that person. From outside it goes over HTTPS only, like
-root's. It lasts 30 days, and ends when the profile is deleted or gets another name or password.
+root's. It lasts as long as it is used: a year after the last time (the user's request, 2026-12-26: old people
+shouldn't have to type a password again). It ends when the profile is deleted or gets another name or password.
 
 As for IPTV apps, the profile's lists are what the viewer is shown, not a lock on the other channels."""
 from __future__ import annotations
@@ -19,6 +20,7 @@ from .core import Json, log
 
 SESSIONS = "/etc/enigma2/boxdeck-viewers.json"
 COOKIE = b"boxdeck_viewer"
+UNUSED_DAYS = 365  # a login ends after that long without being used
 MAY = {b"bouquets", b"channels", b"epg", b"qualities"}  # of the API, to read
 Request = Any
 
@@ -56,8 +58,18 @@ def profile_of(request: Request) -> xtream.Profile | None:
     """The viewer's profile; None if nobody is logged in as one, or not any more."""
     if not is_viewer(request):
         return None
-    login = _load().get(_digest(_token(request) or ""))
-    return next((p for p in xtream.profiles() if login and _tag(p) == login["tag"]), None)
+    sessions = _load()
+    login = sessions.get(_digest(_token(request) or ""))
+    if login is None:
+        return None
+    until = int(time.time() + UNUSED_DAYS * 86400)
+    if until - login["expires"] > 86400:  # used: it lasts longer (written once a day at most)
+        login["expires"] = until
+        try:
+            auth._write_json(SESSIONS, sessions)
+        except OSError as e:
+            log("viewers: a login could not be renewed: %s" % e)  # still good today
+    return next((p for p in xtream.profiles() if _tag(p) == login["tag"]), None)
 
 
 def may(path: bytes, request: Request) -> bool:
@@ -68,7 +80,7 @@ def may(path: bytes, request: Request) -> bool:
 
 
 def _set_cookie(request: Request, token: str | None) -> None:
-    request.addCookie(COOKIE, token or "", path=b"/", max_age=str(auth.SESSION_DAYS * 86400 if token else 0),
+    request.addCookie(COOKIE, token or "", path=b"/", max_age=str(UNUSED_DAYS * 86400 if token else 0),
                       httpOnly=True, secure=True if request.isSecure() else None, sameSite=b"strict")
 
 
@@ -83,7 +95,7 @@ def login(request: Request, username: str, password: str) -> Json:
     ip = auth.client_ip(request)
     auth.attempt(ip, right, "Wrong username or password")
     token, now, sessions = secrets.token_urlsafe(32), time.time(), _load()
-    sessions[_digest(token)] = {"tag": _tag(found[0]), "expires": int(now + auth.SESSION_DAYS * 86400)}
+    sessions[_digest(token)] = {"tag": _tag(found[0]), "expires": int(now + UNUSED_DAYS * 86400)}
     auth._write_json(SESSIONS, sessions)
     _set_cookie(request, token)
     log("viewers: %s logged in from %s" % (found[0]["username"], ip))

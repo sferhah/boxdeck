@@ -91,6 +91,26 @@ class Viewers(unittest.TestCase):
                 self.assertEqual(self.ask("GET", "api/bouquets", cookies=me, **where)[0], 401)
             self.assertFalse(self.ask("GET", "api/session", cookies=me)[1]["logged_in"])
 
+    def test_lasts_as_long_as_it_is_used(self):
+        me, day = self.cookies(), 86400
+        start = viewers.time.time()
+
+        def on(days):
+            with mock.patch.object(viewers.time, "time", return_value=start + days * day):
+                return self.ask("GET", "api/bouquets", cookies=me)[0]
+        self.assertEqual([on(d) for d in (29, 200, 500, 860)], [200] * 4)  # never a year apart
+        self.assertEqual(on(860 + viewers.UNUSED_DAYS + 1), 401)
+
+    def test_renewed_once_a_day_and_never_in_the_way(self):
+        me = self.cookies()
+        with mock.patch.object(auth, "_write_json", side_effect=OSError("disk full")) as write:
+            self.assertEqual(self.ask("GET", "api/bouquets", cookies=me)[0], 200)
+            write.assert_not_called()
+            later = viewers.time.time() + 2 * 86400
+            with mock.patch.object(viewers.time, "time", return_value=later):
+                self.assertEqual(self.ask("GET", "api/bouquets", cookies=me)[0], 200)
+            write.assert_called()
+
     def test_new_lists_show_without_another_login(self):
         me = self.cookies()
         self.save("kids", bouquets=["userbouquet.all.tv"], qualities=["raw", "sd"])
