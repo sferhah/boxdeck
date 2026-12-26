@@ -143,7 +143,7 @@ class SoftcamRelay(unittest.TestCase):
         self.assertTrue(connect.return_value.close.called)
 
 
-class FakeNav(object):
+class FakeNav(object):  # what the TV is on
     def __init__(self, ref=None, locked=True):
         self.ref, self.locked, self.calls = ref, locked, []
 
@@ -336,6 +336,41 @@ class ChangingChannel(unittest.TestCase):
         self.nav.locked = False
         self.relay(self.A)
         self.assertEqual(self.nav.calls, ["stop", self.A])
+
+    def asked(self, connect):
+        """Of each connection made: from the softcam's relay or not."""
+        return ["relay" if c[0][1] == 17999 else "server" for c in connect.call_args_list]
+
+    def test_the_softcams_relay_gives_nothing_so_the_stream_server_is_asked_once(self):
+        for ending in ("_no_picture", "upstream_lost"):
+            with self.subTest(ending), mock.patch.object(watch, "softcam_relay", lambda ref: ("127.0.0.1", 17999)), \
+                    mock.patch.object(watch.reactor, "connectTCP", create=True) as connect:
+                r = watch.Relay(FakeRequest(), self.A, "raw")
+                r.start()
+                old = r.upstream = mock.Mock()
+                r.feed(b"G")
+                getattr(r, ending)()
+                self.assertEqual((self.asked(connect), old.loseConnection.called, r.prebuf_len, r.closed), (["relay", "server"], True, 0, False))
+                getattr(r, ending)()
+                self.assertEqual((self.asked(connect), r.request.finished), (["relay", "server"], True))
+                self.assertIn(r.request.code, (502, 504))
+                self.assertEqual((self.nav.calls, self.ctl.active_streams, len(watch._open)), ([], 0, 0))
+
+    def test_beside_the_tv_the_relay_is_asked_again_once_the_tv_is_switched(self):
+        self.free = True
+        with mock.patch.object(watch, "softcam_relay", lambda ref: ("127.0.0.1", 17999)), \
+                mock.patch.object(watch.reactor, "connectTCP", create=True) as connect:
+            r = watch.Relay(FakeRequest(), self.B, "raw")
+            r.start()
+            r._no_picture()
+            self.assertEqual((self.nav.calls, self.asked(connect)), ([self.B], ["relay"]))
+            self.nav.ref = self.B
+            self.later.pop()()
+            r._no_picture()
+            self.assertEqual(self.asked(connect), ["relay", "relay", "server"])
+            r.feed(b"G" * watch.PREBUFFER)  # it plays
+            r.upstream_lost()
+        self.assertEqual((self.nav.calls, len(connect.call_args_list), r.request.code), ([self.B], 3, 200))
 
     def test_a_given_up_connection_says_nothing_more(self):
         self.free = True

@@ -293,6 +293,8 @@ class Relay(object):
         self.looks = 0  # for the tuner's lock
         self.apart = False  # streaming while the TV stays on another channel
         self.zap = auth.settings()["zap"]  # "smart": the TV is switched only if needed; "always"; "never"
+        self.softcam = False  # taken from the softcam's relay
+        self.plain = False  # that gave nothing: not from there any more
         self.broken = False  # the receiver's image failed to switch the TV
         self.asked = 0  # times no tuner was free, for "never"
         # Hold the response until real picture data arrives: a channel the receiver can't
@@ -332,7 +334,7 @@ class Relay(object):
 
     def _no_picture(self) -> None:
         if not self.flowing and not self.closed:
-            if self._switch_after_all():
+            if self._switch_after_all() or self._without_softcam():
                 return
             watchlog.step("no picture: %d bytes in %d s, %s" % (self.prebuf_len, NO_PICTURE_TIMEOUT, watchlog.contents(b"".join(self.prebuf), self.ref)))
             self.fail(504, "No picture from this channel: it is probably encrypted and the receiver can't unlock it, or the signal is too weak")
@@ -392,6 +394,23 @@ class Relay(object):
             return False
         self.apart = False
         watchlog.step("beside the TV's channel: %s" % (why or "no picture"))
+        self._give_up_connection()
+        self._switch(controller().session.nav)
+        return True
+
+    def _without_softcam(self, why: str = "") -> bool:
+        """For a channel its softcam's relay gave nothing of: once more, from the stream server as the others."""
+        if not self.softcam or self.flowing or self.closed:
+            return False
+        watchlog.step("from the softcam's stream relay: %s. Without it now" % (why or "no picture"))
+        self.plain = True
+        self._give_up_connection()
+        self._connect()
+        return True
+
+    def _give_up_connection(self) -> None:
+        """Before another one."""
+        self.softcam = False
         if self.watchdog:
             self.watchdog.cancel()
         old, self.upstream = self.upstream, None
@@ -399,8 +418,6 @@ class Relay(object):
             self.request.unregisterProducer()
             old.loseConnection()
         self.prebuf, self.prebuf_len = [], 0
-        self._switch(controller().session.nav)
-        return True
 
     def _play(self, nav: Any) -> bool:
         """False if the image failed to switch the TV (seen on a Zgemma H17 on 2026-12-26): playService runs its own code and
@@ -444,7 +461,8 @@ class Relay(object):
         watchlog.step("asking the stream server, %s" % watchlog.playing(controller().session.nav))
         self.watchdog = Later(APART_TIMEOUT if self.apart and self.zap != "never" else NO_PICTURE_TIMEOUT, self._no_picture)
         host, port = "127.0.0.1", STREAM_PORT
-        softcam = softcam_relay(self.ref)
+        softcam = None if self.plain else softcam_relay(self.ref)
+        self.softcam = softcam is not None
         if softcam:
             watchlog.step("from the softcam's stream relay")
             if self.params:  # the encoder reads it there. Encoded twice: the stream server decodes once, then the reference
@@ -458,7 +476,7 @@ class Relay(object):
         reactor.connectTCP(host, port, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:
-        if self.closed or self._switch_after_all(msg):
+        if self.closed or self._switch_after_all(msg) or self._without_softcam(msg):
             return
         watchlog.step("answered %d: %s" % (code, msg))
         try:
