@@ -39,7 +39,9 @@ class Shape:
         for b in found:
             self.assertEqual([type(b[k]) for k in ("id", "name", "channels")], [str, str, int])
             self.assertIn(b["icon"], ("satellite", "web"))
-            for i in ask("channels", {"list": b["id"]})["items"]:
+            items = ask("channels", {"list": b["id"]})["items"]
+            self.assertEqual(b["numbers"], [f(i["number"] for i in items if i.get("available")) for f in (min, max)])
+            for i in items:
                 self.assertIsInstance(i["name"], str)
                 if i["type"] == "section":
                     continue

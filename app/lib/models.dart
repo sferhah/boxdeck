@@ -30,10 +30,17 @@ class ChannelList {
       : id = j['id'] as String,
         name = j['name'] as String? ?? '',
         channels = j['channels'] as int? ?? 0,
+        _numbers = [...?(j['numbers'] as List?)?.whereType<int>()],
         icon = j['icon'] as String? ?? '';
 
   final String id, name;
   final int channels;
+
+  /// The first and the last number of its channels.
+  final List<int> _numbers;
+
+  /// Whether the channel with this number can be in it.
+  bool holds(int number) => _numbers.length == 2 && number >= _numbers.first && number <= _numbers.last;
 
   /// What to draw beside it, by name.
   final String icon;

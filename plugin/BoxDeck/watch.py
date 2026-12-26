@@ -59,20 +59,25 @@ def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
 
 
 def bouquets() -> Json:
-    """Favourites lists with at least one channel to watch: in the channel list, or IPTV."""
+    """Favourites lists with at least one channel to watch: in the channel list, or IPTV. numbers: the first and the
+    last of its channels' numbers, so a number typed is found without reading every list; None when each list has its own."""
     ctl = controller()
     services = ctl._load_services()
     out = []
+    numbered = {} if ctl.numbered_apart() else ctl.channel_numbers()
     for name in ctl._bouquet_files():
         if not name.endswith(".tv"):
             continue
         title, _, entries = ctl._parse_bouquet(name)
-        kinds = [(ref, *ctl._classify(ref)) for _, ref, _ in entries]
-        web = sum(1 for ref, kind, _ in kinds if kind == "iptv" and iptv.id_of(ref))
-        available = web + sum(1 for _, _, key in kinds if key in services)
-        if available:
-            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": available, "iptv": web,
-                        "icon": "web" if web == available else "satellite"})
+        kinds = [(i, ref, *ctl._classify(ref)) for i, ref, _ in entries]
+        web = [i for i, ref, kind, _ in kinds if kind == "iptv" and iptv.id_of(ref)]
+        lines = web + [i for i, _, _, key in kinds if key in services]
+        if lines:
+            mine = numbered.get(name, {})
+            numbers = [mine[i] for i in lines if i in mine]
+            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "channels": len(lines), "iptv": len(web),
+                        "icon": "web" if len(web) == len(lines) else "satellite",
+                        "numbers": [min(numbers), max(numbers)] if numbers else None})
     return {"bouquets": out}
 
 

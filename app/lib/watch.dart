@@ -83,7 +83,14 @@ class WatchController extends ChangeNotifier {
   bool _hasPlayed = false, _closed = false, _away = false, _wanted = false;
   int _lastPosition = 0;
   final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start(), _sinceReady = Stopwatch();
-  Timer? _tick, _again, _epg, _refresh, _zap;
+  Timer? _tick, _again, _epg, _refresh, _zap, _pause;
+
+  /// The channel's number being typed, as on a television's remote; empty: none.
+  String typed = '';
+  int _typing = 0;
+
+  /// After the last digit, for this long, another one may come.
+  static const pause = Duration(milliseconds: 1500);
 
   Future<void> start() async {
     await relay.start();
@@ -162,6 +169,7 @@ class WatchController extends ChangeNotifier {
   }
 
   Future<void> openList(String file) async {
+    forgetNumber();
     list = file;
     entries = [];
     query = '';
@@ -197,6 +205,11 @@ class WatchController extends ChangeNotifier {
   }
 
   void play(Channel channel) {
+    forgetNumber();
+    _tune(channel);
+  }
+
+  void _tune(Channel channel) {
     current = channel;
     trace('play ${channel.name}, ${usedQuality.isEmpty ? 'as it is' : usedQuality}');
     now = channel.now;
@@ -213,6 +226,7 @@ class WatchController extends ChangeNotifier {
   void zap(int step) {
     final all = playable.toList();
     if (all.isEmpty) return;
+    forgetNumber();
     final at = all.indexWhere((c) => c.ref == current?.ref);
     final to = all[at < 0 ? 0 : (at + step) % all.length];
     current = to;
@@ -222,7 +236,64 @@ class WatchController extends ChangeNotifier {
     phase = Phase.tuning;
     _stopStream();
     _changed();
-    _zap = Timer(const Duration(milliseconds: 350), () => play(to));
+    _zap = Timer(const Duration(milliseconds: 350), () => _tune(to)); // a number may be being typed already
+  }
+
+  Channel? _numbered(int? number, Iterable<Entry> all) => all.whereType<Channel>().where((c) => c.available && c.number == number).firstOrNull;
+
+  /// The channel of the list that has the number typed so far.
+  Channel? get named => typed.isEmpty ? null : _numbered(int.parse(typed), entries);
+
+  void type(String digit) {
+    if (typed.isEmpty ? digit == '0' : typed.length > 4) return; // no channel has such a number
+    typed += digit;
+    _typing++;
+    _pause?.cancel();
+    _pause = Timer(pause, () => unawaited(goToNumber()));
+    _changed();
+  }
+
+  void forgetNumber() {
+    _typing++;
+    _pause?.cancel();
+    if (typed.isEmpty) return;
+    typed = '';
+    _changed();
+  }
+
+  /// Plays the channel whose number was typed: of this list, else of the one that has it. No such channel: nothing happens.
+  Future<void> goToNumber() async {
+    final number = int.tryParse(typed);
+    if (number == null) return;
+    forgetNumber();
+    final asked = _typing, here = _numbered(number, entries);
+    if (here != null) return _go(here);
+    for (final l in lists) {
+      if (!l.holds(number) || l.id == list && entries.isNotEmpty) continue;
+      final List<Entry> got;
+      try {
+        got = await api.channels(l.id);
+      } on ApiError catch (e) {
+        if (e.needsPerson) _shutOut(e.message);
+        return;
+      }
+      if (asked != _typing || _closed) return; // something else was chosen meanwhile
+      final channel = _numbered(number, got);
+      if (channel == null) continue;
+      list = l.id;
+      entries = got;
+      query = '';
+      trouble = null;
+      loadingList = false;
+      unawaited(settings.setString(_own('list'), list));
+      _changed();
+      return _go(channel);
+    }
+  }
+
+  /// The channel being watched isn't started again, unless it failed.
+  void _go(Channel channel) {
+    if (channel.ref != current?.ref || phase == Phase.failed || phase == Phase.idle) play(channel);
   }
 
   void setQuality(String id) {
@@ -426,7 +497,7 @@ class WatchController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    for (final t in [_tick, _again, _epg, _refresh, _zap]) {
+    for (final t in [_tick, _again, _epg, _refresh, _zap, _pause]) {
       t?.cancel();
     }
     relay.stop();

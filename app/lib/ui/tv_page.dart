@@ -9,6 +9,7 @@ import '../models.dart';
 import '../watch.dart';
 import 'log_panel.dart';
 import 'logo.dart';
+import 'number.dart';
 import 'stage.dart';
 import 'theme.dart';
 import 'window.dart';
@@ -21,6 +22,7 @@ enum _Column { lists, channels }
 /// both at once; Back twice leaves the app.
 /// In a language written from right to left, all of it is mirrored, left and right too.
 /// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
+/// Everywhere, a channel's number plays it, after a moment or with OK; Back forgets the number.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
   final WatchController watch;
@@ -96,6 +98,12 @@ class _TvPageState extends State<TvPage> {
     if (channel != _shown || watch.phase == Phase.playing && _phase == Phase.tuning) {
       if (channel != null) _say();
     }
+    if (_open != null && channel != null && channel != _shown && channel != _channel) {
+      // chosen by its number: the lists follow
+      _channel = channel;
+      _line = watch.lists.indexWhere((b) => b.id == watch.list).clamp(0, 1 << 30);
+      _follow(jump: true);
+    }
     _shown = channel;
     _phase = watch.phase;
     AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
@@ -137,6 +145,7 @@ class _TvPageState extends State<TvPage> {
 
   /// From the picture to the lists; from there out of the app, but not by one press too many.
   void _back() {
+    if (watch.typed.isNotEmpty) return watch.forgetNumber();
     if (_open == null) return _show(_Column.channels);
     _stay?.cancel();
     _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
@@ -218,7 +227,11 @@ class _TvPageState extends State<TvPage> {
     final key = e.logicalKey, again = e is KeyRepeatEvent;
     if (key == LogicalKeyboardKey.goBack) return KeyEventResult.ignored; // comes by PopScope
     if (_leaving) setState(_stop); // another key: staying
-    if (key == LogicalKeyboardKey.escape) {
+    if (digitOf(e) case final digit?) {
+      if (!again) watch.type(digit);
+    } else if (watch.typed.isNotEmpty && _ok.contains(key)) {
+      if (!again) unawaited(watch.goToNumber());
+    } else if (key == LogicalKeyboardKey.escape) {
       _back(); // on a computer
     } else if (_ok.contains(key)) {
       if (again) return KeyEventResult.handled; // held down since the screen before
@@ -285,6 +298,7 @@ class _TvPageState extends State<TvPage> {
                     child: Padding(padding: _edge, child: SizedBox(width: _open == null ? 480 : 250, child: LogPanel(watch, copy: false))),
                   ),
                 _panel(),
+                TypedNumber(watch),
                 if (_leaving) _goodbye(),
               ]),
             ),

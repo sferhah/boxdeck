@@ -216,6 +216,53 @@ void main() {
       expect(watch.shown.map((e) => e.name), ['One']);
     });
 
+    test('a number: of this list, else of the list that has it', () async {
+      box.stream = send;
+      await watch.start();
+      void type(String number) => number.split('').forEach(watch.type);
+      type('02');
+      expect((watch.typed, watch.named?.name), ('2', 'Two'));
+      await watch.goToNumber();
+      expect((watch.typed, watch.current?.name), ('', 'Two'));
+      await until(() => watch.phase == Phase.playing);
+      final streams = box.streams;
+      type('2'); // being watched: not started again
+      await watch.goToNumber();
+      expect(box.streams, streams);
+
+      ChannelList list(String id, List<int>? numbers) => ChannelList({'id': id, 'numbers': numbers});
+      watch
+        ..lists = [list('b.tv', [3, 9]), list('c.tv', null), list('a.tv', [1, 2])]
+        ..list = 'b.tv'
+        ..entries = [Channel({'ref': 'x', 'name': 'Three', 'available': true, 'number': 3}), Channel({'ref': 'y', 'name': 'Four', 'available': false, 'number': 4})];
+      box.asked.clear();
+      for (final none in ['4', '10', '99999']) {
+        type(none);
+        await watch.goToNumber();
+      }
+      expect((watch.list, watch.current?.name, box.asked.contains('/api/channels')), ('b.tv', 'Two', false));
+      type('1');
+      final going = watch.goToNumber();
+      watch.play(watch.playable.first); // chosen meanwhile: it stays
+      await going;
+      expect((watch.list, watch.current?.name), ('b.tv', 'Three'));
+      type('1');
+      await watch.goToNumber();
+      expect((watch.list, watch.current?.name, watch.settings.getString('list')), ('a.tv', 'One', 'a.tv'));
+    });
+
+    test('a number alone plays after a pause; another action forgets it', () async {
+      box.stream = send;
+      await watch.start();
+      watch
+        ..type('2')
+        ..zap(1);
+      expect((watch.typed, watch.current?.name), ('', 'One'));
+      watch.type('2'); // the channel before starts meanwhile
+      await until(() => watch.current?.name == 'Two');
+      expect(watch.typed, '');
+    });
+
     test('what a server can do is asked for', () async {
       box.stream = send;
       await watch.start();

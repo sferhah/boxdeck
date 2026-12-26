@@ -279,8 +279,8 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST plugins/backup/delete` | `{"backup":...}` deletes a backup |
 | `POST power` | `{"do":"restart"}` restarts the whole receiver; `"standby"`, `"wake"` |
 | `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |
-| `GET bouquets` | TV favourites lists that have at least one receivable channel |
-| `GET lists` | The same for the app: `id`, `name`, `channels`, `icon`; only their own for one who only watches. `GET channels?list=ID` then |
+| `GET bouquets` | TV favourites lists that have at least one receivable channel. `numbers`: the first and last number of its channels, or null if each list is numbered from 1 |
+| `GET lists` | The same for the app: `id`, `name`, `channels`, `icon`, `numbers`; only their own for one who only watches. `GET channels?list=ID` then |
 | (any error) | `{"error": "…"}`, in the first language of `Accept-Language` that BoxDeck has. Its own pages ask for English, and translate it into the one chosen there |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (its address, `picon/…`, or null) |
 | `GET epg?ref=REF` | Name, now and next of one channel |
@@ -440,7 +440,8 @@ to that tab on the next click):
 three columns: the favourites lists, the chosen list's channels, then the player. Click a list,
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a
 row of tabs, then the channels). Up/down
-arrows change channel. The page shows what's on now and next, and remembers the list, channel and
+arrows change channel, and so does its number, typed as on a remote: it shows on the picture, and the channel starts after a
+short pause, or with Enter (Esc forgets it). The page shows what's on now and next, and remembers the list, channel and
 quality: opened again, it resumes the last channel by itself (muted if the browser won't allow
 sound before a click; clicking the picture turns it on). The URL shows the list and channel
 (`watch#list=7-0-w-fav-algeria&ch=berbere-tv&id=1f4.3e8.2.e080000`, `id` being
@@ -474,7 +475,8 @@ directly (by `id`, else by name), and back/forward move between channels.
   the reason is in the Watch page's log. Detection and scans refuse to start (409) while a stream is open.
 
 - **Channel numbers** are the receiver's: on from one list to the next, or from 1 in each list if the
-  receiver is set to alternative numbering. The search box takes a number too.
+  receiver is set to alternative numbering. The search box takes a number too. A number typed on the page or in the app is
+  looked for in the list shown, then in the list that has it, which opens (with alternative numbering, only in the list shown).
 - **IPTV entries** of the favourites lists (a web address instead of a satellite channel) are listed and
   play too, in the page and in IPTV apps (`iptv.py`). The receiver passes the stream on as it is: no tuner, no
   encoder, and the TV keeps its channel. An "IPTV" badge marks these channels, and the lists that hold nothing else; beside the

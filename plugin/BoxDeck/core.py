@@ -850,14 +850,19 @@ class Controller(object):
                 entries.append((i, ref, desc))
         return title, lines, entries
 
+    @staticmethod
+    def numbered_apart() -> bool:
+        """Whether each list's numbers start at 1 (the "alternative numbering" setting)."""
+        try:
+            return bool(config.usage.alternative_number_mode.value)
+        except AttributeError:
+            return False
+
     def channel_numbers(self) -> dict[str, dict[int, int]]:
         """{list file: {line index of an entry: its number}}, as the receiver numbers the TV lists: on from one
         list to the next, every channel counting (those no longer broadcast too), the titles between them not.
         With the "alternative numbering" setting, each list starts at 1."""
-        try:
-            alone = bool(config.usage.alternative_number_mode.value)
-        except AttributeError:
-            alone = False
+        alone = self.numbered_apart()
         out: dict[str, dict[int, int]] = {}
         last = 0
 

@@ -360,7 +360,8 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "No such endpoint")
         lists = server.lists(user)
         if path == "lists":
-            return self._json({"lists": [{"id": k, "name": name, "channels": len(channels), "icon": "web" if k == "iptv" else "satellite"}
+            return self._json({"lists": [{"id": k, "name": name, "channels": len(channels), "icon": "web" if k == "iptv" else "satellite",
+                                             "numbers": [channels[0].number, channels[-1].number]}
                                             for k, (name, channels) in lists.items()]})
         if path == "channels":
             if query.get("list") not in lists:

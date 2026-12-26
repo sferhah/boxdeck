@@ -55,6 +55,10 @@
   video { width:100%; height:100%; background:#000; }
   #overlay { position:absolute; color:#d5dae2; font-size:15px; text-align:center; padding:10px 16px; margin:20px; pointer-events:none;
              background:rgba(0,0,0,.6); border-radius:8px; }  /* readable over the picture too */
+  #number { position:absolute; top:20px; inset-inline-end:20px; max-width:70%; padding:8px 18px 10px; border-radius:10px; background:rgba(18,22,28,.85);
+            text-align:end; pointer-events:none; z-index:1; }
+  #number b { display:block; font-size:44px; line-height:1.15; font-variant-numeric:tabular-nums; }
+  #number span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:16px; font-weight:600; }
   .info { padding:12px 16px; border-top:1px solid var(--line); display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
   /* one short row, so the channel list keeps its room on phones */
   #debug-panel:not([hidden]) { display:flex; gap:10px; align-items:flex-start; padding:6px 16px; border-top:1px solid var(--line); }
@@ -100,6 +104,7 @@
     <div class="stage">
       <video id="video" controls playsinline></video>
       <div id="overlay">Choose a channel</div>
+      <div id="number" hidden></div>
     </div>
     <div class="info">
       <div>
@@ -213,7 +218,10 @@ function renderBouquets() {
     btn.onclick = () => { if (b.file !== listFile) loadBouquet(b.file); };
     nav.append(btn);
   }
-  // bring the chosen list into view within the column only (scrollIntoView could scroll the page)
+  showChosen(nav);
+}
+// brings the chosen line into view within its column only (scrollIntoView could scroll the page)
+function showChosen(nav) {
   const sel = nav.querySelector('.sel');
   if (sel) {
     const n = nav.getBoundingClientRect(), s = sel.getBoundingClientRect();
@@ -341,6 +349,7 @@ function renderList() {
 }
 
 async function loadBouquet(file) {
+  forgetNumber();
   listFile = file;
   localStorage.setItem('ts.bouquet', file);
   renderBouquets();
@@ -372,6 +381,7 @@ async function showEpg() {
 }
 
 function play(it) {
+  forgetNumber();
   current = it;
   localStorage.setItem('ts.channel', it.ref);
   document.getElementById('ch-name').textContent = isolate(it.name);
@@ -501,6 +511,55 @@ video.addEventListener('waiting', () => { if (current && !errored) setOverlay(T`
 
 document.getElementById('search').addEventListener('input', renderList);
 document.getElementById('quality').addEventListener('change', e => { localStorage.setItem('ts.quality', e.target.value); if (current) play(current); });
+
+// A channel's number, typed as on a remote: shown on the picture; the channel starts after a short pause, or with Enter.
+let typed = '', typedTimer = null, asked = 0;
+const numbered = n => all => all.find(i => i.type === 'channel' && i.available && i.number === n);
+function forgetNumber() {
+  typed = ''; asked++;
+  clearTimeout(typedTimer);
+  document.getElementById('number').hidden = true;
+}
+function typeDigit(d) {
+  if (typed ? typed.length > 4 : d === '0') return;  // no channel has such a number
+  typed += d; asked++;
+  const box = document.getElementById('number'), it = numbered(+typed)(items);
+  box.replaceChildren(Object.assign(document.createElement('b'), { dir: 'ltr', textContent: typed }));
+  if (it) box.append(Object.assign(document.createElement('span'), { dir: 'auto', textContent: it.name }));
+  box.hidden = false;
+  clearTimeout(typedTimer);
+  typedTimer = setTimeout(goNumber, 1500);
+}
+// In the list shown first, then in the one that has it: the receiver says which numbers each list holds.
+async function goNumber() {
+  const n = +typed, find = numbered(n);
+  forgetNumber();
+  const mine = asked;
+  let it = find(items);
+  if (!it) for (const b of bouquets) {
+    if (b.file === listFile || !b.numbers || n < b.numbers[0] || n > b.numbers[1]) continue;
+    let d;
+    try { d = await api('channels?bouquet=' + encodeURIComponent(b.file)); } catch (e) { return; }
+    if (mine !== asked) return;  // something else was chosen meanwhile
+    if (!(it = find(d.items))) continue;
+    listFile = b.file; items = d.items;
+    localStorage.setItem('ts.bouquet', b.file);
+    document.getElementById('search').value = '';
+    renderBouquets();
+    break;
+  }
+  if (!it) return;
+  if (current && current.ref === it.ref && !errored) { renderList(); setHash(); } else play(it);  // already watched: not started again
+  showChosen(document.getElementById('list'));
+}
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest('input, select, textarea')) return;
+  // on a French keyboard the digits need Shift, and others have digits of their own: the key's place then
+  const d = /^[0-9]$/.test(e.key) ? e.key : (/^Digit([0-9])$/.exec(e.code) || [])[1];
+  if (d) { e.preventDefault(); if (!e.repeat) typeDigit(d); }
+  else if (typed && e.key === 'Enter') { e.preventDefault(); goNumber(); }
+  else if (typed && e.key === 'Escape') { e.preventDefault(); forgetNumber(); }
+});
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || !current) return;
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

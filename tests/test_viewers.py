@@ -58,8 +58,8 @@ class Viewers(unittest.TestCase):
 
     def test_everything_without_a_user(self):
         self.assertEqual(self.ask("GET", "api/lists", client="192.168.52.10")[1]["lists"], [
-            {"id": "userbouquet.kids.tv", "name": "Kids", "channels": 1, "icon": "satellite"},
-            {"id": "userbouquet.all.tv", "name": "All", "channels": 2, "icon": "satellite"}])
+            {"id": "userbouquet.kids.tv", "name": "Kids", "channels": 1, "icon": "satellite", "numbers": [1, 1]},
+            {"id": "userbouquet.all.tv", "name": "All", "channels": 2, "icon": "satellite", "numbers": [2, 3]}])
 
     def test_nothing_else_wherever_they_are(self):
         me = self.cookies()

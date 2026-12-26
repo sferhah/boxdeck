@@ -16,7 +16,7 @@ In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS.
 
 A click on a channel plays it. On a computer the picture fills the window, as on a television, and the lists are over it: a second
 click on the channel, a click on the picture or Esc puts them away; a click, Left or Enter brings them back. Without them, up and
-down change the channel. F or a double click is the full screen. The window has no bar
+down change the channel. A channel's number, typed at any time but in the search, plays it after a short pause, or with Enter; Esc forgets it. F or a double click is the full screen. The window has no bar
 of its own: its buttons come over the picture with the mouse, and its top, or the lists' titles, move it. On a phone or a tablet, the second click is the full screen.
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back.
@@ -31,6 +31,7 @@ It starts in the lists, over the last channel's picture:
 | Left | Shows the channels | From the channels to the lists |
 | Right | What is on now | From the lists to the channels; there, plays the channel in full screen |
 | CH+, CH- | Next, previous channel | A page up, down |
+| 0 to 9 | The channel with that number, after a short pause or with OK; Back forgets it | The same |
 | Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |
 
 The quality, another user or server, and the log are under the lists.

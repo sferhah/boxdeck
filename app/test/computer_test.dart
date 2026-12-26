@@ -3,6 +3,7 @@ import 'package:boxdeck_app/api.dart';
 import 'package:boxdeck_app/logins.dart';
 import 'package:boxdeck_app/models.dart';
 import 'package:boxdeck_app/ui/lists.dart';
+import 'package:boxdeck_app/ui/number.dart';
 import 'package:boxdeck_app/ui/stage.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/watch_page.dart';
@@ -104,6 +105,43 @@ void main() {
     expect(lists(tester), false);
     await press(tester, LogicalKeyboardKey.enter);
     expect((watch.did.length, lists(tester)), (2, true));
+    await end(tester);
+  }, variant: windows);
+
+  testWidgets('a number changes the channel: typed over the picture, played after a pause or with Enter', (tester) async {
+    await show(tester);
+    Future<void> type(List<LogicalKeyboardKey> keys) async {
+      for (final k in keys) {
+        await tester.sendKeyEvent(k);
+      }
+      await tester.pump();
+    }
+
+    await type([LogicalKeyboardKey.digit1, LogicalKeyboardKey.numpad2]);
+    expect(find.descendant(of: find.byType(TypedNumber), matching: find.text('12')), findsOneWidget);
+    expect(find.descendant(of: find.byType(TypedNumber), matching: find.text('Channel 12')), findsOneWidget);
+    expect(watch.did, isEmpty);
+    await tester.pump(WatchController.pause);
+    expect((watch.did.join(', '), watch.typed), ('play Channel 12', ''));
+
+    // the lists have the keyboard: Enter is the number's, not theirs
+    await press(tester, LogicalKeyboardKey.escape);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(lists(tester), true);
+    await type([LogicalKeyboardKey.digit7, LogicalKeyboardKey.enter]);
+    expect((watch.did.last, watch.did.length, lists(tester)), ('play Channel 7', 2, true));
+    await type([LogicalKeyboardKey.digit9, LogicalKeyboardKey.escape]);
+    await settle(tester);
+    expect((watch.typed, lists(tester)), ('', true));
+
+    // a French keyboard
+    expect(digitOf(const KeyDownEvent(physicalKey: PhysicalKeyboardKey.digit1, logicalKey: LogicalKeyboardKey.ampersand, timeStamp: Duration.zero)), '1');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.byType(TextField));
+    await type([LogicalKeyboardKey.digit1]); // the search's
+    expect((watch.typed, watch.did.length), ('', 2));
     await end(tester);
   }, variant: windows);
 

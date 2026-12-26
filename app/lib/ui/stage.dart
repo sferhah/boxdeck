@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 import '../watch.dart';
 import 'logo.dart';
+import 'number.dart';
 import 'theme.dart';
 import 'window.dart';
 
@@ -117,6 +118,7 @@ class _StageState extends State<Stage> {
           ),
           // not inside the picture's clicks: its buttons would wait for a second one
           if (widget.over != null && !widget.full) PositionedDirectional(top: 0, start: widget.over, end: 0, child: _top()),
+          TypedNumber(watch),
         ]),
       );
 

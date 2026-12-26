@@ -121,7 +121,7 @@ class Lists(Base):
     def test_a_list_shows_them_without_their_address(self):
         r = entry("http://user:secret@tv.example/live", "Arte")
         self.box.favourites("userbouquet.web.tv", "Web", [r])
-        self.assertEqual(watch.bouquets()["bouquets"], [{"file": "userbouquet.web.tv", "name": "Web", "channels": 1, "iptv": 1, "icon": "web"}])
+        self.assertEqual(watch.bouquets()["bouquets"], [{"file": "userbouquet.web.tv", "name": "Web", "channels": 1, "iptv": 1, "icon": "web", "numbers": [1, 1]}])
         data = watch.channels("userbouquet.web.tv")
         self.assertNotIn("secret", json.dumps(data))
         self.assertNotIn("tv.example", json.dumps(data))
@@ -175,8 +175,10 @@ class Numbers(Base):
             return [(i["name"], i["number"]) for i in watch.channels(f)["items"] if i["type"] == "channel" and i["available"]]
         self.assertEqual(numbers("userbouquet.a.tv"), [("FRANCE 2", 2)])
         self.assertEqual(numbers("userbouquet.b.tv"), [("FRANCE 2", 4), ("Web TV", 5)])
+        self.assertEqual([b["numbers"] for b in watch.bouquets()["bouquets"]], [[2, 2], [4, 5]])  # of those that can be watched
         with mock.patch.object(core.config, "usage", types.SimpleNamespace(alternative_number_mode=types.SimpleNamespace(value=True)), create=True):
             self.assertEqual(numbers("userbouquet.b.tv"), [("FRANCE 2", 2), ("Web TV", 3)])
+            self.assertEqual([b["numbers"] for b in watch.bouquets()["bouquets"]], [None, None])  # a number names one in each
 
 
 class Proxy(Base):

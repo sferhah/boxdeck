@@ -127,6 +127,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Only tuner A is cabled, through a DiSEqC switch: port A Nilesat 7°W (setting 3530), port D Astra
   19.2°E (192), B and C nothing (3601). Tuner B is "not configured". OpenWebif's "Zap before
   streaming" is on.
+- It numbers each list from 1 (alternative numbering, seen 2026-12-26), so a channel number typed on `/watch` or in the app stays in the list shown;
+  the jump to another list can only be tried with `tools/testserver.py`, or by changing that setting.
 - Backups of the original settings on the box: `/home/root/settings.before-tuner-test`,
   `lamedb.before-tuner-test`, `lamedb5.before-tuner-test` (same folder).
 - Nilesat scan on 2026-12-21: 59 transponders, ~800 channels. The preset "7,0W - Fav Nilesat Mix"

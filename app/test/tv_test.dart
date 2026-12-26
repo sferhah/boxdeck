@@ -3,6 +3,7 @@ import 'package:boxdeck_app/api.dart';
 import 'package:boxdeck_app/logins.dart';
 import 'package:boxdeck_app/models.dart';
 import 'package:boxdeck_app/ui/connect_page.dart';
+import 'package:boxdeck_app/ui/number.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/tv_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
@@ -116,6 +117,29 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowUp);
     await press(tester, LogicalKeyboardKey.channelUp);
     expect(watch.did, ['zap 1', 'zap -1', 'zap 1']);
+    await end(tester);
+  });
+
+  testWidgets('the number keys: after a pause or with OK; Back forgets them; the lists follow', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.digit2);
+    await press(tester, LogicalKeyboardKey.digit5);
+    expect(find.descendant(of: find.byType(TypedNumber), matching: find.text('25')), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.select);
+    expect((watch.did.join(', '), open(tester)), ('play Channel 25', false));
+    await press(tester, LogicalKeyboardKey.digit3);
+    await tester.binding.handlePopRoute();
+    await tester.pump(WatchController.pause);
+    expect((watch.typed, watch.did.length, open(tester)), ('', 1, false));
+
+    await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.digit4);
+    await tester.pump(WatchController.pause);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect((watch.did.last, open(tester)), ('play Channel 4', true));
+    await press(tester, LogicalKeyboardKey.arrowDown); // from there
+    await press(tester, LogicalKeyboardKey.select);
+    expect(watch.did.last, 'play Channel 5');
     await end(tester);
   });
 

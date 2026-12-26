@@ -9,6 +9,7 @@ import '../logins.dart';
 import '../watch.dart';
 import 'lists.dart';
 import 'log_panel.dart';
+import 'number.dart';
 import 'stage.dart';
 import 'theme.dart';
 import 'window.dart';
@@ -41,12 +42,14 @@ class _WatchPageState extends State<WatchPage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
+    FocusManager.instance.addEarlyKeyEventHandler(_number);
     watch.addListener(_changed);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    FocusManager.instance.removeEarlyKeyEventHandler(_number);
     watch.removeListener(_changed);
     _search.dispose();
     AppWindow.setAwake(false);
@@ -90,13 +93,33 @@ class _WatchPageState extends State<WatchPage> {
     _full ? unawaited(_setFull(false)) : _setOver(true);
   }
 
+  static final _enter = {LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter};
+
+  bool _numberKey(KeyEvent e) =>
+      !_search.hasFocus && (digitOf(e) != null || watch.typed.isNotEmpty && (_enter.contains(e.logicalKey) || e.logicalKey == LogicalKeyboardKey.escape));
+
+  /// A channel's number, Enter to go there at once, Esc to forget it. Before the lists get the key: Enter would choose there.
+  KeyEventResult _number(KeyEvent e) {
+    if (e is KeyUpEvent || !_numberKey(e)) return KeyEventResult.ignored;
+    if (e is KeyRepeatEvent) return KeyEventResult.handled;
+    final digit = digitOf(e);
+    if (digit != null) {
+      watch.type(digit);
+    } else if (_enter.contains(e.logicalKey)) {
+      unawaited(watch.goToNumber());
+    } else {
+      watch.forgetNumber();
+    }
+    return KeyEventResult.handled;
+  }
+
   /// The keys that work everywhere but in the search. Arrows and Enter move in the lists; where there are
   /// none, up and down change the channel, left and Enter bring them.
   bool _key(KeyEvent e) {
-    if (e is KeyUpEvent) return false;
+    if (e is KeyUpEvent || _numberKey(e)) return false; // a number's: comes to _number next
     final key = e.logicalKey, typing = _search.hasFocus;
     if (key == LogicalKeyboardKey.escape) return e is KeyRepeatEvent ? true : _did(_escape);
-    if (!touch && _bare && (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft) || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
+    if (!touch && _bare && (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft) || _enter.contains(key))) {
       return e is KeyRepeatEvent ? true : _did(() => _setOver(true));
     }
     if (key == LogicalKeyboardKey.pageDown || _bare && key == LogicalKeyboardKey.arrowDown) return _did(() => watch.zap(1));
