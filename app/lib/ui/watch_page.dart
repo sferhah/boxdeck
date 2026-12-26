@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n.dart';
 import '../logins.dart';
 import '../watch.dart';
 import 'lists.dart';
@@ -95,7 +96,7 @@ class _WatchPageState extends State<WatchPage> {
     if (e is KeyUpEvent) return false;
     final key = e.logicalKey, typing = _search.hasFocus;
     if (key == LogicalKeyboardKey.escape) return e is KeyRepeatEvent ? true : _did(_escape);
-    if (!touch && _bare && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
+    if (!touch && _bare && (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft) || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
       return e is KeyRepeatEvent ? true : _did(() => _setOver(true));
     }
     if (key == LogicalKeyboardKey.pageDown || _bare && key == LogicalKeyboardKey.arrowDown) return _did(() => watch.zap(1));
@@ -167,11 +168,11 @@ class _WatchPageState extends State<WatchPage> {
           onLists: () => _setOver(!_over),
           choice: watch.current != null && watch.choosesQuality ? _Qualities(watch) : null),
       if (watch.showLog)
-        Positioned(top: WindowBar.height, right: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
-      AnimatedPositioned(
+        PositionedDirectional(top: WindowBar.height, end: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
+      AnimatedPositionedDirectional(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
-        left: _over ? 0 : -panels,
+        start: _over ? 0 : -panels,
         top: 0,
         bottom: 0,
         width: panels,
@@ -241,7 +242,7 @@ class _Qualities extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           for (final q in watch.choices)
             Tooltip(
-              message: 'Quality: ${q.label}',
+              message: tr('Quality: {0}', [q.label]),
               child: Material(
                 color: q.id == watch.usedQuality ? Look.accent : Colors.transparent,
                 borderRadius: BorderRadius.circular(8),

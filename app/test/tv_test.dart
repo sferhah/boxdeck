@@ -289,5 +289,12 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     expect(writing(), false);
     expect(field(2).focusNode.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.arrowRight); // the button beside it shows the password
+    await press(tester, LogicalKeyboardKey.select);
+    expect(field(2).obscureText, false);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(field(2).focusNode.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.arrowDown); // not through the button
+    expect(Focus.of(tester.element(find.text('Connect'))).hasFocus, true);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

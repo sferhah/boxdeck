@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n.dart';
 import '../watch.dart';
 import 'logo.dart';
 import 'theme.dart';
@@ -54,7 +55,7 @@ class _StageState extends State<Stage> {
   }
 
   bool get _onTop =>
-      widget.over != null && !widget.full && AppWindow.mouseIn(Rect.fromLTRB(widget.over!, 0, context.size!.width, WindowBar.height));
+      widget.over != null && !widget.full && AppWindow.mouseIn(Rect.fromLTWH(rtl ? 0 : widget.over!, 0, context.size!.width - widget.over!, WindowBar.height));
 
   void _exit() {
     if (widget.full) return;
@@ -102,7 +103,7 @@ class _StageState extends State<Stage> {
               color: Colors.black,
               child: Stack(fit: StackFit.expand, children: [
                 watch.engine.view(),
-                Padding(padding: EdgeInsets.only(left: widget.over ?? 0), child: StageStatus(watch)),
+                Padding(padding: EdgeInsetsDirectional.only(start: widget.over ?? 0), child: StageStatus(watch)),
                 IgnorePointer(
                   ignoring: !_controls,
                   child: AnimatedOpacity(
@@ -115,7 +116,7 @@ class _StageState extends State<Stage> {
             ),
           ),
           // not inside the picture's clicks: its buttons would wait for a second one
-          if (widget.over != null && !widget.full) Positioned(top: 0, left: widget.over, right: 0, child: _top()),
+          if (widget.over != null && !widget.full) PositionedDirectional(top: 0, start: widget.over, end: 0, child: _top()),
         ]),
       );
 
@@ -134,8 +135,8 @@ class _StageState extends State<Stage> {
 
   Widget _bar(BuildContext context) => Container(
         // beside a phone's camera, not under it
-        padding: EdgeInsets.fromLTRB((widget.over ?? 0) + (widget.alone ? 36 : 16), 60, widget.alone ? 28 : 10, widget.alone ? 26 : 8) +
-            (widget.full ? MediaQuery.paddingOf(context).copyWith(top: 0) : EdgeInsets.zero),
+        padding: EdgeInsetsDirectional.fromSTEB((widget.over ?? 0) + (widget.alone ? 36 : 16), 60, widget.alone ? 28 : 10, widget.alone ? 26 : 8)
+            .add(widget.full ? MediaQuery.paddingOf(context).copyWith(top: 0) : EdgeInsets.zero),
         decoration: const BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
         child: LayoutBuilder(builder: (_, size) {
@@ -150,7 +151,7 @@ class _StageState extends State<Stage> {
           return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             if (widget.alone) Expanded(child: NowPlaying(watch, big: true)) else const Spacer(),
             const SizedBox(width: 16),
-            if (choice != null) Padding(padding: const EdgeInsets.only(right: 12), child: choice),
+            if (choice != null) Padding(padding: const EdgeInsetsDirectional.only(end: 12), child: choice),
             buttons,
           ]);
         }),
@@ -158,12 +159,12 @@ class _StageState extends State<Stage> {
 
   List<Widget> _buttons() => [
           if (widget.onLists != null)
-            IconButton(onPressed: widget.onLists, tooltip: widget.over == 0 ? 'Channels (←)' : 'Hide the channels (Esc)', icon: const Icon(Icons.menu_rounded)),
-          IconButton(onPressed: () => watch.zap(-1), tooltip: 'Previous channel (Page Up)', icon: const Icon(Icons.keyboard_arrow_up_rounded)),
-          IconButton(onPressed: () => watch.zap(1), tooltip: 'Next channel (Page Down)', icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+            IconButton(onPressed: widget.onLists, tooltip: widget.over == 0 ? tr('Channels (←)') : tr('Hide the channels (Esc)'), icon: const Icon(Icons.menu_rounded)),
+          IconButton(onPressed: () => watch.zap(-1), tooltip: tr('Previous channel (Page Up)'), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
+          IconButton(onPressed: () => watch.zap(1), tooltip: tr('Next channel (Page Down)'), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
           IconButton(
               onPressed: watch.toggleMute,
-              tooltip: watch.muted ? 'Sound on (M)' : 'Sound off (M)',
+              tooltip: watch.muted ? tr('Sound on (M)') : tr('Sound off (M)'),
               icon: Icon(watch.muted || watch.volume == 0
                   ? Icons.volume_off_rounded
                   : watch.volume < .5
@@ -191,7 +192,7 @@ class _StageState extends State<Stage> {
           ),
           IconButton(
               onPressed: widget.onFull,
-              tooltip: widget.full ? 'Leave full screen (Esc)' : 'Full screen (F)',
+              tooltip: widget.full ? tr('Leave full screen (Esc)') : tr('Full screen (F)'),
               icon: Icon(widget.full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded)),
         ];
 }
@@ -211,12 +212,12 @@ class StageStatus extends StatelessWidget {
       Phase.idle => watch.trouble != null
           ? !watch.api.abilities.understood
               ? _box(const Icon(Icons.system_update_rounded, size: 40, color: Look.accent), watch.trouble!, null)
-              : _box(const _Spinner(), watch.trouble!, 'Trying again until it answers')
-          : _box(const Icon(Icons.live_tv_rounded, size: 40, color: Look.faint), 'Choose a channel', null),
-      Phase.tuning => _box(const _Spinner(), channel?.title ?? '', reason == null ? 'Tuning…' : '$reason\nTrying again…'),
-      Phase.reconnecting => _box(const _Spinner(), 'Reconnecting…', reason),
-      Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', remote ? '$reason\nPress OK to try again' : reason,
-          button: remote ? null : FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Try again'))),
+              : _box(const _Spinner(), watch.trouble!, tr('Trying again until it answers'))
+          : _box(const Icon(Icons.live_tv_rounded, size: 40, color: Look.faint), tr('Choose a channel'), null),
+      Phase.tuning => _box(const _Spinner(), channel?.title ?? '', reason == null ? tr('Tuning…') : '$reason\n${tr('Trying again…')}'),
+      Phase.reconnecting => _box(const _Spinner(), tr('Reconnecting…'), reason),
+      Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', remote ? '$reason\n${tr('Press OK to try again')}' : reason,
+          button: remote ? null : FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: Text(tr('Try again')))),
       Phase.playing => null,
     };
     if (body == null) {
@@ -304,14 +305,14 @@ class NowPlaying extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             if (c.number != null)
-              Padding(padding: const EdgeInsets.only(right: 9), child: Text('${c.number}', style: TextStyle(fontSize: big ? 20 : 17, color: Look.muted))),
+              Padding(padding: const EdgeInsetsDirectional.only(end: 9), child: Text('${c.number}', style: TextStyle(fontSize: big ? 20 : 17, color: Look.muted))),
             Flexible(child: Line(c.title, style: TextStyle(fontSize: big ? 24 : small ? 16.5 : 19, fontWeight: FontWeight.w700, height: 1.25))),
             const SizedBox(width: 10),
             if (c.badge case final badge?) SourceBadge(badge, c.icon),
           ]),
           const SizedBox(height: 4),
           if (now == null)
-            const Text('No programme information', style: TextStyle(fontSize: 13, color: Look.faint))
+            Text(tr('No programme information'), style: const TextStyle(fontSize: 13, color: Look.faint))
           else ...[
             Line(now.title, style: TextStyle(fontSize: big ? 16 : 14.5, color: const Color(0xFFD5DAE2))),
             const SizedBox(height: 7),
@@ -323,7 +324,7 @@ class NowPlaying extends StatelessWidget {
               Text(clock(now.end), style: _small),
               if (next != null && !small) ...[
                 const SizedBox(width: 22),
-                Text('Next ${clock(next.begin)}  ', style: _small),
+                Text('${tr('Next {0}', [clock(next.begin)])}  ', style: _small),
                 Flexible(child: Line(next.title, style: _small)),
               ],
             ]),

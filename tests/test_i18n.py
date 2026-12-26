@@ -35,6 +35,21 @@ class Catalogues(unittest.TestCase):
             with self.subTest(lang):
                 self.assertEqual([p for p in texts.problems(lang) if lang not in waiting or " missing: " not in p], [])
 
+    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, "app")), "app/ isn't here (on a receiver)")
+    def test_the_apps_texts(self):
+        """The same for the app: python tools/i18n.py --app lists them. Its Kabyle waits while the file has no name."""
+        with mock.patch.multiple(texts, LANG_DIR=os.path.join(texts.APP, "lang"), PARTS=("texts",)):
+            for lang in texts.languages():
+                with self.subTest(lang):
+                    waiting = not texts.load(lang)["name"]
+                    self.assertEqual([p for p in texts.problems(lang) if not waiting or " missing: " not in p], [])
+            self.assertEqual(texts.languages(), sorted(i18n.names()))
+        for path in texts.glob.glob(os.path.join(texts.APP, "lib", "**", "*.dart"), recursive=True):
+            with open(path, encoding="utf-8") as f:
+                src = f.read()
+            self.assertEqual(re.findall(r"(?:Text|tooltip:|message:|hintText:|title:|ApiError)\s*\(?'(?!BoxDeck TV|Not an address)[A-Z][^']*", src), [], path)  # without tr()
+            self.assertEqual(re.findall(r"(?<!String )\btr\((?!\s*')[^)]*", src), [], path)  # the tool finds only plain strings
+
     def test_the_menu_offers_the_files_that_have_a_name(self):
         self.assertEqual(i18n.names(), {**i18n.names(), "de": "Deutsch", "fr": "Français", "kab": "Taqbaylit", "ar": "العربية", "es": "Español",
                                           "it": "Italiano", "nl": "Nederlands", "pl": "Polski", "ru": "Русский", "tr": "Türkçe"})

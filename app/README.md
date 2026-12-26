@@ -10,6 +10,9 @@ In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
 - `lib/ui/`: the screens.
+- `lib/i18n.dart`, `lang/`: the texts, in the first of the device's languages that is there (one file each; the English text is the key). In
+  the code, `tr('A whole sentence with {0}', [value])`. `python ../tools/i18n.py --app` says what is missing, and with `--export` or
+  `--import` a sheet for Excel. A file whose `"name"` is empty isn't finished: it isn't used. Arabic mirrors the screens and the arrows.
 
 A click on a channel plays it. On a computer the picture fills the window, as on a television, and the lists are over it: a second
 click on the channel, a click on the picture or Esc puts them away; a click, Left or Enter brings them back. Without them, up and

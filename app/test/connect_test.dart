@@ -175,6 +175,23 @@ void main() {
     expect((connected, logins.saved), (1, null));
   });
 
+  testWidgets('the password can be shown, once it can be typed', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final logins = _Logins(await SharedPreferences.getInstance(), open: true);
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    bool hidden() => tester.widget<TextField>(find.byType(TextField).last).obscureText;
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.visibility_rounded)).onPressed, null);
+    await address(tester, '192.168.1.20');
+    await tester.enterText(find.byType(TextField).last, 'right');
+    expect(hidden(), true);
+    await tester.tap(find.byTooltip('Show the password'));
+    await tester.pump();
+    expect((hidden(), tester.widget<TextField>(find.byType(TextField).last).controller!.text), (false, 'right'));
+    await tester.tap(find.byTooltip('Hide the password'));
+    await tester.pump();
+    expect(hidden(), true);
+  });
+
   testWidgets('the server is found: its address is filled in, unless one is typed', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());

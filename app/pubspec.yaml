@@ -1,5 +1,5 @@
 name: boxdeck_app
-description: Watch the receiver's channels, without a browser. The receiver needs the BoxDeck plugin.
+description: Watch the channels of a server (docs/PROTOCOL.md), such as a receiver with the BoxDeck plugin.
 publish_to: none
 version: 0.1.0
 
@@ -28,3 +28,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - lang/

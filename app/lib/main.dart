@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'i18n.dart';
 import 'logins.dart';
 import 'players/engine.dart';
 import 'ui/connect_page.dart';
@@ -37,6 +38,8 @@ Future<void> main(List<String> args) async {
     trace('error: $e\n$stack');
     return true;
   };
+  await loadTexts();
+  trace('in $language');
   tv = args.contains('--tv') || await AppWindow.isTv();
   if (tv) {
     trace('a television');
@@ -62,7 +65,7 @@ class BoxDeckApp extends StatefulWidget {
   State<BoxDeckApp> createState() => _BoxDeckAppState();
 }
 
-class _BoxDeckAppState extends State<BoxDeckApp> {
+class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
   WatchController? _watch;
   Place? _place, _again;
   AppLifecycleListener? _life;
@@ -70,6 +73,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // a computer's window plays on when it is minimised
     if (touch) _life = AppLifecycleListener(onHide: () => _watch?.leave(), onShow: () => _watch?.comeBack());
     final given = widget.server == null ? null : Place.read(widget.server!);
@@ -77,8 +81,13 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
     if (place != null) _start(place);
   }
 
+  /// Another language was chosen in the system's settings.
+  @override
+  void didChangeLocales(List<Locale>? locales) => unawaited(loadTexts().then((changed) => changed && mounted ? setState(() {}) : null));
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _life?.dispose();
     super.dispose();
   }
@@ -116,7 +125,13 @@ class _BoxDeckAppState extends State<BoxDeckApp> {
   @override
   Widget build(BuildContext context) {
     final watch = _watch;
+    // Flutter's own words (Copy, Paste) and the direction; it has no Kabyle
+    final locale = Locale(language == 'kab' ? 'fr' : language);
     return MaterialApp(
+      key: ValueKey(language),
+      locale: locale,
+      supportedLocales: [locale],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: 'BoxDeck TV',
       debugShowCheckedModeBanner: false,
       theme: Look.theme(tv: tv),

@@ -5,6 +5,7 @@ languages in plugin/BoxDeck/lang/.
   python tools/i18n.py --new kab    writes (or completes) lang/kab.json, with "" for each text to fill in
   python tools/i18n.py --export texts.csv kab    every language side by side, for Excel (kab: a new one to add)
   python tools/i18n.py --import texts.csv        brings the sheet back into lang/; nothing is written if it has a mistake
+  python tools/i18n.py --app ...    any of these for the app's own texts, in app/lang/ (the tr('...') of app/lib)
 
 "name" is what the pages' menu shows ("Français"): the language is offered once it is filled in.
 
@@ -27,6 +28,8 @@ from typing import Any
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = os.path.join(ROOT, "plugin", "BoxDeck")
 LANG_DIR = os.path.join(PLUGIN, "lang")
+APP = os.path.join(ROOT, "app")
+PARTS: tuple[str, ...] = ("page", "box")  # of a language's file; the app's has only "texts"
 PAGES = ("index.html", "watch.html", "remote.html", "login.html")
 ATTRS = ("placeholder", "title", "aria-label", "alt")
 RAW = ("script", "style", "code", "pre", "title")  # their content isn't walked (titles are set by the scripts)
@@ -218,14 +221,29 @@ def box_texts() -> set[str]:
 
 # ---------------------------------------------------------------- the languages
 
+def app_texts() -> set[str]:
+    out: set[str] = set()
+    for path in glob.glob(os.path.join(APP, "lib", "**", "*.dart"), recursive=True):
+        with open(path, encoding="utf-8") as f:
+            out |= {_unescape(x) for x in re.findall(r"\btr\(\s*'((?:\\.|[^'\\])*)'", f.read())}
+    return out
+
+
+def for_app() -> None:
+    global LANG_DIR, PARTS
+    LANG_DIR, PARTS = os.path.join(APP, "lang"), ("texts",)
+
+
 def expected() -> dict[str, set[str]]:
+    if PARTS == ("texts",):
+        return {"texts": app_texts()}
     return {"page": page_texts(), "box": box_texts()}
 
 
 def load(lang: str) -> dict[str, Any]:
     path = os.path.join(LANG_DIR, lang + ".json")
     if not os.path.exists(path):
-        return {"name": "", "page": {}, "box": {}}
+        return {"name": "", **{part: {} for part in PARTS}}
     with open(path, encoding="utf-8-sig") as f:
         data: dict[str, Any] = json.load(f)
     return data
@@ -234,7 +252,7 @@ def load(lang: str) -> dict[str, Any]:
 def save(lang: str, data: dict[str, Any]) -> None:
     os.makedirs(LANG_DIR, exist_ok=True)
     with open(os.path.join(LANG_DIR, lang + ".json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"name": data.get("name", ""), **{part: dict(sorted(data[part].items())) for part in ("page", "box")}}, f, ensure_ascii=False, indent=1)
+        json.dump({"name": data.get("name", ""), **{part: dict(sorted(data[part].items())) for part in PARTS}}, f, ensure_ascii=False, indent=1)
         f.write("\n")
 
 
@@ -346,6 +364,9 @@ def import_csv(path: str) -> list[str]:
 
 
 def main() -> int:
+    if "--app" in sys.argv:
+        sys.argv.remove("--app")
+        for_app()
     if sys.argv[1:2] in (["--export"], ["--import"]) and len(sys.argv) > 2:
         try:
             if sys.argv[1] == "--export":

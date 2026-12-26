@@ -1,6 +1,8 @@
 /// What BoxDeck's API answers, as the app uses it.
 library;
 
+import 'i18n.dart';
+
 typedef Json = Map<String, dynamic>;
 
 /// What the server says it is and can do (docs/PROTOCOL.md).
@@ -109,7 +111,7 @@ class Channel extends Entry {
 class Quality {
   Quality(Json j) : this._(j['id'] as String, j['label'] as String? ?? '');
   const Quality._(this.id, this.label);
-  static const original = Quality._('raw', 'Original');
+  static Quality get original => Quality._('raw', tr('Original'));
   final String id, label;
 }
 

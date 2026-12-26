@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n.dart';
+
 /// The page's colours (web/watch.html), a little deeper so the picture stands out.
 abstract final class Look {
   static const back = Color(0xFF0B0E12), panel = Color(0xFF12161C), raised = Color(0xFF1A1F27), hover = Color(0xFF20262F);
@@ -50,7 +52,7 @@ TextDirection directionOf(String text) {
   return TextDirection.ltr;
 }
 
-/// One line of text in its own direction, always on the left of its place.
+/// One line of text in its own direction, always on the side where the screen's lines start.
 class Line extends StatelessWidget {
   const Line(this.text, {super.key, this.style});
   final String text;
@@ -61,7 +63,7 @@ class Line extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textDirection: directionOf(text),
-      textAlign: TextAlign.left,
+      textAlign: rtl ? TextAlign.right : TextAlign.left,
       style: style);
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n.dart';
 import '../logins.dart';
 import '../models.dart';
 import '../watch.dart';
@@ -18,6 +19,7 @@ enum _Column { lists, channels }
 ///
 /// In the lists, where it starts: the arrows move, OK plays a channel, and once more puts the lists away; right does
 /// both at once; Back twice leaves the app.
+/// In a language written from right to left, all of it is mirrored, left and right too.
 /// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
@@ -56,8 +58,8 @@ class _TvPageState extends State<TvPage> {
 
   List<({IconData icon, String Function() text, VoidCallback run})> get _options => [
     if (watch.choosesQuality) (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
-    (icon: Icons.swap_horiz_rounded, text: () => 'Another user or server', run: widget.onSwitch),
-    (icon: Icons.article_outlined, text: () => watch.showLog ? 'Hide the log' : 'Show the log', run: watch.toggleLog),
+    (icon: Icons.swap_horiz_rounded, text: () => tr('Another user or server'), run: widget.onSwitch),
+    (icon: Icons.article_outlined, text: () => watch.showLog ? tr('Hide the log') : tr('Show the log'), run: watch.toggleLog),
   ];
 
   @override
@@ -81,7 +83,7 @@ class _TvPageState extends State<TvPage> {
     super.dispose();
   }
 
-  String _quality() => 'Quality: ${watch.choices.where((q) => q.id == watch.usedQuality).firstOrNull?.label ?? watch.quality}';
+  String _quality() => tr('Quality: {0}', [watch.choices.where((q) => q.id == watch.usedQuality).firstOrNull?.label ?? watch.quality]);
 
   void _nextQuality() {
     final all = watch.choices;
@@ -236,9 +238,9 @@ class _TvPageState extends State<TvPage> {
     } else if (key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown) {
       final step = key == LogicalKeyboardKey.pageDown ? 1 : -1;
       _open == null ? watch.zap(step) : _move(step * 7, again: again);
-    } else if (key == LogicalKeyboardKey.arrowLeft) {
+    } else if (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft)) {
       if (_open != _Column.lists) _show(_open == null ? _Column.channels : _Column.lists);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
+    } else if (key == (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
       if (_open == null) {
         setState(_say);
       } else if (_open == _Column.lists && _line < watch.lists.length) {
@@ -273,13 +275,13 @@ class _TvPageState extends State<TvPage> {
               builder: (_, _) => Stack(fit: StackFit.expand, children: [
                 watch.engine.view(),
                 Padding(
-                  padding: EdgeInsets.only(left: _open == null ? 0 : _panelWidth),
+                  padding: EdgeInsetsDirectional.only(start: _open == null ? 0 : _panelWidth),
                   child: StageStatus(watch, remote: true),
                 ),
                 if (watch.current != null) _bar(),
                 if (watch.showLog)
                   Align(
-                    alignment: Alignment.topRight,
+                    alignment: AlignmentDirectional.topEnd,
                     child: Padding(padding: _edge, child: SizedBox(width: _open == null ? 480 : 250, child: LogPanel(watch, copy: false))),
                   ),
                 _panel(),
@@ -298,7 +300,7 @@ class _TvPageState extends State<TvPage> {
           margin: const EdgeInsets.only(bottom: 36),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
           decoration: BoxDecoration(color: const Color(0xFFEDF0F4), borderRadius: BorderRadius.circular(30)),
-          child: const Text('Press Back again to leave', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF10151C))),
+          child: Text(tr('Press Back again to leave'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF10151C))),
         ),
       );
 
@@ -316,22 +318,22 @@ class _TvPageState extends State<TvPage> {
         ),
       );
 
-  Widget _panel() => AnimatedPositioned(
+  Widget _panel() => AnimatedPositionedDirectional(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
-        left: _open == null ? -_panelWidth : 0,
+        start: _open == null ? -_panelWidth : 0,
         top: 0,
         bottom: 0,
         width: _panelWidth,
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 270, color: const Color(0xF50E1217), padding: const EdgeInsets.fromLTRB(28, 24, 8, 20), child: _lists()),
-          Expanded(child: Container(color: const Color(0xEB12161C), padding: const EdgeInsets.fromLTRB(12, 24, 14, 0), child: _channels())),
+          Container(width: 270, color: const Color(0xF50E1217), padding: const EdgeInsetsDirectional.fromSTEB(28, 24, 8, 20), child: _lists()),
+          Expanded(child: Container(color: const Color(0xEB12161C), padding: const EdgeInsetsDirectional.fromSTEB(12, 24, 14, 0), child: _channels())),
         ]),
       );
 
   Widget _lists() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 6, 12),
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 6, 12),
           child: Row(children: [
             const Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
             const SizedBox(width: 10),
@@ -379,14 +381,14 @@ class _TvPageState extends State<TvPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 1, 10, 12),
-        child: Line(list?.title ?? 'Lists', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        child: Line(list?.title ?? tr('Lists'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       ),
       Expanded(
         child: shown.isEmpty
             ? Center(
                 child: watch.loadingList
                     ? const SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 2.4))
-                    : Text(watch.trouble ?? 'No channel of this list can be received', textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: Look.muted)))
+                    : Text(watch.trouble ?? tr('No channel of this list can be received'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: Look.muted)))
             : ListView.builder(
                 controller: _channelScroll,
                 padding: const EdgeInsets.only(bottom: 24),
@@ -420,7 +422,7 @@ class _TvPageState extends State<TvPage> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Line(c.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600))),
-              if (c.badge case final badge? when c.icon != listIcon) Padding(padding: const EdgeInsets.only(left: 8), child: SourceBadge(badge, c.icon)),
+              if (c.badge case final badge? when c.icon != listIcon) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SourceBadge(badge, c.icon)),
             ]),
             if (c.now case final now?) ...[
               Line(now.title, style: TextStyle(fontSize: 12.5, color: chosen ? const Color(0xFFD6E2F7) : const Color(0xFFAAB2BF))),

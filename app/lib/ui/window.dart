@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:window_manager/legacy.dart';
 
+import '../i18n.dart';
 import 'theme.dart';
 
 /// A television: a remote with arrows, OK and Back, seen from the sofa. Known before the first screen.
@@ -120,8 +121,8 @@ class _WindowBarState extends State<WindowBar> {
   void _enter() => setState(() {
         _maximise ??= Timer.periodic(const Duration(milliseconds: 100), (timer) {
           final box = context.findRenderObject()! as RenderBox;
-          final right = box.localToGlobal(Offset(box.size.width - _button, 0));
-          if (AppWindow.mouseIn(Rect.fromLTWH(right.dx - _button, right.dy, _button, WindowBar.height))) return;
+          final at = box.localToGlobal(Offset(rtl ? _button : box.size.width - 2 * _button, 0)); // the buttons are mirrored too
+          if (AppWindow.mouseIn(Rect.fromLTWH(at.dx, at.dy, _button, WindowBar.height))) return;
           timer.cancel();
           setState(() => _maximise = null);
         });
@@ -137,8 +138,8 @@ class _WindowBarState extends State<WindowBar> {
   Widget build(BuildContext context) => SizedBox(
         height: WindowBar.height,
         child: Stack(children: [
-          Positioned(
-            right: _button,
+          PositionedDirectional(
+            end: _button,
             width: _button,
             top: 0,
             bottom: 0,
@@ -146,8 +147,8 @@ class _WindowBarState extends State<WindowBar> {
           ),
           // the tests have no window. Not const: the compiler refuses that
           if (AppWindow._opened) WindowCaption(brightness: Brightness.dark, backgroundColor: const Color(0x00000000)),
-          Positioned(
-            right: _button,
+          PositionedDirectional(
+            end: _button,
             width: _button,
             top: 0,
             bottom: 0,

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'i18n.dart';
 import 'models.dart';
 import 'players/engine.dart';
 import 'relay.dart';
@@ -335,7 +336,7 @@ class WatchController extends ChangeNotifier {
       if (e.needsPerson) return _shutOut(e.message);
       _lost(e.message);
     } on Object catch (e) {
-      if (play == _play) _lost('Playback error: $e');
+      if (play == _play) _lost(tr('Playback error: {0}', [e]));
     }
   }
 
@@ -344,7 +345,7 @@ class WatchController extends ChangeNotifier {
     trace('shut out: $why');
     _stopStream();
     phase = Phase.idle;
-    trouble = 'The server asks for a password';
+    trouble = tr('The server asks for a password');
     _changed();
     onShutOut?.call();
   }
@@ -409,13 +410,13 @@ class WatchController extends ChangeNotifier {
     });
   }
 
-  static const _notStarting = 'The channel arrives, but the player does not start';
+  static String get _notStarting => tr('The channel arrives, but the player does not start');
 
   /// In the server's words, if it gave any: only it knows.
   String _why() => switch (_refused) {
-        -1 => 'The stream stopped',
-        0 => 'The server can\'t be reached',
-        _ => _said ?? 'The server refused this channel (error $_refused)',
+        -1 => tr('The stream stopped'),
+        0 => tr('The server can\'t be reached'),
+        _ => _said ?? tr('The server refused this channel (error {0})', [_refused]),
       };
 
   void _changed() {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n.dart';
 import '../trace.dart';
 import '../watch.dart';
 import 'theme.dart';
@@ -39,7 +40,7 @@ class _LogPanelState extends State<LogPanel> {
     final server = await widget.watch.api.watchLog();
     await Clipboard.setData(ClipboardData(text: appLog.report(widget.watch.api.base.host, server)));
     if (!mounted) return;
-    setState(() => _said = 'Copied');
+    setState(() => _said = tr('Copied'));
     Timer(const Duration(seconds: 4), () => mounted ? setState(() => _said = '') : null);
   }
 
@@ -55,9 +56,9 @@ class _LogPanelState extends State<LogPanel> {
         if (widget.copy) SizedBox(
           width: 118,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            FilledButton.tonal(onPressed: _copy, child: const Text('Copy log')),
+            FilledButton.tonal(onPressed: _copy, child: Text(tr('Copy log'))),
             const SizedBox(height: 8),
-            Text(_said.isNotEmpty ? _said : appLog.crashed.isEmpty ? '' : 'Includes the last run, which stopped by itself',
+            Text(_said.isNotEmpty ? _said : appLog.crashed.isEmpty ? '' : tr('Includes the last run, which stopped by itself'),
                 style: const TextStyle(fontSize: 11.5, color: Look.muted)),
           ]),
         ),
@@ -65,7 +66,7 @@ class _LogPanelState extends State<LogPanel> {
         Expanded(
           child: ListView.builder(
             itemCount: lines.length,
-            itemBuilder: (_, i) => Text(lines[i], style: mono.copyWith(fontSize: 11, height: 1.45, color: const Color(0xFFB4BCC9))),
+            itemBuilder: (_, i) => Text(lines[i], textDirection: TextDirection.ltr, style: mono.copyWith(fontSize: 11, height: 1.45, color: const Color(0xFFB4BCC9))),
           ),
         ),
       ]),

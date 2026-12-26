@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n.dart';
 import '../logins.dart';
 import '../models.dart';
 import '../watch.dart';
@@ -57,12 +58,12 @@ class _ListsPanelState extends State<ListsPanel> {
         color: widget.over ? const Color(0xF50E1217) : Look.panel,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsetsDirectional.only(end: 12),
             child: Row(children: [
               const Expanded(
                 child: MovesWindow(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(20, 20, 0, 18),
+                    padding: EdgeInsetsDirectional.fromSTEB(20, 20, 0, 18),
                     child: SizedBox(
                       height: 40,
                       child: Row(children: [
@@ -78,7 +79,7 @@ class _ListsPanelState extends State<ListsPanel> {
                 onPressed: watch.toggleLog,
                 icon: const Icon(Icons.article_outlined, size: 18),
                 color: watch.showLog ? Look.accent : Look.faint,
-                tooltip: watch.showLog ? 'Hide the log' : 'Show the log',
+                tooltip: watch.showLog ? tr('Hide the log') : tr('Show the log'),
               ),
             ]),
           ),
@@ -98,11 +99,11 @@ class _ListsPanelState extends State<ListsPanel> {
 
   /// Who watches where; a click changes it.
   Widget _who() => Tooltip(
-        message: 'Another user or server',
+        message: tr('Another user or server'),
         child: InkWell(
           onTap: widget.onSwitch,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 11, 14, 12),
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 11, 14, 12),
             decoration: const BoxDecoration(border: Border(top: BorderSide(color: Look.line))),
             child: Row(children: [
               Icon(widget.place.user.isEmpty ? Icons.tv_rounded : Icons.person_rounded, color: Look.accent, size: 20),
@@ -236,7 +237,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
           InkWell(
             onTap: widget.onLists,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 13, 14, 13),
+              padding: const EdgeInsetsDirectional.fromSTEB(18, 13, 14, 13),
               child: Row(children: [
                 const Icon(Icons.menu_rounded, size: 22, color: Look.accent),
                 const SizedBox(width: 14),
@@ -254,7 +255,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
             style: const TextStyle(fontSize: 13.5),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'Search channels',
+              hintText: tr('Search channels'),
               hintStyle: const TextStyle(color: Look.faint),
               prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Look.faint),
               suffixIcon: watch.query.isEmpty
@@ -278,7 +279,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
     );
   }
 
-  Widget _title(ChannelList? list) => Line(list?.title ?? 'Lists', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600));
+  Widget _title(ChannelList? list) => Line(list?.title ?? tr('Lists'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600));
 
   Widget _body(List<Entry> shown) {
     if (watch.loadingList && shown.isEmpty) return const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)));
@@ -286,7 +287,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
       return Center(
           child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(watch.trouble ?? (watch.query.isEmpty ? 'No channel of this list can be received' : 'No channel found'),
+              child: Text(watch.trouble ?? (watch.query.isEmpty ? tr('No channel of this list can be received') : tr('No channel found')),
                   textAlign: TextAlign.center, style: const TextStyle(color: Look.muted))));
     }
     final now = DateTime.now();
@@ -352,7 +353,7 @@ class _ChannelRow extends StatelessWidget {
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
                     Expanded(child: Line(channel.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
-                    if (channel.badge case final badge? when channel.icon != listIcon) Padding(padding: const EdgeInsets.only(left: 8), child: SourceBadge(badge, channel.icon)),
+                    if (channel.badge case final badge? when channel.icon != listIcon) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SourceBadge(badge, channel.icon)),
                   ]),
                   if (now != null) ...[
                     const SizedBox(height: 1),

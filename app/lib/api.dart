@@ -8,6 +8,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:crypto/crypto.dart';
 
+import 'i18n.dart';
 import 'models.dart';
 
 /// What went wrong, in words for the person watching. status: the HTTP code, 0 if the server didn't answer.
@@ -108,10 +109,10 @@ class BoxDeckApi {
   /// Who is logged in, and what the server can do. Asked before anything else: nothing else is understood for sure if it speaks another protocol.
   Future<Json> session() async {
     final session = await get('api/session');
-    if (!session.containsKey('login_needed')) throw const ApiError('This address answers, but it is no server for BoxDeck TV');
+    if (!session.containsKey('login_needed')) throw ApiError(tr('This address answers, but it is no server for BoxDeck TV'));
     abilities = Abilities(session);
     if (!abilities.understood) {
-      throw ApiError(abilities.version > Abilities.spoken ? 'This server needs a newer BoxDeck TV: update the app' : 'This server is too old for this app: update it');
+      throw ApiError(abilities.version > Abilities.spoken ? tr('This server needs a newer BoxDeck TV: update the app') : tr('This server is too old for this app: update it'));
     }
     return session;
   }
@@ -120,7 +121,7 @@ class BoxDeckApi {
   Future<bool> loginNeeded() async {
     final session = await this.session();
     if (user.isNotEmpty) {
-      if (!abilities.can('users')) throw const ApiError('This server has no users: leave “User” empty');
+      if (!abilities.can('users')) throw ApiError(tr('This server has no users: leave “User” empty'));
       return session['user'] != user;
     }
     return session['login_needed'] == true && session['logged_in'] != true;
@@ -129,15 +130,15 @@ class BoxDeckApi {
   /// Logs in with the user's password, or the one for everything, which is not kept: [token] is, for as long as the server takes it.
   Future<void> login(String password) async {
     if (!base.isScheme('https') && !isAtHome(base.host)) {
-      throw const ApiError('Outside the home network, the address must start with https://');
+      throw ApiError(tr('Outside the home network, the address must start with https://'));
     }
     final (answer, cookies) = await _ask('api/login', send: {if (user.isNotEmpty) 'username': user, 'password': password});
     final given = [for (final c in cookies) if (c.value.isNotEmpty) '${c.name}=${c.value}'];
-    if (given.isEmpty) throw const ApiError('The server gave no login');
+    if (given.isEmpty) throw ApiError(tr('The server gave no login'));
     token = given.join('; ');
     if (user.isEmpty || answer['user'] == user) return;
     await logout(); // it took the password for everything: more than was asked for
-    throw ApiError('This server has no user “$user”: leave “User” empty');
+    throw ApiError(tr('This server has no user “{0}”: leave “User” empty', [user]));
   }
 
   /// Ends the login on the server too, if it can be reached.
@@ -155,17 +156,17 @@ class BoxDeckApi {
     try {
       return await _answer(path, send).timeout(timeout);
     } on TimeoutException {
-      throw const ApiError('The server does not answer');
+      throw ApiError(tr('The server does not answer'));
     } on IOException {
       final print = _refused;
       if (print != null) {
         throw ApiError(
             trusted == null
-                ? 'No known authority vouches for this server\'s certificate'
-                : 'The server\'s certificate is not the one you trusted before',
+                ? tr('No known authority vouches for this server\'s certificate')
+                : tr('The server\'s certificate is not the one you trusted before'),
             certificate: print);
       }
-      throw ApiError('The server can\'t be reached at ${base.host}');
+      throw ApiError(tr('The server can\'t be reached at {0}', [base.host]));
     }
   }
 
@@ -185,10 +186,10 @@ class BoxDeckApi {
     }
     if (answer.statusCode != 200) {
       final said = body is Json ? body['error'] : null;
-      throw ApiError(said is String ? said : 'The server answered with an error (${answer.statusCode})',
+      throw ApiError(said is String ? said : tr('The server answered with an error ({0})', [answer.statusCode]),
           status: answer.statusCode, login: answer.statusCode == 401);
     }
-    if (body is! Json) throw const ApiError('This address answers, but it is no server for BoxDeck TV');
+    if (body is! Json) throw ApiError(tr('This address answers, but it is no server for BoxDeck TV'));
     return (body, answer.cookies);
   }
 
