@@ -3,9 +3,12 @@
 // ignore_for_file: deprecated_member_use
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:window_manager/legacy.dart';
 
 import 'theme.dart';
@@ -60,6 +63,19 @@ abstract final class AppWindow {
     });
   }
 
+  /// Where the mouse is in the window, asked to Windows: over the maximise button (its own, for the choice of layouts)
+  /// and the edge that resizes, it tells the app that the mouse has left. Replaced by the tests.
+  static Offset? Function() mouse = _mouse;
+
+  static Offset? _mouse() {
+    final content = _opened ? native.WindowManager.instance.getCurrent()?.contentBounds : null;
+    if (content == null) return null;
+    final at = native.DisplayManager.instance.getCursorPosition();
+    return Offset(at.x - content.x, at.y - content.y);
+  }
+
+  static bool mouseIn(Rect area) => switch (mouse()) { final at? => area.contains(at), null => false };
+
   static Future<void> setTitle(String title) async => touch ? null : await windowManager.setTitle(title);
 
   /// A phone is held upright for the lists, and turned for the whole picture; a tablet as one likes.
@@ -87,15 +103,57 @@ abstract final class AppWindow {
 
 /// The window's own bar, in place of Windows' white one: nothing but its three buttons, over what is under it. The rest
 /// of it moves the window. The picture says what is on, and the taskbar has the title.
-class WindowBar extends StatelessWidget {
+class WindowBar extends StatefulWidget {
   const WindowBar({super.key});
   static const height = kWindowCaptionHeight;
 
   @override
+  State<WindowBar> createState() => _WindowBarState();
+}
+
+class _WindowBarState extends State<WindowBar> {
+  static const _button = 46.0;
+
+  /// The mouse is on the maximise button: looked at while it is, since nobody tells when it leaves.
+  Timer? _maximise;
+
+  void _enter() => setState(() {
+        _maximise ??= Timer.periodic(const Duration(milliseconds: 100), (timer) {
+          final box = context.findRenderObject()! as RenderBox;
+          final right = box.localToGlobal(Offset(box.size.width - _button, 0));
+          if (AppWindow.mouseIn(Rect.fromLTWH(right.dx - _button, right.dy, _button, WindowBar.height))) return;
+          timer.cancel();
+          setState(() => _maximise = null);
+        });
+      });
+
+  @override
+  void dispose() {
+    _maximise?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => SizedBox(
-        height: height,
-        // the tests have no window. Not const: the compiler refuses that
-        child: !AppWindow._opened ? null : WindowCaption(brightness: Brightness.dark, backgroundColor: const Color(0x00000000)),
+        height: WindowBar.height,
+        child: Stack(children: [
+          Positioned(
+            right: _button,
+            width: _button,
+            top: 0,
+            bottom: 0,
+            child: ColoredBox(color: _maximise == null ? const Color(0x00000000) : const Color(0x1FFFFFFF)),
+          ),
+          // the tests have no window. Not const: the compiler refuses that
+          if (AppWindow._opened) WindowCaption(brightness: Brightness.dark, backgroundColor: const Color(0x00000000)),
+          Positioned(
+            right: _button,
+            width: _button,
+            top: 0,
+            bottom: 0,
+            child: MouseRegion(opaque: false, hitTestBehavior: HitTestBehavior.translucent, onEnter: (_) => _enter()),
+          ),
+        ]),
       );
 }
 

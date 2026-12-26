@@ -137,6 +137,20 @@ void main() {
     expect(tester.getTopLeft(find.byType(WindowBar)).dx, tester.getTopRight(find.byType(ChannelsPanel)).dx);
     await tester.pump(const Duration(seconds: 4));
     expect(seen(), 0);
+
+    // resting on them, they stay, even when Windows says that the mouse has left (over the maximise button)
+    AppWindow.mouse = () => const Offset(1360, 10);
+    addTearDown(() => AppWindow.mouse = () => null);
+    await mouse.moveTo(const Offset(1360, 10));
+    await tester.pump();
+    await mouse.moveTo(const Offset(-10, -10));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 2));
+      expect(seen(), 1);
+    }
+    AppWindow.mouse = () => const Offset(1360, 300);
+    await tester.pump(const Duration(seconds: 2));
+    expect(seen(), 0);
     await press(tester, LogicalKeyboardKey.escape);
     expect(tester.getTopLeft(find.byType(WindowBar)), Offset.zero);
     await press(tester, LogicalKeyboardKey.keyF);

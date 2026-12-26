@@ -39,10 +39,27 @@ class _StageState extends State<Stage> {
 
   void _show([Duration time = const Duration(seconds: 3)]) {
     _hide?.cancel();
-    _hide = Timer(time, () {
-      if (mounted) setState(() => _controls = false);
-    });
+    _hide = Timer(time, _rest);
     if (!_controls) setState(() => _controls = true);
+  }
+
+  /// The mouse no longer moves: the controls go, but not from under it when it is on the window's buttons.
+  void _rest() {
+    if (!mounted) return;
+    if (_onTop) {
+      _hide = Timer(const Duration(seconds: 2), _rest);
+    } else {
+      setState(() => _controls = false);
+    }
+  }
+
+  bool get _onTop =>
+      widget.over != null && !widget.full && AppWindow.mouseIn(Rect.fromLTRB(widget.over!, 0, context.size!.width, WindowBar.height));
+
+  void _exit() {
+    if (widget.full) return;
+    if (_onTop) return _show(); // Windows says so over its own button and edge
+    setState(() => _controls = false);
   }
 
   /// A finger shows the controls, and puts them away.
@@ -75,7 +92,7 @@ class _StageState extends State<Stage> {
   Widget build(BuildContext context) => MouseRegion(
         cursor: widget.alone && !_controls ? SystemMouseCursors.none : MouseCursor.defer,
         onHover: (_) => _show(),
-        onExit: (_) => widget.full ? null : setState(() => _controls = false),
+        onExit: (_) => _exit(),
         child: Stack(fit: StackFit.expand, children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
