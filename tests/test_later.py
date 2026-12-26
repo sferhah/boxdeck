@@ -1,6 +1,10 @@
 """core.Later (timers that also wake the web server's loop), and the stream relay's use of it."""
+import os
+import socket
+import types
 import unittest
 from unittest import mock
+from urllib.parse import unquote
 
 from boxstubs import FakeBox
 from BoxDeck import core, watch, web
@@ -73,6 +77,70 @@ class RelayEnds(unittest.TestCase):
         self.relay.feed(b"G")
         self.relay.upstream_lost()
         self.assertEqual((self.request.code, self.request.finished), (502, True))
+
+
+class SoftcamRelay(unittest.TestCase):
+    LISTED, OTHER = "1:0:19:6C:C:85:C00000:0:0:0:", "1:0:19:1:1:0:DCA0000:0:0:0:"
+
+    def setUp(self):
+        self.box = FakeBox()
+        self.addCleanup(self.box.close)
+        with open(os.path.join(core.E2DIR, watch.SOFTCAM_LIST), "w") as f:
+            f.write("# a remark\n\n1:0:19:6c:C:85:c00000:0:0:0:\n")
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(self.server.close)
+        self.port = self.server.getsockname()[1]
+
+    def asked(self, ref, quality, url=(127, 0, 0, 1)):
+        """(host, port, what is asked for) of the connection made for a stream."""
+        misc = types.SimpleNamespace(softcam_streamrelay_url=types.SimpleNamespace(value=url),
+                                     softcam_streamrelay_port=types.SimpleNamespace(value=self.port))
+        relay = watch.Relay(FakeRequest(), ref, quality)
+        with mock.patch.object(watch.config, "misc", misc, create=True), mock.patch.object(watch.reactor, "connectTCP", create=True) as connect:
+            relay._connect()
+        return (*connect.call_args[0][:2], relay.path.decode())
+
+    def test_the_encoder_reads_a_listed_channel_there(self):
+        for url in ([127, 0, 0, 1], "127.0.0.1"):  # the setting's two kinds
+            host, port, path = self.asked(self.LISTED, "hd", url)
+            self.assertEqual((host, port), ("127.0.0.1", 8001))
+            ref, params = path[1:].split("?", 1)
+            self.assertEqual(unquote(ref), self.LISTED + "http%%3A//127.0.0.1%%3A%d/%s:x" % (self.port, self.LISTED.replace(":", "%3A")))
+            self.assertTrue(params.startswith("bitrate="))
+
+    def test_as_broadcast_straight_from_it(self):
+        self.assertEqual(self.asked(self.LISTED, "raw"), ("127.0.0.1", self.port, "/" + self.LISTED))
+
+    def test_both_kinds_of_line_ends(self):
+        """The relay's are \\n alone; the picture's own bytes are never taken for the end of the head."""
+        for end in (b"\n", b"\r\n"):
+            for cut in (5, 24, 200):
+                relay = watch.Relay(FakeRequest(), self.LISTED, "raw")
+                up = watch._Upstream(relay)
+                up.transport = relay.upstream = mock.Mock()
+                body = b"G\r\n\r\nG\n\nG"
+                data = end.join([b"HTTP/1.0 200 OK", b"Connection: Close", b"", body])
+                up.dataReceived(data[:cut])
+                up.dataReceived(data[cut:])
+                self.assertEqual(b"".join(relay.prebuf), body, (end, cut))
+
+    def test_the_stream_server_for_the_others(self):
+        self.assertEqual(self.asked(self.OTHER, "raw"), ("127.0.0.1", 8001, "/" + self.OTHER))
+        os.remove(os.path.join(core.E2DIR, watch.SOFTCAM_LIST))
+        self.assertEqual(self.asked(self.LISTED, "raw"), ("127.0.0.1", 8001, "/" + self.LISTED))
+
+    def test_the_stream_server_when_it_does_not_answer(self):
+        self.server.close()
+        watch.watchlog._steps.clear()
+        host, port, path = self.asked(self.LISTED, "hd")
+        self.assertEqual((host, port, path.split("?")[0]), ("127.0.0.1", 8001, "/" + self.LISTED))
+        self.assertIn("stream relay doesn't answer", watch.watchlog._steps[-1])
+
+    def test_an_image_without_its_settings(self):
+        with mock.patch.object(watch.config, "misc", types.SimpleNamespace(), create=True), \
+                mock.patch.object(watch.socket, "create_connection") as connect:
+            self.assertEqual(watch.softcam_relay(self.LISTED), ("127.0.0.1", 17999))
+        self.assertTrue(connect.return_value.close.called)
 
 
 class FakeNav(object):

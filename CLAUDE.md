@@ -129,6 +129,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   streaming" is on.
 - It numbers each list from 1 (alternative numbering, seen 2026-12-26), so a channel number typed on `/watch` or in the app stays in the list shown;
   the jump to another list can only be tried with `tools/testserver.py`, or by changing that setting.
+- Its softcam's stream relay runs (port 17999), with 82 Astra channels on its list. To try `watch.softcam_relay()`: Sky Sport News
+  (`1:0:19:6C:C:85:C00000:0:0:0:`), 99 % encrypted from port 8001. RTL HD is black on the TV too (2026-12-26).
 - Backups of the original settings on the box: `/home/root/settings.before-tuner-test`,
   `lamedb.before-tuner-test`, `lamedb5.before-tuner-test` (same folder).
 - Nilesat scan on 2026-12-21: 59 transponders, ~800 channels. The preset "7,0W - Fav Nilesat Mix"

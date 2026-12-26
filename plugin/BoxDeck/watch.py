@@ -2,15 +2,18 @@
 the EPG cache, and a relay for the receiver's hardware-transcoded stream (port 8001), so the
 page's player can read it from the same origin as the page."""
 from __future__ import annotations
+import os
+import re
 import socket
 import time
 from typing import Any, TypedDict
 from urllib.parse import quote
 
 from enigma import eEPGCache, eServiceCenter, eServiceReference
+from Components.config import config
 from twisted.internet import protocol, reactor
 
-from . import auth, i18n, iptv, watchlog
+from . import auth, core, i18n, iptv, watchlog
 from .core import Json, Later, controller, fix_mojibake, log, pos_label
 
 STREAM_PORT = 8001
@@ -165,13 +168,14 @@ class _Upstream(protocol.Protocol):
             return
         if not self.started:
             self.head += data
-            if b"\r\n\r\n" not in self.head:
+            parts = re.split(rb"\r?\n\r?\n", self.head, maxsplit=1)  # the softcam's relay ends its lines with \n alone
+            if len(parts) < 2:
                 if len(self.head) > 8192:
                     self.transport.loseConnection()
                 return
-            head, data = self.head.split(b"\r\n\r\n", 1)
+            head, data = parts
             self.head = b""
-            status = head.split(b"\r\n", 1)[0]
+            status = head.splitlines()[0] if head else b""
             if b" 200" not in status:
                 watchlog.step("the stream server answered %s" % status.decode("latin-1"))
                 self.relay.fail(502, "The receiver's stream server refused the channel (%s)" % status.decode("latin-1"))
@@ -236,6 +240,39 @@ def _reachable(ref: str) -> bool:
         return False
 
 
+# ---- the softcam's stream relay (openATV): it decrypts the channels of this list, which the stream server gives still encrypted
+
+SOFTCAM_LIST = "whitelist_streamrelay"  # in core.E2DIR
+SOFTCAM_WAIT = 0.5  # seconds for it to accept a connection; it is on the receiver itself, as a rule
+
+
+def _ten(ref: str) -> str:
+    return ":".join(ref.strip().split(":")[:10]).upper() + ":"
+
+
+def softcam_relay(ref: str) -> tuple[str, int] | None:
+    """Where the channel has to be taken from, if it is on the list and the relay answers; None: the stream server."""
+    try:
+        with open(os.path.join(core.E2DIR, SOFTCAM_LIST), encoding="utf-8", errors="replace") as f:
+            if _ten(ref) not in {_ten(line) for line in f}:
+                return None
+    except OSError:
+        return None
+    host, port = "127.0.0.1", 17999
+    try:
+        where = config.misc.softcam_streamrelay_url.value
+        host = ".".join(map(str, where)) if isinstance(where, (list, tuple)) else str(where) or host
+        port = int(config.misc.softcam_streamrelay_port.value)
+    except (AttributeError, ValueError):
+        pass  # an image without these settings
+    try:
+        socket.create_connection((host, port), SOFTCAM_WAIT).close()
+    except OSError as e:
+        watchlog.step("the softcam's stream relay doesn't answer (%s): without it" % type(e).__name__)
+        return None
+    return host, port
+
+
 class Relay(object):
     def __init__(self, request: Request, ref: str, quality: str) -> None:
         self.request = request
@@ -244,11 +281,11 @@ class Relay(object):
         self.sent = 0  # bytes, to the browser
         watchlog.step("asked for %s, %s" % (ref, quality))
         if quality == "raw":  # as broadcast, for IPTV apps (browsers can't play its sound)
-            params = ""
+            self.params = ""
         else:
             q = QUALITIES[quality]
-            params = "?bitrate=%d?width=%d?height=%d?vcodec=h264?aspectratio=2?interlaced=0" % (q["bitrate"], q["width"], q["height"])
-        self.path = ("/" + ref + params).encode("utf-8")
+            self.params = "?bitrate=%d?width=%d?height=%d?vcodec=h264?aspectratio=2?interlaced=0" % (q["bitrate"], q["width"], q["height"])
+        self.path = b""  # what the stream server is asked for
         self.upstream: Any = None  # the connection to the stream server
         self.closed = False
         self.counted = False
@@ -406,7 +443,19 @@ class Relay(object):
             return
         watchlog.step("asking the stream server, %s" % watchlog.playing(controller().session.nav))
         self.watchdog = Later(APART_TIMEOUT if self.apart and self.zap != "never" else NO_PICTURE_TIMEOUT, self._no_picture)
-        reactor.connectTCP("127.0.0.1", STREAM_PORT, _Factory(self), timeout=10)
+        host, port = "127.0.0.1", STREAM_PORT
+        softcam = softcam_relay(self.ref)
+        if softcam:
+            watchlog.step("from the softcam's stream relay")
+            if self.params:  # the encoder reads it there. Encoded twice: the stream server decodes once, then the reference
+                address = quote(quote("http://%s:%d/%s" % (*softcam, _ten(self.ref)), safe="/"), safe="/")
+                self.path = ("/%s%s:x%s" % (_ten(self.ref), address, self.params)).encode("utf-8")
+            else:
+                host, port = softcam
+                self.path = ("/" + _ten(self.ref)).encode("utf-8")
+        else:
+            self.path = ("/" + self.ref + self.params).encode("utf-8")
+        reactor.connectTCP(host, port, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:
         if self.closed or self._switch_after_all(msg):

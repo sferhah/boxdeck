@@ -466,6 +466,9 @@ directly (by `id`, else by name), and back/forward move between channels.
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
   such as CNEWS work.
+- Channels on openATV's stream relay list (`/etc/enigma2/whitelist_streamrelay`) are decrypted by the softcam's stream relay, not by
+  the receiver's stream server, which gives them still encrypted. BoxDeck takes them from the relay (`softcam_relay()` in `watch.py`), in every
+  quality, for the page, the app and IPTV apps. If the relay doesn't answer, the stream server is asked as for the other channels.
 - The TV keeps its channel when a tuner can receive the other one beside it: a free tuner, or a channel on
   the same transponder. Enigma2 itself is asked (`isPlayable`). Otherwise the TV is switched to the channel: with one
   connected tuner, the box receives one transponder at a time. If a stream beside the TV's channel gives no
