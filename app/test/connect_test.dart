@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:boxdeck_app/api.dart';
 import 'package:boxdeck_app/logins.dart';
+import 'package:boxdeck_app/models.dart' show Json;
 import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,6 +16,13 @@ class _Api extends BoxDeckApi {
   _Api(super.base, {super.user, super.token, super.trusted});
 
   @override
+  Future<Json> session() async => switch (base.host) {
+        'nobody.example' => throw const ApiError('Nobody there'),
+        'slow.example' => await Future.delayed(const Duration(seconds: 3), () => {'login_needed': true}),
+        _ => trusted == 'AA:BB' ? {'login_needed': true} : throw const ApiError('Nobody vouches for it', certificate: 'AA:BB'),
+      };
+
+  @override
   Future<bool> loginNeeded() async => trusted == 'AA:BB' ? token == null : throw const ApiError('Nobody vouches for it', certificate: 'AA:BB');
 
   @override
@@ -24,6 +32,8 @@ class _Api extends BoxDeckApi {
 /// A receiver at home, which asks nobody for a password; root's is "right".
 class _OpenApi extends _Api {
   _OpenApi(super.base);
+  @override
+  Future<Json> session() async => {'login_needed': false};
   @override
   Future<bool> loginNeeded() async => false;
 }
@@ -39,7 +49,46 @@ class _Logins extends Logins {
   Future<void> save(Place place, String token) async => saved = token;
 }
 
+/// Whether the user and the password can be typed, and Connect pressed.
+List<bool> usable(WidgetTester tester) => [
+      for (final f in tester.widgetList<TextField>(find.byType(TextField)).skip(1)) f.enabled!,
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Connect')).enabled,
+    ];
+
+/// The address, and the moment after which it is asked.
+Future<void> address(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField).first, text);
+  await tester.pump(const Duration(milliseconds: 750));
+  await tester.pump();
+}
+
 void main() {
+  testWidgets('a user and a password only once a receiver answers at the address', (tester) async {
+    SharedPreferences.setMockInitialValues({'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    const no = [false, false, false], yes = [true, true, true];
+    expect(usable(tester), no);
+    await address(tester, 'not an address');
+    expect(find.textContaining('Type an address'), findsOneWidget);
+    expect(usable(tester), no);
+    await address(tester, 'nobody.example');
+    expect(find.text('Nobody there'), findsOneWidget);
+    expect(usable(tester), no);
+    await address(tester, 'slow.example');
+    expect(find.text('Asking this address…'), findsOneWidget);
+    expect(usable(tester), no);
+    await address(tester, 'nobody.example');
+    await tester.pump(const Duration(seconds: 4)); // the slow one's answer comes too late to count
+    expect(usable(tester), no);
+    await address(tester, 'tv.example');
+    expect(find.text('The receiver answers'), findsOneWidget);
+    expect(usable(tester), yes);
+    await tester.enterText(find.byType(TextField).first, 'tv.exampl');
+    await tester.pump();
+    expect(usable(tester), no); // at once
+  });
+
   testWidgets('the certificate, then the password, then in', (tester) async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -54,11 +103,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    await tester.enterText(find.byType(TextField).first, 'tv.example');
-    await press('Connect');
+    await address(tester, 'tv.example');
     expect(find.text('AA:BB'), findsOneWidget);
+    expect(usable(tester), [false, false, false]);
 
+    await tester.ensureVisible(find.text('They are the same: trust it'));
     await press('They are the same: trust it');
+    expect(usable(tester), [true, true, true]);
+    await press('Connect');
     expect(find.textContaining('root\'s password'), findsOneWidget);
     expect(connected, null);
 
@@ -79,7 +131,7 @@ void main() {
     var connected = 0;
     await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) => connected++, find: (_, {required stop, known = const []}) async {})));
     Future<void> connect(String password) async {
-      await tester.enterText(find.byType(TextField).first, '192.168.1.20');
+      await address(tester, '192.168.1.20');
       await tester.enterText(find.byType(TextField).last, password);
       await tester.ensureVisible(find.text('Connect'));
       await tester.tap(find.text('Connect'));
@@ -104,26 +156,26 @@ void main() {
       found = f;
       return done.future;
     })));
-    String address() => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
+    String typed() => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
     expect(find.textContaining('Looking for the receiver'), findsOneWidget);
     found(Uri.parse('http://192.168.1.20:8099/'));
     await tester.pump();
-    expect(address(), '192.168.1.20');
+    expect(typed(), '192.168.1.20');
     expect(find.text('Found on this network'), findsOneWidget);
 
     // a second one doesn't replace it, but can be chosen
     found(Uri.parse('http://192.168.1.30:8099/'));
     await tester.pump();
-    expect(address(), '192.168.1.20');
+    expect(typed(), '192.168.1.20');
     await tester.tap(find.widgetWithText(OutlinedButton, '192.168.1.30'));
     await tester.pump();
-    expect(address(), '192.168.1.30');
+    expect(typed(), '192.168.1.30');
 
     await tester.enterText(find.byType(TextField).first, 'tv.example');
     found(Uri.parse('http://192.168.1.40:8099/'));
     done.complete();
     await tester.pump();
-    expect(address(), 'tv.example');
+    expect(typed(), 'tv.example');
   });
 
   testWidgets('no receiver found: it says so; on a television, a found one leaves only OK to press', (tester) async {

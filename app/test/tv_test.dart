@@ -263,15 +263,31 @@ void main() {
     EditableText field(int i) => tester.widgetList<EditableText>(find.byType(EditableText)).elementAt(i);
     expect(field(0).focusNode.hasFocus, true);
     expect(writing(), false);
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(field(1).focusNode.hasFocus, true);
-    await press(tester, LogicalKeyboardKey.arrowUp);
+    await press(tester, LogicalKeyboardKey.arrowDown); // no receiver yet: the rest can't be used
     expect(field(0).focusNode.hasFocus, true);
     await press(tester, LogicalKeyboardKey.select);
     expect(writing(), true);
-    await press(tester, LogicalKeyboardKey.arrowDown, 3);
+    await tester.enterText(find.byType(EditableText).first, 'a b');
+    await press(tester, LogicalKeyboardKey.arrowDown);
     expect(writing(), false);
-    await press(tester, LogicalKeyboardKey.enter); // on "Connect", without an address
+    expect(field(0).focusNode.hasFocus, true);
     expect(find.textContaining('Type an address'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(
+        theme: Look.theme(),
+        home: ConnectPage(Logins(await SharedPreferences.getInstance()),
+            key: const Key('found'), onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/')))));
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.arrowUp, 2); // from "Connect"
+    expect(field(1).focusNode.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(field(0).focusNode.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(field(1).focusNode.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(writing(), true);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(writing(), false);
+    expect(field(2).focusNode.hasFocus, true);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

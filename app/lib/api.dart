@@ -103,6 +103,7 @@ class BoxDeckApi {
   /// Who is logged in, and what the receiver can do. Asked before anything else: nothing else is understood for sure if it is too new.
   Future<Json> session() async {
     final session = await get('api/session');
+    if (!session.containsKey('login_needed')) throw const ApiError('This address answers, but it is not BoxDeck');
     abilities = Abilities(session);
     if (abilities.tooNew) throw const ApiError('This receiver needs a newer BoxDeck TV: update the app');
     return session;
