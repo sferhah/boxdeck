@@ -1,6 +1,6 @@
 # The test server, for IIS
 
-`tools/testserver.py` in C# (ASP.NET Core 10): a server for BoxDeck TV without a receiver, with made-up channels, that can
+`tools/testserver.py` in C# (ASP.NET Core 11): a server for BoxDeck TV without a receiver, with made-up channels, that can
 stay on the internet, for example for those who review the app for a store. Same answers and same pictures
 ([docs/PROTOCOL.md](../../docs/PROTOCOL.md)), which `tests/test_protocol.py` checks. What it has more:
 
@@ -15,7 +15,7 @@ dotnet run --project tools/testserver-iis --urls http://127.0.0.1:8099
 
 ## In IIS
 
-1. On the server, install the **.NET 10 Hosting Bundle** (IIS must be there first; otherwise repair the bundle afterwards).
+1. On the server, install the **.NET 11 Hosting Bundle** (IIS must be there first; otherwise repair the bundle afterwards).
 2. Build it, and copy the folder `dist/testserver` to the server:
 
    ```

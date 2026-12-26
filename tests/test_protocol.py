@@ -231,7 +231,7 @@ def dotnet():
     if not found or not os.path.isdir(CSHARP):
         return None
     sdks = subprocess.run([found, "--list-sdks"], capture_output=True, text=True).stdout
-    return found if any(int(v) >= 10 for v in re.findall(r"^(\d+)\.", sdks, re.M)) else None
+    return found if any(int(v) >= 11 for v in re.findall(r"^(\d+)\.", sdks, re.M)) else None
 
 
 CSHARP = os.path.join(ROOT, "tools", "testserver-iis")
@@ -244,13 +244,13 @@ class CSharpServer(Server):
     def setUpClass(cls):
         cls.dotnet = dotnet()
         if not cls.dotnet:
-            raise unittest.SkipTest("needs the .NET SDK, 10 or newer")
+            raise unittest.SkipTest("needs the .NET SDK, 11 or newer")
         built = subprocess.run([cls.dotnet, "build", CSHARP, "-c", "Release", "-nologo", "-v", "q"], capture_output=True, text=True)
         if built.returncode:
             raise AssertionError(built.stdout + built.stderr)
 
     def start(self, password="", users=None, without=(), **settings):
-        args = [self.dotnet, os.path.join(CSHARP, "bin", "Release", "net10.0", "TestServer.dll"), "--urls", "http://127.0.0.1:0"]
+        args = [self.dotnet, os.path.join(CSHARP, "bin", "Release", "net11.0", "TestServer.dll"), "--urls", "http://127.0.0.1:0"]
         given = dict({"Password": password, "Without": ",".join(without)}, **settings)
         given.update({"Users:" + name: secret for name, secret in (users or {}).items()})
         for name, value in given.items():
