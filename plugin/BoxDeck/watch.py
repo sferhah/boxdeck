@@ -178,7 +178,7 @@ class _Upstream(protocol.Protocol):
             status = head.splitlines()[0] if head else b""
             if b" 200" not in status:
                 watchlog.step("the stream server answered %s" % status.decode("latin-1"))
-                self.relay.fail(502, "The receiver's stream server refused the channel (%s)" % status.decode("latin-1"))
+                self.relay.refused(status)
                 self.transport.loseConnection()
                 return
             self.started = True
@@ -487,6 +487,16 @@ class Relay(object):
         except Exception:
             pass
         self._finish()
+
+    def refused(self, status: bytes) -> None:
+        """By the stream server. openATV answers "409 Conflict" to a transcoded stream when its encoders are taken, and also when
+        the receiver has none (seen on a Zgemma H17 on 2026-12-26). The page only sees the code: one for each."""
+        if b" 409" not in status or not self.params:
+            self.fail(502, "The receiver's stream server refused the channel (%s)" % status.decode("latin-1"))
+        elif watchlog.encoders():
+            self.fail(503, "The receiver's encoder is busy. Try again in a moment.")
+        else:
+            self.fail(501, "This receiver doesn't seem able to convert video: choose the quality Original.")
 
     def upstream_lost(self) -> None:
         if self.flowing and not self.closed:

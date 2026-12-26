@@ -372,6 +372,17 @@ class ChangingChannel(unittest.TestCase):
             r.upstream_lost()
         self.assertEqual((self.nav.calls, len(connect.call_args_list), r.request.code), ([self.B], 3, 200))
 
+    def test_a_refused_conversion_says_whether_there_is_an_encoder(self):
+        for quality, status, found, code in (("hd", b"409 Conflict", [], 501), ("hd", b"409 Conflict", ["/dev/encoder0"], 503),
+                                             ("raw", b"409 Conflict", [], 502), ("hd", b"400 Bad Request", [], 502)):
+            with self.subTest(quality=quality, status=status, found=found), mock.patch.object(watch.watchlog, "encoders", lambda: found):
+                r = watch.Relay(FakeRequest(), self.A, quality)
+                r.start()
+                up = watch._Upstream(r)
+                up.transport = r.upstream = mock.Mock()
+                up.dataReceived(b"HTTP/1.0 " + status + b"\r\nConnection: Close\r\n\r\nEncoder busy\r\n")
+                self.assertEqual((r.request.code, r.request.finished, self.ctl.active_streams), (code, True, 0))
+
     def test_a_given_up_connection_says_nothing_more(self):
         self.free = True
         r = self.relay(self.B)

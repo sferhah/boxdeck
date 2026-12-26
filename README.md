@@ -466,6 +466,9 @@ directly (by `id`, else by name), and back/forward move between channels.
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
   such as CNEWS work.
+- A receiver without an encoder can't give HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
+  BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy). The qualities are
+  never hidden, since a receiver can have a kind of encoder BoxDeck doesn't know.
 - Channels on openATV's stream relay list (`/etc/enigma2/whitelist_streamrelay`) are decrypted by the softcam's stream relay, not by
   the receiver's stream server, which gives them still encrypted. BoxDeck takes them from the relay (`softcam_relay()` in `watch.py`), in every
   quality, for the page, the app and IPTV apps. If the relay doesn't answer, or gives no picture, the stream server is asked as for the other channels

@@ -1,4 +1,6 @@
 """watchlog.py: what a stream holds, and the receiver's half of the Watch page's log."""
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -61,6 +63,27 @@ class Relayed(unittest.TestCase):
             relay.feed(clear * 100)
         self.assertRegex(watchlog._steps[-1], "now: H.264 video$")
         self.assertIsNone(relay.sample)  # not kept in memory
+
+
+class Encoders(unittest.TestCase):
+    def found(self, *there):
+        with mock.patch.object(watchlog.os.path, "exists", lambda p: p in there):
+            return watchlog.encoders()
+
+    def test_each_kind_needs_all_its_parts(self):
+        self.assertEqual(self.found(), [])
+        self.assertEqual(self.found("/dev/encoder0"), ["/dev/encoder0"])
+        self.assertEqual(self.found("/dev/amvenc_avc"), [])
+        self.assertEqual(self.found("/dev/amvenc_avc", "/usr/bin/gtx-transcode"), ["/usr/bin/gtx-transcode + /dev/amvenc_avc"])
+        self.assertEqual(self.found("/dev/venc0"), [])
+
+    def test_allwinner_by_the_name_of_its_device(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(watchlog, "H6_NAMES", os.path.join(folder, "name%d")):
+            for name, expected in (("cedrus-dec", []), ("cedrus-enc", [watchlog.H6_PROGRAM])):
+                with open(os.path.join(folder, "name3"), "w") as f:
+                    f.write(name + "\n")
+                self.assertEqual(self.found(watchlog.H6_PROGRAM), expected)
+            self.assertEqual(self.found(), [])  # without its program
 
 
 class Report(unittest.TestCase):

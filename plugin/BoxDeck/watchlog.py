@@ -11,7 +11,12 @@ from . import slots
 from .core import VERSION, Json, box_name, controller, log
 
 _steps: deque[str] = deque(maxlen=150)
-ENCODERS = ["/dev/encoder0", "/dev/bcm_enc0", "/proc/stb/encoder/0"]  # what receivers that can transcode have
+# What receivers that can transcode have: all of a line. As openATV looks for them (eEncoder in its encoder.cpp)
+ENCODERS = [("/dev/encoder0",), ("/dev/bcm_enc0",), ("/proc/stb/encoder/0",),
+            ("/dev/venc0", "/dev/aenc0"),  # Dreambox
+            ("/usr/bin/gtx-transcode", "/dev/amvenc_avc"),  # GTMedia
+            ("/dev/amvenc_avc", "/dev/videograbber")]  # Dreambox with an Amlogic chip
+H6_PROGRAM, H6_NAMES, H6_NAME = "/usr/bin/h6-transcode", "/sys/class/video4linux/video%d/name", "cedrus-enc"  # Allwinner H6
 SYNC, PACKET = 0x47, 188
 # MPEG-TS stream types (ISO 13818-1 and its amendments), as a programme map lists them
 KINDS = {1: "MPEG-1 video", 2: "MPEG-2 video", 0x1B: "H.264 video", 0x24: "H.265 video", 3: "MP2 audio", 4: "MP2 audio",
@@ -107,8 +112,24 @@ def _playing(nav: Any) -> str:
                           "locked" if info.getFrontendInfo(iFrontendInformation.lockState) else "not locked")
 
 
+def _h6() -> bool:
+    for i in range(16) if os.path.exists(H6_PROGRAM) else []:
+        try:
+            with open(H6_NAMES % i, encoding="ascii", errors="replace") as f:
+                if H6_NAME in f.read().split():
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def encoders() -> list[str]:
+    """What this receiver has to transcode with. [] isn't a proof that it can't: only for what is said, never to refuse a stream."""
+    return [" + ".join(paths) for paths in ENCODERS if all(map(os.path.exists, paths))] + ([H6_PROGRAM] if _h6() else [])
+
+
 def _encoder() -> str:
-    found = [p for p in ENCODERS if os.path.exists(p)]
+    found = encoders()
     try:
         with open("/proc/stb/encoder/0/vcodec_choices", encoding="ascii", errors="replace") as f:
             found.append("codecs: " + f.read().strip())

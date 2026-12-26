@@ -483,6 +483,8 @@ function playTs(it, iptvUrl) {
     setOverlay(code === 409 ? T`The receiver is busy (detection or scan running).`
              : code === 423 ? T`No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.`
              : code === 502 ? T`The receiver could not stream this channel (no signal or tuner busy).`
+             : code === 501 ? T`This receiver doesn't seem able to convert video, which browsers need. An IPTV app such as VLC can play its channels in Original quality.`
+             : code === 503 ? T`The receiver's encoder is busy. Try again in a moment.`
              : code === 504 ? T`No picture from this channel: it may be encrypted, or have no signal. Trying again can help.`
              : T`Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
   });
