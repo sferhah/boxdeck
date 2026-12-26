@@ -188,6 +188,7 @@ class _ConnectPageState extends State<ConnectPage> {
       _busy = false;
       _form = _form || widget.logins.places.isEmpty;
     });
+    if (_form) unawaited(_look());
   }
 
   Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus}) => Padding(

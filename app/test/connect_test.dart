@@ -123,6 +123,18 @@ void main() {
     expect(tester.getBottomLeft(find.widgetWithText(FilledButton, 'Connect')).dy, lessThanOrEqualTo(540)); // on the screen
   });
 
+  testWidgets('the last one forgotten: the form comes, and the receiver is looked for', (tester) async {
+    SharedPreferences.setMockInitialValues({'places': ['http://box:8099']});
+    FlutterSecureStorage.setMockInitialValues({});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(
+        home: ConnectPage(logins, onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/')))));
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '192.168.1.20');
+  });
+
   testWidgets('those known are one click away', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://tv.example:8443': 'AA:BB', 'places': ['https://tv.example:8443 kids', 'http://box:8099']});
     final logins = _Logins(await SharedPreferences.getInstance())..saved = 'secret-1';
