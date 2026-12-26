@@ -1,19 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../find.dart';
 import '../logins.dart';
 import 'theme.dart';
 import 'window.dart';
 
 /// Who watches, and on which receiver: those known here, one click each, and a form for another one.
 class ConnectPage extends StatefulWidget {
-  const ConnectPage(this.logins, {super.key, this.again, required this.onConnected});
+  const ConnectPage(this.logins, {super.key, this.again, required this.onConnected, this.find = findReceivers});
   final Logins logins;
 
   /// Whom the receiver turned away (the login ended, its certificate changed): connects at once, to ask what is missing.
   final Place? again;
   final void Function(Place place) onConnected;
+  final Finder find;
 
   @override
   State<ConnectPage> createState() => _ConnectPageState();
@@ -24,13 +28,17 @@ class _ConnectPageState extends State<ConnectPage> {
   final _passwordFocus = FocusNode(), _question = GlobalKey();
 
   /// The first user, or the address: where a remote starts. (autofocus does nothing while the screen before still has the focus.)
-  final _firstFocus = FocusNode();
+  final _firstFocus = FocusNode(), _connectFocus = FocusNode();
   String? _error;
   bool _busy = false;
 
   /// On a television: the field being written, with the keyboard on the screen. The arrows only go through the others.
   TextEditingController? _writing;
   late bool _form = widget.logins.places.isEmpty;
+
+  /// The receivers of this network; [_looking]: there may be more, null before it was looked for.
+  final _found = <Uri>[];
+  bool? _looking;
 
   /// The fingerprint of a certificate to accept or not.
   String? _certificate;
@@ -40,16 +48,62 @@ class _ConnectPageState extends State<ConnectPage> {
     super.initState();
     final again = widget.again;
     if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
+    if (_form && again == null) unawaited(_look());
     if (again != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(again));
   }
 
   @override
   void dispose() {
-    for (final c in [_address, _user, _password, _passwordFocus, _firstFocus]) {
+    for (final c in [_address, _user, _password, _passwordFocus, _firstFocus, _connectFocus]) {
       c.dispose();
     }
     super.dispose();
   }
+
+  /// Fills the address in, unless one is typed already.
+  Future<void> _look() async {
+    if (_looking != null) return;
+    _looking = true;
+    await widget.find((base) {
+      if (!mounted) return;
+      setState(() => _found.add(base));
+      if (_address.text.isEmpty) _take(base);
+      if (_connectFocus.hasFocus) _showConnect(); // the choice pushes it down
+    }, stop: () => !mounted, known: [for (final p in widget.logins.places) p.base]);
+    if (mounted) setState(() => _looking = false);
+  }
+
+  void _take(Uri base) {
+    setState(() {
+      _address.text = Place(base).host;
+      _certificate = _error = null;
+    });
+    if (!tv || _writing != null) return;
+    _connectFocus.requestFocus(); // often there is nothing else to say
+    _showConnect();
+  }
+
+  void _showConnect() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final button = _connectFocus.context;
+        if (mounted && button != null) Scrollable.ensureVisible(button, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      });
+
+  /// Under the address: how the search goes, and the choice when there are several.
+  Widget _search() => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _found.length > 1
+            ? Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
+                for (final base in _found) OutlinedButton(onPressed: _busy ? null : () => _take(base), child: Text(Place(base).host)),
+              ])
+            : Text(
+                _found.isNotEmpty
+                    ? 'Found on this network'
+                    : _looking!
+                        ? 'Looking for the receiver on this network…'
+                        : 'No receiver found on this network: type its address',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Look.muted, fontSize: 12.5)),
+      );
 
   void _edited(String _) {
     if (_certificate == null && _error == null) return;
@@ -235,18 +289,25 @@ class _ConnectPageState extends State<ConnectPage> {
                   for (final p in widget.logins.places) _known(p),
                   if (!_form)
                     TextButton.icon(
-                        onPressed: _busy ? null : () => setState(() => _form = true),
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                setState(() => _form = true);
+                                unawaited(_look());
+                              },
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: const Text('Another user or receiver'))
                   else ...[
                     if (widget.logins.places.isNotEmpty) const SizedBox(height: 14),
                     _field(_address, 'Receiver', '192.168.1.20, or https://… from outside'),
+                    if (_looking != null) _search(),
                     _field(_user, 'User', 'Empty: everything'),
                     _field(_password, 'Password', 'If the receiver asks for one', secret: true, focus: _passwordFocus),
                     const Text('A user is one of BoxDeck\'s IPTV profiles, and can only watch. Without a user, the password is root\'s.',
                         textAlign: TextAlign.center, style: TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
                     const SizedBox(height: 14),
                     FilledButton(
+                      focusNode: _connectFocus,
                       onPressed: _busy ? null : _submit,
                       style: FilledButton.styleFrom(
                               minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))

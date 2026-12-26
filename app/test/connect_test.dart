@@ -1,7 +1,10 @@
 // On its own: testWidgets replaces the network of its whole file.
+import 'dart:async';
+
 import 'package:boxdeck_app/api.dart';
 import 'package:boxdeck_app/logins.dart';
 import 'package:boxdeck_app/ui/connect_page.dart';
+import 'package:boxdeck_app/ui/window.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +63,64 @@ void main() {
     await press('Connect');
     expect('$connected', 'https://tv.example:8443');
     expect(logins.saved, 'secret-1');
+  });
+
+  testWidgets('the receiver is found: its address is filled in, unless one is typed', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    late void Function(Uri) found;
+    final done = Completer<void>();
+    await tester.pumpWidget(MaterialApp(
+        home: ConnectPage(logins, onConnected: (_) {}, find: (f, {required stop, known = const []}) {
+      found = f;
+      return done.future;
+    })));
+    String address() => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
+    expect(find.textContaining('Looking for the receiver'), findsOneWidget);
+    found(Uri.parse('http://192.168.1.20:8099/'));
+    await tester.pump();
+    expect(address(), '192.168.1.20');
+    expect(find.text('Found on this network'), findsOneWidget);
+
+    // a second one doesn't replace it, but can be chosen
+    found(Uri.parse('http://192.168.1.30:8099/'));
+    await tester.pump();
+    expect(address(), '192.168.1.20');
+    await tester.tap(find.widgetWithText(OutlinedButton, '192.168.1.30'));
+    await tester.pump();
+    expect(address(), '192.168.1.30');
+
+    await tester.enterText(find.byType(TextField).first, 'tv.example');
+    found(Uri.parse('http://192.168.1.40:8099/'));
+    done.complete();
+    await tester.pump();
+    expect(address(), 'tv.example');
+  });
+
+  testWidgets('no receiver found: it says so; on a television, a found one leaves only OK to press', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pump();
+    expect(find.textContaining('No receiver found'), findsOneWidget);
+
+    tester.view
+      ..physicalSize = const Size(1920, 1080)
+      ..devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    tv = true;
+    addTearDown(() => tv = false);
+    await tester.pumpWidget(MaterialApp(
+        home: ConnectPage(logins, key: const Key('tv'), onConnected: (_) {}, find: (found, {required stop, known = const []}) async {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      found(Uri.parse('http://192.168.1.20:8099/'));
+      found(Uri.parse('http://192.168.1.30:8099/'));
+    })));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    await tester.pump();
+    expect(Focus.of(tester.element(find.text('Connect'))).hasFocus, true);
+    expect(tester.getBottomLeft(find.widgetWithText(FilledButton, 'Connect')).dy, lessThanOrEqualTo(540)); // on the screen
   });
 
   testWidgets('those known are one click away', (tester) async {

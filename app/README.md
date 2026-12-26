@@ -6,6 +6,7 @@ In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
   channel fails, and an end to connections that went silent.
 - `lib/watch.dart`: what is watched, and keeping it playing. No screens.
+- `lib/find.dart`: finds the receivers of the home network for the first screen, by asking each address (nothing to install or set).
 - `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
 - `lib/ui/`: the screens.
