@@ -469,7 +469,7 @@ directly (by `id`, else by name), and back/forward move between channels.
 - "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
   Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD, Berbere TV:
   pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which
-  played Original where Edge failed, and the app. Such a stream names every channel of its frequency: the
+  played Original where Edge failed, and the app. A channel with AC-3 sound only (TF1) is silent, in Firefox and Edge alike. Such a stream names every channel of its frequency: the
   page tells the player which one (`programNumber`).
 - A receiver without an encoder can't give HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
   BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy). The qualities are
