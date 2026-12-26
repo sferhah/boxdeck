@@ -19,17 +19,17 @@ class _ChannelLogoState extends State<ChannelLogo> {
 
   @override
   Widget build(BuildContext context) {
-    final url = widget.channel.logos.map((n) => '${widget.base}picon/${Uri.encodeComponent(n)}').where((u) => !_missing.contains(u)).firstOrNull;
+    final logo = widget.channel.logo, url = '${widget.base}picon/${Uri.encodeComponent(logo ?? '')}';
     return Container(
       width: widget.width,
       height: widget.height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: Look.raised, borderRadius: BorderRadius.circular(8)),
-      child: url == null
+      child: logo == null || _missing.contains(url)
           ? _initials()
           : Padding(
               padding: const EdgeInsets.all(4),
-              // the key: without it, the next name is given the error of the one before
+              // the key: without it, the next channel is given the error of the one before
               child: Image.network(url, key: ValueKey(url), fit: BoxFit.contain, cacheWidth: 200, errorBuilder: (_, error, _) {
                 if (error is! NetworkImageLoadException || error.statusCode != 404) return _initials(); // not reached: may exist
                 if (_missing.add(url)) {

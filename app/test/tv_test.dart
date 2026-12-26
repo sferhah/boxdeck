@@ -44,7 +44,7 @@ class _Watch extends WatchController {
 
 List<Entry> _channels(int count) => [
       const Section('News'),
-      for (var i = 1; i <= count; i++) Channel({'ref': '1:0:1:$i:2:3:4:0:0:0:', 'name': 'Channel $i', 'available': true, 'number': i}),
+      for (var i = 1; i <= count; i++) Channel({'ref': '1:0:1:$i:2:3:4:0:0:0:', 'name': 'Channel $i', 'available': true, 'number': i, 'qualities': ['hd', 'sd']}),
     ];
 
 void main() {
@@ -75,7 +75,7 @@ void main() {
     left = 0;
     watch = _Watch(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance())
       ..bouquets = [
-        for (final f in ['a', 'b']) Bouquet({'file': '$f.tv', 'name': 'List $f', 'channels': 3, 'iptv': 0}),
+        for (final f in ['a', 'b']) Bouquet({'file': '$f.tv', 'name': 'List $f', 'channels': 3}),
       ]
       ..qualities = [for (final q in ['hd', 'sd']) Quality({'id': q, 'label': q.toUpperCase()})]
       ..list = 'a.tv'

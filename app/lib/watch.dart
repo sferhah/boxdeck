@@ -114,16 +114,16 @@ class WatchController extends ChangeNotifier {
       trouble = '$error';
       _changed();
       if (error is ApiError && error.needsPerson) return _shutOut(error.message);
-      if (api.abilities.tooNew) return; // only an update helps
+      if (!api.abilities.understood) return; // only an update helps
       Timer(const Duration(seconds: 5), () => _closed ? null : unawaited(connect()));
     }
   }
 
   /// What can be chosen for the channel being watched; before there is one, all that the receiver has.
-  List<Quality> get choices => switch (current?.qualities) {
-        null => qualities,
-        final some => [for (final q in qualities) if (some.contains(q.id)) q],
-      };
+  List<Quality> get choices {
+    final own = current?.qualities;
+    return own == null ? qualities : [for (final q in qualities) if (own.contains(q.id)) q];
+  }
 
   bool get choosesQuality => choices.length > 1;
 

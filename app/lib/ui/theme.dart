@@ -69,7 +69,7 @@ class Line extends StatelessWidget {
 ({IconData icon, Color? color}) drawn(String name) => switch (name) {
       'satellite' => (icon: Icons.satellite_alt_rounded, color: null),
       'web' => (icon: Icons.public_rounded, color: Look.web),
-      _ => (icon: Icons.tv_rounded, color: null), // newer than this app
+      _ => (icon: Icons.tv_rounded, color: null), // not said, or newer than this app
     };
 
 /// Where a channel comes from, in the receiver's words: "IPTV", a satellite's position.

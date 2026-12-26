@@ -29,7 +29,7 @@ Always answered, without a login. It is also how the app recognises a server: `l
 
 - `login_needed`: this client must log in first.
 - `user`: the name of who is logged in, for a user who only watches (below).
-- `api_version`: goes up only when an app made for the one before would no longer work. Missing with BoxDeck 1.3.2 and older.
+- `api_version`: goes up only when an app made for the one before would no longer work. BoxDeck 1.3.2 and older don't give it, and can't be used.
 - `capabilities`: what the server has beyond the smallest one. Anything new is a word more here, not a new version. This
   answer is open to anyone: it shouldn't name the server's software or its version.
 
@@ -42,8 +42,8 @@ Always answered, without a login. It is also how the app recognises a server: `l
 | `transcoding` | Qualities other than `raw` |
 | `users` | `POST api/login` with a `username` |
 
-The app asks this first. If `api_version` is higher than its own, it says that it must be updated and asks nothing more. What isn't in
-`capabilities` isn't asked for, nor shown. Without `capabilities`, it asks for everything, and does without what is refused.
+The app asks this first. If `api_version` isn't its own, it says which of the two must be updated and asks nothing more. What isn't in
+`capabilities` isn't asked for, nor shown.
 
 ### `POST api/login`
 
@@ -72,8 +72,8 @@ The channel lists, in the order to show them.
 ```
 
 - `channels`: how many can be watched.
-- `icon` (*optional*): `satellite` or `web`. An app draws it in its own way, and a plain television for a name it doesn't know;
-  `satellite` when it is missing.
+- `icon` (*optional*): `satellite` or `web`. An app draws it in its own way, and a plain television for
+  a name it doesn't know, or none.
 
 ### `GET api/channels?bouquet=FILE`
 
@@ -90,10 +90,10 @@ The channel lists, in the order to show them.
 - `number` (*optional*): its number on the remote.
 - `icon` (*optional*): as for a list.
 - `badge` (*optional*): a word or two on where it comes from. Shown with the channel being watched, and in a list whose `icon` isn't the channel's.
-- `qualities` (*optional*): what can be chosen for it, `raw` or an `id` of `api/qualities`. Empty: nothing to choose. Missing: all of them.
-- `stream` (*optional*): what to open to watch it, see [Watching](#watching). `stream?ref=REF` when it is missing.
-- `kind` (*optional*): what `stream` gives, `ts` (MPEG-TS), `hls` or `file` (anything else a player may open). `null` when only asking can tell, `ts` when it is missing.
-- `logo`: its file under `picon/`, or `null` for none. Always give it if you have the `logos` capability: when it is missing, the app guesses names.
+- `qualities` (*optional*): what can be chosen for it, `raw` or an `id` of `api/qualities`. None: nothing to choose.
+- `stream`: what to open to watch it, see [Watching](#watching).
+- `kind` (*optional*): what `stream` gives, `ts` (MPEG-TS), `hls` or `file` (anything else a player may open). `null` when only asking can tell.
+- `logo`: its file under `picon/`, or `null` for none.
 - `now`, `next` (*optional*): `begin` in seconds since 1970 (UTC), `duration` in seconds.
 
 The app asks again every 2 minutes, for what is on now.
@@ -156,15 +156,6 @@ An `api/` call that fails answers `{"error": "What happened"}`, a sentence that 
 ### `GET api/watch/log`
 
 `{"box": ["..."], "steps": ["..."]}`: lines of text for the app's log, about the server and the last channels watched. No address or login in them.
-
-## Older apps and servers
-
-The apps and servers of before 2026-12-26 know none of `icon`, `badge`, `qualities` (of a channel), `stream` and `kind`.
-
-- **A server that older apps may use** gives what they guess from, as BoxDeck does: a `ref` that starts with `iptv:` for a channel from the
-  web, watched at `iptv/` and the rest of its `ref` after asking its kind; `iptv` in each list, how many of its channels are such; `sat` in
-  the others, the satellite in tenths of a degree going east (192 is 19.2°E, 3530 is 7.0°W).
-- **The app** guesses in the same way each of these fields that a server doesn't give.
 
 ## Trying a server
 

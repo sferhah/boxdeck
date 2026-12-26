@@ -23,14 +23,14 @@ void main() {
     final watch = WatchController(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance());
     watch
       ..bouquets = [
-        Bouquet({'file': 'a.tv', 'name': 'News', 'channels': 1, 'iptv': 0}),
-        Bouquet({'file': 'b.tv', 'name': 'Films', 'channels': 1, 'iptv': 0}),
+        Bouquet({'file': 'a.tv', 'name': 'News', 'channels': 1}),
+        Bouquet({'file': 'b.tv', 'name': 'Films', 'channels': 1}),
       ]
       ..list = 'a.tv'
       ..qualities = [for (final q in ['Original', 'HD 720p', 'SD 480p', 'Low 360p']) Quality({'id': q, 'label': q})]
       ..entries = [
         for (var i = 1; i < 40; i++)
-          Channel({'type': 'channel', 'ref': '1:0:19:$i:2:3:4:0:0:0:', 'name': 'A channel with quite a long name $i', 'available': true, 'number': i, 'sat': 3530})
+          Channel({'type': 'channel', 'ref': '1:0:19:$i:2:3:4:0:0:0:', 'name': 'A channel with quite a long name $i', 'available': true, 'number': i, 'badge': '7.0°W', 'qualities': ['Original', 'HD 720p', 'SD 480p', 'Low 360p']})
       ];
     watch.current = watch.playable.first;
     watch.now = Programme({'title': 'A programme whose title is long too, so it is cut', 'begin': 1798182000, 'duration': 3600});

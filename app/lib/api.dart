@@ -100,12 +100,14 @@ class BoxDeckApi {
 
   Future<Json> get(String path, {Duration timeout = const Duration(seconds: 15)}) async => (await _ask(path, timeout: timeout)).$1;
 
-  /// Who is logged in, and what the receiver can do. Asked before anything else: nothing else is understood for sure if it is too new.
+  /// Who is logged in, and what the receiver can do. Asked before anything else: nothing else is understood for sure if it speaks another protocol.
   Future<Json> session() async {
     final session = await get('api/session');
     if (!session.containsKey('login_needed')) throw const ApiError('This address answers, but it is not BoxDeck');
     abilities = Abilities(session);
-    if (abilities.tooNew) throw const ApiError('This receiver needs a newer BoxDeck TV: update the app');
+    if (!abilities.understood) {
+      throw ApiError(abilities.version > Abilities.spoken ? 'This receiver needs a newer BoxDeck TV: update the app' : 'The BoxDeck of this receiver is too old for this app: update it');
+    }
     return session;
   }
 
@@ -126,9 +128,7 @@ class BoxDeckApi {
     }
     final (_, cookies) = await _ask('api/login', send: {if (user.isNotEmpty) 'username': user, 'password': password});
     token = cookies.where((c) => c.name == _cookie && c.value.isNotEmpty).firstOrNull?.value;
-    if (token == null) {
-      throw ApiError(user.isEmpty ? 'The receiver gave no login' : 'The BoxDeck of this receiver is too old for users: update it');
-    }
+    if (token == null) throw const ApiError('The receiver gave no login');
   }
 
   /// Ends the login on the receiver too, if it can be reached.
@@ -188,13 +188,13 @@ class BoxDeckApi {
 
   Future<List<Entry>> channels(String file) async => [
         for (final i in (await get('api/channels?bouquet=${Uri.encodeQueryComponent(file)}'))['items'] as List? ?? const [])
-          Entry.of(abilities.can('logos') ? i as Json : {...i as Json, 'logo': null})
+          Entry.of(i as Json)
       ];
 
   /// The broadcast as it is first: the receiver's list has only what it transcodes, for browsers.
   Future<List<Quality>> qualities() async {
     final d = await get('api/qualities');
-    return [if (d['original'] != false) Quality.original, for (final q in d['qualities'] as List? ?? const []) Quality(q as Json)];
+    return [if (d['original'] == true) Quality.original, for (final q in d['qualities'] as List? ?? const []) Quality(q as Json)];
   }
 
   Future<(Programme?, Programme?)> epg(String ref) async {
@@ -211,7 +211,7 @@ class BoxDeckApi {
     return '${c.stream}${const {'hls': '.m3u8', 'ts': '.ts'}[kind] ?? ''}';
   }
 
-  /// The receiver's half of the log (BoxDeck 1.3.1 and later). Never fails.
+  /// The receiver's half of the log. Never fails.
   Future<List<String>> watchLog() async {
     if (!abilities.can('log')) return ['none: this receiver gives none'];
     try {

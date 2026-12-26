@@ -44,10 +44,10 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     watch = _Watch(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance())
-      ..bouquets = [Bouquet({'file': 'a.tv', 'name': 'News', 'channels': 40, 'iptv': 0})]
+      ..bouquets = [Bouquet({'file': 'a.tv', 'name': 'News', 'channels': 40})]
       ..list = 'a.tv'
       ..qualities = [for (final q in ['Original', 'HD 720p', 'SD 480p', 'Low 360p']) Quality({'id': q, 'label': q})]
-      ..entries = [for (var i = 1; i <= 40; i++) Channel({'ref': 'r$i', 'name': 'Channel $i', 'available': true, 'number': i, 'logo': null})];
+      ..entries = [for (var i = 1; i <= 40; i++) Channel({'ref': 'r$i', 'name': 'Channel $i', 'available': true, 'number': i, 'qualities': ['Original', 'HD 720p', 'SD 480p', 'Low 360p']})];
     watch
       ..current = watch.playable.first
       ..phase = Phase.playing;

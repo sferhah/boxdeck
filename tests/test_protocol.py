@@ -36,7 +36,7 @@ class Shape:
         found = ask("bouquets", {})["bouquets"]
         self.assertEqual(len(found), lists)
         for b in found:
-            self.assertEqual([type(b[k]) for k in ("file", "name", "channels", "iptv")], [str, str, int, int])
+            self.assertEqual([type(b[k]) for k in ("file", "name", "channels")], [str, str, int])
             self.assertIn(b["icon"], ("satellite", "web"))
             for i in ask("channels", {"bouquet": b["file"]})["items"]:
                 self.assertIsInstance(i["name"], str)
@@ -44,7 +44,6 @@ class Shape:
                     continue
                 self.assertEqual((i["type"], type(i["ref"]), type(i["available"])), ("channel", str, bool))
                 self.assertIsInstance(i["number"], MAYBE)
-                self.assertIsInstance(i["sat"], MAYBE)
                 self.assertIsInstance(i["logo"], (str, type(None)))
                 if i["available"]:
                     self.assertIn(i["icon"], ("satellite", "web"))

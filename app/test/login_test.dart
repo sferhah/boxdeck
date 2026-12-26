@@ -40,7 +40,7 @@ class LockedReceiver {
     var (status, body) = (200, <String, Object?>{});
     switch (r.uri.path) {
       case '/api/session':
-        body = {'logged_in': known, 'login_needed': true, if (kids) 'user': 'kids'};
+        body = {'logged_in': known, 'login_needed': true, 'api_version': 1, 'capabilities': [if (users) 'users'], if (kids) 'user': 'kids'};
       case '/api/login':
         final sent = jsonDecode(await utf8.decodeStream(r)) as Json;
         if (r.headers.contentType?.mimeType != 'application/json' || sent['password'] != 'right') {
@@ -57,7 +57,7 @@ class LockedReceiver {
       case '/api/bouquets':
         body = {'bouquets': [{'file': 'a.tv', 'name': 'News'}]};
       case '/api/channels':
-        body = {'items': [{'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true}]};
+        body = {'items': [{'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true, 'stream': 'stream?ref=one', 'kind': 'ts'}]};
     }
     r.response.statusCode = status;
     r.response.write(jsonEncode(body));
@@ -120,7 +120,8 @@ void main() {
     box.users = false;
     final api = BoxDeckApi(box.base('http'), user: 'kids');
     addTearDown(api.close);
-    await expectLater(api.login('right'), refused((e) => e.having((e) => e.message, 'message', contains('too old'))));
+    await expectLater(api.login('right'), refused((e) => e.having((e) => e.message, 'message', contains('no login'))));
+    await expectLater(api.loginNeeded(), refused((e) => e.having((e) => e.message, 'message', contains('no users'))));
   });
 
   test('several users and receivers are remembered, the last one first', () async {

@@ -357,8 +357,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "No such endpoint")
         lists = server.lists(user)
         if path == "bouquets":
-            return self._json({"bouquets": [{"file": k, "name": name, "channels": len(channels), "iptv": len(channels) if k == "iptv" else 0,
-                                             "icon": "web" if k == "iptv" else "satellite"}
+            return self._json({"bouquets": [{"file": k, "name": name, "channels": len(channels), "icon": "web" if k == "iptv" else "satellite"}
                                             for k, (name, channels) in lists.items()]})
         if path == "channels":
             if query.get("bouquet") not in lists:
@@ -367,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
             items: list[Json] = [{"type": "section", "name": title}]
             qualities = ["raw"] + ([str(q["id"]) for q in QUALITIES] if "transcoding" in server.can else [])
             for c in channels:
-                item: Json = {"type": "channel", "ref": c.ref, "name": c.name, "available": True, "number": c.number, "sat": c.sat,
+                item: Json = {"type": "channel", "ref": c.ref, "name": c.name, "available": True, "number": c.number,
                               "logo": "%d.png" % c.number if "logos" in server.can else None, **c.shown(qualities)}
                 if "epg" in server.can:
                     item.update(now=programme(c), next=programme(c, 1))

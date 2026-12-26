@@ -400,7 +400,7 @@ class _TvPageState extends State<TvPage> {
                   final Channel c => _Row(
                       chosen: _open == _Column.channels && i == at,
                       current: c.ref == watch.current?.ref,
-                      child: _channelLine(c, time, listIcon: list?.icon ?? 'satellite', chosen: _open == _Column.channels && i == at),
+                      child: _channelLine(c, time, listIcon: list?.icon ?? '', chosen: _open == _Column.channels && i == at),
                     ),
                 },
               ),

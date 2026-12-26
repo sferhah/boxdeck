@@ -111,9 +111,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Still to do: the login (outside use), the plugin's translations, a way to publish it (a plugin release holds one file only).
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
   asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver) and in `tests/test_protocol.py`,
-  which checks both. Installed apps and plugins of different ages must keep working together.
-  The server says what to show and open (`icon`, `badge`, `qualities`, `stream`, `kind`; the user's choice, 2026-12-26): the app never looks inside a `ref`, except in
-  `_guess()` of `models.dart`, for BoxDeck 1.3.2 and older.
+  which checks both. The app was never published (2026-12-26): no code for its older versions, nor for plugins that give no `api_version` (1.3.2 and older: it says to update).
+  The server says what to show and open (`icon`, `badge`, `qualities`, `stream`, `kind`; the user's choice, 2026-12-26): the app never looks inside a `ref`.
 - Icons (Plugin Browser, browser tabs, phone home screens) are drawn in `tools/make_icons.py`:
   change them there and run it again, never edit the PNGs.
 

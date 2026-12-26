@@ -290,7 +290,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
                   textAlign: TextAlign.center, style: const TextStyle(color: Look.muted))));
     }
     final now = DateTime.now();
-    final icon = watch.bouquets.where((b) => b.file == watch.list).firstOrNull?.icon ?? 'satellite';
+    final icon = watch.bouquets.where((b) => b.file == watch.list).firstOrNull?.icon ?? '';
     return Scrollbar(
       controller: _scroll,
       child: ListView.builder(

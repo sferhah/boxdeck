@@ -29,8 +29,8 @@ class Receiver {
   late Future<void> Function(HttpRequest) stream;
   int streams = 0;
 
-  /// What /api/session says; as BoxDeck 1.3.2 at first.
-  Map<String, Object?> session = {'logged_in': false, 'login_needed': false};
+  /// What /api/session says.
+  Map<String, Object?> session = {'logged_in': false, 'login_needed': false, 'api_version': 1, 'capabilities': ['epg', 'log', 'logos', 'transcoding']};
   final asked = <String>[];
   Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
 
@@ -40,14 +40,14 @@ class Receiver {
       asked.add(r.uri.path);
       final json = switch (r.uri.path) {
         '/api/session' => session,
-        '/api/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}]},
-        '/api/bouquets' => {'bouquets': [{'file': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'iptv': 0}]},
+        '/api/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
+        '/api/bouquets' => {'bouquets': [{'file': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
         '/api/channels' => {
             'items': [
               {'type': 'section', 'name': '-- Empty --'},
               {'type': 'section', 'name': '-- All --'},
-              {'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true, 'number': 1, 'sat': 3530},
-              {'type': 'channel', 'ref': '1:0:1:2:2:3:4:0:0:0:', 'name': 'Two', 'available': true, 'number': 2, 'sat': 192},
+              {'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true, 'number': 1, 'stream': 'stream?ref=one', 'kind': 'ts', 'qualities': ['raw', 'hd']},
+              {'type': 'channel', 'ref': '1:0:1:2:2:3:4:0:0:0:', 'name': 'Two', 'available': true, 'number': 2, 'stream': 'stream?ref=two', 'kind': 'ts', 'qualities': ['raw', 'hd']},
               {'type': 'channel', 'ref': '1:0:1:3:2:3:4:0:0:0:', 'name': 'Gone', 'available': false},
             ]
           },
@@ -144,16 +144,6 @@ void main() {
       expect(tidy('7,0W - Fav Nilesat Mix'), '7,0W - Fav Nilesat Mix');
       expect(tidy('★★'), '★★');
     });
-    test('a satellite position and logos', () {
-      final c = Channel({'ref': '1:0:19:51C:D:800:DCA0000:0:0:0:', 'name': 'x', 'sat': 3530});
-      expect(c.badge, '7.0°W');
-      expect(c.logos, ['1_0_19_51C_D_800_DCA0000_0_0_0.png', '1_0_1_51C_D_800_DCA0000_0_0_0.png', 'x.png']);
-      expect(Channel({'ref': 'iptv:a', 'name': 'Ciné+ Émotion HD'}).logos, ['cineplusemotionhd.png', 'cineplusemotion.png']);
-      expect(Channel({'ref': 'iptv:a', 'name': 'الجزيرة'}).logos, isEmpty);
-    // a receiver that says which file it is, or that there is none
-    expect(Channel({'ref': 'iptv:a', 'name': 'x', 'logo': '5002_0_1_41_104_0_0_0_0_0.png'}).logos, ['5002_0_1_41_104_0_0_0_0_0.png']);
-    expect(Channel({'ref': 'iptv:a', 'name': 'x', 'logo': null}).logos, isEmpty);
-    });
   });
 
   group('where a channel comes from', () {
@@ -161,15 +151,9 @@ void main() {
       final c = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': 192, 'icon': 'cable', 'badge': 'Cable', 'qualities': ['raw'], 'stream': 'live/7', 'kind': 'ts'});
       expect((c.icon, c.badge, c.stream, c.kind), ('cable', 'Cable', 'live/7', 'ts'));
       expect(c.qualities, {'raw'});
-      expect(Channel({'ref': 'x', 'sat': 192, 'badge': null}).badge, null);
-      expect(Bouquet({'file': 'a', 'channels': 2, 'iptv': 2, 'icon': 'satellite'}).icon, 'satellite');
-    });
-    test('is guessed from BoxDeck 1.3.2 and older', () {
-      final web = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': null}), sat = Channel({'ref': '1:0:19:', 'name': 'x', 'sat': 192});
-      expect((web.icon, web.badge, web.stream, web.kind), ('web', 'IPTV', 'iptv/a', null));
-      expect(web.qualities, isEmpty);
-      expect((sat.icon, sat.badge, sat.stream, sat.kind, sat.qualities), ('satellite', '19.2\u00b0E', 'stream?ref=1%3A0%3A19%3A', 'ts', null));
-      expect([for (final n in [0, 1, 2]) Bouquet({'file': 'a', 'channels': 2, 'iptv': n}).icon], ['satellite', 'satellite', 'web']);
+      final less = Channel({'ref': 'iptv:a', 'name': 'x', 'sat': 192});
+      expect((less.icon, less.badge, less.logo, less.kind, less.qualities.length), ('', null, null, null, 0));
+      expect(Bouquet({'file': 'a', 'channels': 2, 'iptv': 2}).icon, '');
     });
   });
 
@@ -231,12 +215,11 @@ void main() {
       expect(watch.shown.map((e) => e.name), ['One']);
     });
 
-    test('a receiver that does not say what it can do is asked for everything', () async {
+    test('what a receiver can do is asked for', () async {
       box.stream = send;
       await watch.start();
       watch.play(channel('One'));
       await until(() => box.asked.contains('/api/epg'));
-      expect(channel('One').logos, isNotEmpty); // guessed
       expect(watch.choosesQuality, true);
       await watch.api.watchLog();
       expect(box.asked, contains('/api/watch/log'));
@@ -249,7 +232,6 @@ void main() {
       await watch.start();
       watch.play(channel('One'));
       await until(() => watch.phase == Phase.playing);
-      expect(channel('One').logos, isEmpty);
       expect(await watch.api.watchLog(), [contains('none')]);
       expect(box.asked, isNot(anyOf(contains('/api/epg'), contains('/api/watch/log'))));
       final kids = BoxDeckApi(box.base, user: 'kids');
@@ -257,13 +239,15 @@ void main() {
       await expectLater(kids.loginNeeded(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('no users'))));
     });
 
-    test('a receiver too new for the app: it says so, and asks nothing more', () async {
-      box.session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': <String>[]};
-      await watch.start();
-      expect(watch.trouble, contains('update the app'));
-      expect(box.asked, ['/api/session']);
-      await expectLater(watch.api.loginNeeded(), throwsA(isA<ApiError>()));
-    });
+    for (final (name, version, says) in const [('new', 2, 'update the app'), ('old', null, 'too old for this app')]) {
+      test('a receiver too $name for the app: it says so, and asks nothing more', () async {
+        box.session = {'logged_in': false, 'login_needed': false, 'api_version': ?version};
+        await watch.start();
+        expect(watch.trouble, contains(says));
+        expect(box.asked, ['/api/session']);
+        await expectLater(watch.api.loginNeeded(), throwsA(isA<ApiError>()));
+      });
+    }
 
     test('the broadcast as it is can be chosen, and is remembered', () async {
       final asked = <String?>[];
