@@ -98,10 +98,11 @@ void main() {
   testWidgets('it starts in the lists, on the channel that plays', (tester) async {
     await show(tester, full: false);
     expect(open(tester), true);
+    expect(tester.getSize(find.byKey(const Key('picture'))), const Size(960, 540)); // the lists are over it
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.select);
     expect(watch.did, ['play Channel 2']);
-    expect(open(tester), true); // beside the lists
+    expect(open(tester), true); // under the lists
     await press(tester, LogicalKeyboardKey.select);
     expect(open(tester), false); // once more: full screen
     expect(watch.did, ['play Channel 2']);
@@ -190,12 +191,17 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('right of the channels is the picture again', (tester) async {
+  testWidgets('right of the channels is the picture, of the highlighted channel', (tester) async {
     await show(tester);
     await press(tester, LogicalKeyboardKey.select);
     await press(tester, LogicalKeyboardKey.arrowRight);
     expect(open(tester), false);
-    expect(watch.did, isEmpty);
+    expect(watch.did, isEmpty); // the one being watched: not started again
+    await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.arrowDown, 2);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(open(tester), false);
+    expect(watch.did, ['play Channel 3']);
     await end(tester);
   });
 

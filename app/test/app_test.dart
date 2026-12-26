@@ -102,7 +102,7 @@ class FakeEngine extends PlayerEngine {
   @override
   set volume(double value) {}
   @override
-  Widget view() => const SizedBox();
+  Widget view() => const SizedBox(key: Key('picture'));
   @override
   Future<void> dispose() => stop();
 }

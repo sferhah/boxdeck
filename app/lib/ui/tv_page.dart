@@ -14,10 +14,10 @@ import 'window.dart';
 
 enum _Column { lists, channels }
 
-/// On a television, with its remote only: the lists with the picture beside them, or the picture alone.
+/// On a television, with its remote only: the picture fills the screen, and the lists come over it.
 ///
-/// In the lists, where it starts: the arrows move, OK plays a channel, and once more (or right) fills the screen; Back
-/// twice leaves the app.
+/// In the lists, where it starts: the arrows move, OK plays a channel, and once more puts the lists away; right does
+/// both at once; Back twice leaves the app.
 /// Full screen: up and down change the channel, OK and Back show the channels, left the lists, right says what is on.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
@@ -242,8 +242,9 @@ class _TvPageState extends State<TvPage> {
         setState(_say);
       } else if (_open == _Column.lists && _line < watch.bouquets.length) {
         unawaited(_openList(watch.bouquets[_line]));
-      } else if (_open == _Column.channels && watch.current != null) {
-        _close();
+      } else if (_open == _Column.channels && !again) {
+        _choose(); // the highlighted channel, in full screen at once
+        if (_open != null && watch.current != null) _close();
       }
     } else if (key == LogicalKeyboardKey.info) {
       setState(_say);
@@ -265,19 +266,20 @@ class _TvPageState extends State<TvPage> {
           focusNode: _remote,
           onKeyEvent: _key,
           child: Scaffold(
-            backgroundColor: _open == null ? Colors.black : Look.back,
+            backgroundColor: Colors.black,
             body: ListenableBuilder(
               listenable: watch,
               builder: (_, _) => Stack(fit: StackFit.expand, children: [
-                _picture(MediaQuery.sizeOf(context)),
+                watch.engine.view(),
+                Padding(
+                  padding: EdgeInsets.only(left: _open == null ? 0 : _panelWidth),
+                  child: StageStatus(watch, remote: true),
+                ),
                 if (watch.current != null) _bar(),
                 if (watch.showLog)
                   Align(
-                    alignment: _open == null ? Alignment.topRight : Alignment.bottomRight,
-                    child: Padding(
-                      padding: _open == null ? _edge : const EdgeInsets.only(right: _gap, bottom: 24),
-                      child: SizedBox(width: _open == null ? 480 : 330, child: LogPanel(watch, copy: false)),
-                    ),
+                    alignment: Alignment.topRight,
+                    child: Padding(padding: _edge, child: SizedBox(width: _open == null ? 480 : 250, child: LogPanel(watch, copy: false))),
                   ),
                 _panel(),
                 if (_leaving) _goodbye(),
@@ -287,29 +289,7 @@ class _TvPageState extends State<TvPage> {
         ),
       );
 
-  static const _panelWidth = 590.0, _gap = 20.0;
-
-  /// The whole screen, or beside the lists with what is on under it.
-  Widget _picture(Size screen) {
-    final full = _open == null, width = full ? screen.width : screen.width - _panelWidth - 2 * _gap, height = full ? screen.height : width * 9 / 16;
-    const time = Duration(milliseconds: 160);
-    return Stack(children: [
-      AnimatedPositioned(
-        duration: time,
-        curve: Curves.easeOut,
-        left: full ? 0 : _panelWidth + _gap,
-        top: full ? 0 : 60,
-        width: width,
-        height: height,
-        child: ColoredBox(
-          color: Colors.black,
-          child: Stack(fit: StackFit.expand, children: [watch.engine.view(), StageStatus(watch, remote: true)]),
-        ),
-      ),
-      if (!full && watch.current != null)
-        Positioned(left: _panelWidth + _gap, right: _gap, top: 60 + height + 16, child: NowPlaying(watch, small: true)),
-    ]);
-  }
+  static const _panelWidth = 640.0;
 
   Widget _goodbye() => Align(
         alignment: Alignment.bottomCenter,
@@ -343,8 +323,8 @@ class _TvPageState extends State<TvPage> {
         bottom: 0,
         width: _panelWidth,
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 245, color: const Color(0xFF0E1217), padding: const EdgeInsets.fromLTRB(28, 24, 8, 20), child: _lists()),
-          Expanded(child: Container(color: Look.panel, padding: const EdgeInsets.fromLTRB(8, 24, 8, 0), child: _channels())),
+          Container(width: 270, color: const Color(0xF50E1217), padding: const EdgeInsets.fromLTRB(28, 24, 8, 20), child: _lists()),
+          Expanded(child: Container(color: const Color(0xEB12161C), padding: const EdgeInsets.fromLTRB(12, 24, 14, 0), child: _channels())),
         ]),
       );
 
