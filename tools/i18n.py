@@ -40,7 +40,7 @@ BOX_WORDS = ["detect", "scan", "softcam", "plugins", "images", "running", "done"
 
 # Python texts nobody reads on the page: for developers (a wrong API call), IPTV apps, commands, the log
 NOT_TEXTS = re.compile("|".join((
-    r"BoxDeck ACME client$", r"BoxDeck check$", r"Not a private key with", r"check must be one of", r"no root line in", r"Wrong user$",
+    r"BoxDeck ACME client$", r"BoxDeck check$", r"Not a private key with", r"(check|zap) must be one of", r"no root line in", r"Wrong user$",
     r"tuner busy$", r"frontend in use$", r"FROM BOUQUET", r"No job$", r"qualities must be", r"Unknown quality", r"Bad (stream|M3U)", r"Extensions$",
     r"(Installing|Upgrading|Downgrading|Reinstalling|Removing|Downloading|Updated)\s?$", r"--noaction", r"PYTHONPATH", r"Give \{", r"Give the (plugins to|profile as)",
     r"\(?echo ", r"for p in", r"rm -rf", r"opkg remove", r"(Package|Version|Description|Status|Depends|Active)$", r"dreambox advanced", r"remote control$",

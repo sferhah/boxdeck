@@ -3,7 +3,7 @@ import unittest
 from unittest import mock
 
 from boxstubs import FakeBox
-from BoxDeck import core, watch
+from BoxDeck import core, watch, web
 
 
 class FakeRequest(object):
@@ -196,6 +196,47 @@ class ChangingChannel(unittest.TestCase):
                 self.assertEqual((self.nav.calls, r.request.finished), ([self.B], True))
                 self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
 
+    def mode(self, zap):
+        patch = mock.patch.object(watch.auth, "settings", lambda: {"zap": zap})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_always_switches_even_with_a_free_tuner(self):
+        self.mode("always")
+        self.free = True
+        self.relay(self.B)
+        self.assertEqual(self.nav.calls, [self.B])
+
+    def test_never_refuses_without_a_free_tuner(self):
+        self.mode("never")
+        r = self.relay(self.B)
+        while self.later:
+            self.assertFalse(r.closed)
+            self.later.pop(0)()
+        self.assertEqual((self.nav.calls, r.request.code, r.request.finished), ([], 423, True))
+        self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
+
+    def test_never_takes_a_tuner_freed_meanwhile(self):
+        self.mode("never")
+        r = self.relay(self.B)
+        self.free = True
+        with mock.patch.object(r, "_connect") as connect:
+            self.later.pop(0)()
+        self.assertEqual((self.nav.calls, connect.call_count, self.later), ([], 1, []))
+
+    def test_never_doesnt_switch_after_a_stream_without_a_picture(self):
+        self.mode("never")
+        self.free = True
+        r = self.relay(self.B)
+        r._no_picture()
+        self.assertEqual((self.nav.calls, r.request.code, r.request.finished), ([], 504, True))
+
+    def test_never_still_plays_the_tvs_own_channel(self):
+        self.mode("never")
+        self.nav.locked = False
+        self.relay(self.A)
+        self.assertEqual(self.nav.calls, ["stop", self.A])
+
     def test_a_given_up_connection_says_nothing_more(self):
         self.free = True
         r = self.relay(self.B)
@@ -205,6 +246,29 @@ class ChangingChannel(unittest.TestCase):
         up.dataReceived(b"HTTP/1.0 200 OK\r\n\r\nG")
         up.connectionLost(None)
         self.assertEqual((r.prebuf_len, r.closed, self.nav.calls), (0, False, []))
+
+
+class ZapSetting(unittest.TestCase):
+    def setUp(self):
+        self.box = FakeBox()
+        self.addCleanup(self.box.close)
+
+    def ask(self, method, **body):
+        return web.Api().dispatch(core.controller(), method, "watch/settings", body)
+
+    def test_smart_unless_chosen_and_kept(self):
+        self.assertEqual(self.ask("GET"), {"zap": "smart"})
+        for zap in ("never", "always", "smart"):
+            self.assertEqual(self.ask("POST", zap=zap), {"zap": zap})
+            self.assertEqual(self.ask("GET"), {"zap": zap})
+        self.ask("POST", zap="never")
+        watch.auth.save_settings(lan_login=False)  # another setting keeps it
+        self.assertEqual(self.ask("GET"), {"zap": "never"})
+
+    def test_nothing_else(self):
+        for zap in (None, "", "often", ["never"]):
+            with self.assertRaises(ValueError):
+                self.ask("POST", zap=zap)
 
 
 class Reachable(unittest.TestCase):

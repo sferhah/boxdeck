@@ -268,6 +268,13 @@ class Api(resource.Resource):
         if route == ("GET", "epg"):
             from . import watch
             return watch.epg(body["ref"])
+        if path == "watch/settings":  # {"zap": "smart", "always" or "never"}
+            from . import auth
+            if method == "POST":
+                if body.get("zap") not in auth.ZAP:
+                    raise ValueError("zap must be one of: " + ", ".join(auth.ZAP))
+                auth.save_settings(zap=body["zap"])
+            return {"zap": auth.settings()["zap"]}
         if route == ("GET", "watch/log"):  # for the Watch page's log
             from . import watchlog
             return watchlog.report()
@@ -298,7 +305,7 @@ class Api(resource.Resource):
 
 class Stream(resource.Resource):
     """/stream?ref=SERVICE_REF&q=hd|sd|low|raw : relays the channel's stream (MPEG-TS),
-    transcoded, or as broadcast with q=raw. The TV is switched to it only if no tuner can receive it otherwise."""
+    transcoded, or as broadcast with q=raw. Whether the TV is switched to it: watch.py, POST /api/watch/settings."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> object:

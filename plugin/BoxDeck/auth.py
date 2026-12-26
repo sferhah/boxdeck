@@ -28,6 +28,7 @@ from .core import Json, log
 
 SETTINGS = "/etc/enigma2/boxdeck-settings.json"
 SESSIONS = "/etc/enigma2/boxdeck-sessions.json"
+ZAP = ("smart", "always", "never")  # whether watching changes the TV's channel (watch.py); the first is the default
 SHADOW = "/etc/shadow"
 TLS_KEY = "/etc/enigma2/boxdeck-tls.key"
 TLS_CERT = "/etc/enigma2/boxdeck-tls.crt"
@@ -276,7 +277,8 @@ def settings() -> Json:
     return {"lan_login": bool(data.get("lan_login", False)),
             # the trusted certificate (acme.py): its name, and how Let's Encrypt checks it
             "https_name": str(data.get("https_name") or ""),
-            "https_check": "duckdns" if data.get("https_check") == "duckdns" else "port"}
+            "https_check": "duckdns" if data.get("https_check") == "duckdns" else "port",
+            "zap": data["zap"] if data.get("zap") in ZAP else ZAP[0]}
 
 
 def save_settings(**changes: object) -> Json:

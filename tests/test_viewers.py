@@ -56,7 +56,7 @@ class Viewers(unittest.TestCase):
     def test_nothing_else_wherever_they_are(self):
         me = self.cookies()
         for where in (OUTSIDE, {"client": "192.168.52.10"}):  # at home, where no password is asked
-            for method, path in (("GET", "api/security"), ("GET", "api/profiles"), ("GET", "api/status"), ("GET", "api/watch/log"), ("GET", "api/images"),
+            for method, path in (("GET", "api/security"), ("GET", "api/profiles"), ("GET", "api/status"), ("GET", "api/watch/log"), ("POST", "api/watch/settings"), ("GET", "api/images"),
                                  ("GET", "api/channels/x"), ("POST", "api/channels"), ("POST", "api/restart"), ("POST", "api/remote"), ("POST", "api/apply"),
                                  ("POST", "api/logout/all"), ("POST", "api/security/password"), ("POST", "upload"), ("GET", "screen"), ("GET", "remote"),
                                  ("GET", ""), ("GET", "index.html")):

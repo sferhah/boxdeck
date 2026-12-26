@@ -281,6 +281,7 @@ root's password with HTTP Basic (user `root`).
 | `GET bouquets` | TV favourites lists that have at least one receivable channel |
 | `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (a file of `/picon/`, or null) |
 | `GET epg?ref=REF` | Name, now and next of one channel |
+| `GET`/`POST watch/settings` | `{"zap": "smart"}`, `"always"` or `"never"`: whether watching changes the TV's channel |
 | `GET watch/log` | What the receiver did for the last channels watched, and what it is: for the Watch page's log |
 | `GET qualities` | Transcoded qualities for the Watch page (`/stream` also takes `q=raw`) |
 | `GET profiles` | The IPTV profiles, the lists and qualities to choose from, the server address for the apps |
@@ -464,7 +465,9 @@ directly (by `id`, else by name), and back/forward move between channels.
 - The TV keeps its channel when a tuner can receive the other one beside it: a free tuner, or a channel on
   the same transponder. Enigma2 itself is asked (`isPlayable`). Otherwise the TV is switched to the channel: with one
   connected tuner, the box receives one transponder at a time. If a stream beside the TV's channel gives no
-  picture within 5 s, the TV is switched after all. Detection and scans refuse to start (409) while a stream is open.
+  picture within 5 s, the TV is switched after all. That is "Smart zap", the default. "TV while watching" on the Tuners screen
+  also offers "Always zap" (the TV follows) and "Never zap" (a channel no tuner can receive beside the TV's is
+  refused, with 423). Detection and scans refuse to start (409) while a stream is open.
 
 - **Channel numbers** are the receiver's: on from one list to the next, or from 1 in each list if the
   receiver is set to alternative numbering. The search box takes a number too.

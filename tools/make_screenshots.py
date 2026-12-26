@@ -129,6 +129,7 @@ def answer(path, query):
             {"username": "phone", "password": "example-3", "bouquets": ["userbouquet.news.tv"], "qualities": ["low"]}]},
         "sources": {"lists": [], "sources": [{"id": "0", "name": "My provider", "kind": "xtream", "server": "tv.example.org", "groups": ["News", "Music"], "channels": 84,
                                  "missing": [], "updated": NOW - 7200, "error": None, "busy": False}]},
+        "watch/settings": {"zap": "smart"},
         "softcam": {"current": "None", "softcams": ["None"], "running": [], "missing": []},
         "plugins": {"plugins": [], "backups": [], "backup_dir": "", "restart_needed": False},
     }.get(path)

@@ -252,6 +252,14 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <div id="scan-result"></div>
   </section>
 
+  <section data-screen="tuners">
+    <h2>TV while watching</h2>
+    <p class="hint">What the TV does when a satellite channel is watched in a browser, in the app or in an IPTV app.</p>
+    <div class="row"><label><input type="radio" name="zap" value="smart" onchange="saveZap(this.value)"> Smart zap: the TV changes channel only when no tuner can receive both</label></div>
+    <div class="row"><label><input type="radio" name="zap" value="always" onchange="saveZap(this.value)"> Always zap: the TV shows the channel being watched</label></div>
+    <div class="row"><label><input type="radio" name="zap" value="never" onchange="saveZap(this.value)"> Never zap: the TV keeps its channel, and a channel no tuner can receive beside it doesn't play</label></div>
+  </section>
+
   <section data-screen="signal">
     <h2>Dish signal</h2>
     <p class="hint">How well each dish receives, over time, to see what rain does. While the TV is on, the channel being watched is read every minute. In standby, every 10 minutes, the receiver briefly tunes each satellite on the same transponder each time and checks its network ID. A drop that comes and goes with the rain is the weather; a cut that lasts after the rain points to water in a connector or the switch.</p>
@@ -1104,6 +1112,15 @@ async function copyAddress(id, btn) {
   btn.title = ok ? T`Copied` : T`Copy failed: select the address and copy it by hand`;
   clearTimeout(btn.reset);
   btn.reset = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = T`Copy`; }, 1500);
+}
+
+// Whether watching a channel changes the TV's (watch.py)
+function showZap(d) { for (const r of document.getElementsByName('zap')) r.checked = r.value === d.zap; }
+async function loadZap() {
+  try { showZap(await api('watch/settings')); } catch (e) { showError(e); }
+}
+async function saveZap(zap) {
+  try { showZap(await api('watch/settings', { zap })); } catch (e) { showError(e); loadZap(); }
 }
 
 // IPTV sources (sources.py): a provider's channels as favourites lists. The address and the login only go to the
@@ -2102,6 +2119,7 @@ showScreen();
 (async () => {
   try { for (const s of (await api('satellites')).satellites) state.sats[s.orbital] = s.name; } catch (e) {}
   refresh();
+  loadZap();
   loadProfiles();
   loadSources();
   loadSoftcam();

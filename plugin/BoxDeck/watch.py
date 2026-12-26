@@ -9,7 +9,7 @@ from typing import Any, TypedDict
 from enigma import eEPGCache, eServiceCenter, eServiceReference
 from twisted.internet import protocol, reactor
 
-from . import iptv, watchlog
+from . import auth, iptv, watchlog
 from .core import Json, Later, controller, fix_mojibake, log
 
 STREAM_PORT = 8001
@@ -232,6 +232,8 @@ class Relay(object):
         self.waits = 0  # for the previous stream to end
         self.looks = 0  # for the tuner's lock
         self.apart = False  # streaming while the TV stays on another channel
+        self.zap = auth.settings()["zap"]  # "smart": the TV is switched only if needed; "always"; "never"
+        self.asked = 0  # times no tuner was free, for "never"
         # Hold the response until real picture data arrives: a channel the receiver can't
         # unlock gives the encoder nothing, and the browser would otherwise wait forever.
         self.flowing = False
@@ -293,13 +295,28 @@ class Relay(object):
         ctl.active_streams += 1
         self.counted = True
         _open.add(self)
-        cur = nav.getCurrentlyPlayingServiceOrGroup()
         if tuned:
             self._connect()
-        elif (cur is None or cur.toString() != self.ref) and _reachable(self.ref):
+        else:
+            self._choose()
+
+    def _choose(self) -> None:
+        """Beside the TV's channel, or by switching the TV to it."""
+        if self.closed:
+            return
+        nav = controller().session.nav
+        cur = nav.getCurrentlyPlayingServiceOrGroup()
+        other = cur is None or cur.toString() != self.ref  # else the TV is on it, without a signal
+        if other and self.zap != "always" and _reachable(self.ref):
             watchlog.step("a tuner can receive it: the TV isn't switched")
             self.apart = True
             self._connect()
+        elif other and self.zap == "never":
+            self.asked += 1
+            if self.asked <= LEAVE_STEPS:  # a stream that just ended can hold its tuner a moment more
+                Later(LEAVE_STEP, self._choose)
+            else:
+                self.fail(423, "No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.")
         else:
             self._switch(nav)
 
@@ -310,7 +327,7 @@ class Relay(object):
 
     def _switch_after_all(self, why: str = "") -> bool:
         """For a stream beside the TV's channel that gave nothing: once more, the TV switched to it."""
-        if not self.apart or self.flowing or self.closed:
+        if not self.apart or self.zap == "never" or self.flowing or self.closed:
             return False
         self.apart = False
         watchlog.step("beside the TV's channel: %s" % (why or "no picture"))
@@ -349,7 +366,7 @@ class Relay(object):
         if self.closed:
             return
         watchlog.step("asking the stream server, %s" % watchlog.playing(controller().session.nav))
-        self.watchdog = Later(APART_TIMEOUT if self.apart else NO_PICTURE_TIMEOUT, self._no_picture)
+        self.watchdog = Later(APART_TIMEOUT if self.apart and self.zap != "never" else NO_PICTURE_TIMEOUT, self._no_picture)
         reactor.connectTCP("127.0.0.1", STREAM_PORT, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:

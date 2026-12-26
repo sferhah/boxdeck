@@ -394,6 +394,7 @@ class WatchController extends ChangeNotifier {
         -1 => 'The stream stopped',
         0 => 'The receiver can\'t be reached',
         409 => 'The receiver is busy (detection or scan running).',
+        423 => 'No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.',
         502 => 'The receiver could not stream this channel (no signal or tuner busy).',
         504 => 'No picture from this channel: it may be encrypted, or have no signal.',
         _ => 'The receiver refused this channel (error $status)',
