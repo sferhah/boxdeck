@@ -9,7 +9,10 @@ import 'window.dart';
 
 /// The favourites lists, on the left.
 class ListsPanel extends StatefulWidget {
-  const ListsPanel(this.watch, this.place, {super.key, required this.onSwitch, this.onChosen});
+  const ListsPanel(this.watch, this.place, {super.key, required this.onSwitch, this.onChosen, this.over = false});
+
+  /// Over the picture, which is seen a little through it.
+  final bool over;
   final WatchController watch;
   final Place place;
   final VoidCallback onSwitch;
@@ -51,7 +54,7 @@ class _ListsPanelState extends State<ListsPanel> {
   Widget build(BuildContext context) {
     _follow();
     return ColoredBox(
-        color: Look.panel,
+        color: widget.over ? const Color(0xF50E1217) : Look.panel,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 12, 18),
@@ -139,7 +142,10 @@ class _ListsPanelState extends State<ListsPanel> {
 
 /// The channels of the list, with the search.
 class ChannelsPanel extends StatefulWidget {
-  const ChannelsPanel(this.watch, this.searchFocus, {super.key, required this.onFull, this.onLists});
+  const ChannelsPanel(this.watch, this.searchFocus, {super.key, required this.onFull, this.onLists, this.over = false});
+
+  /// Over the picture, which is seen a little through it.
+  final bool over;
   final WatchController watch;
   final VoidCallback onFull;
   final FocusNode searchFocus;
@@ -148,15 +154,16 @@ class ChannelsPanel extends StatefulWidget {
   final VoidCallback? onLists;
 
   @override
-  State<ChannelsPanel> createState() => _ChannelsPanelState();
+  State<ChannelsPanel> createState() => ChannelsPanelState();
 }
 
-class _ChannelsPanelState extends State<ChannelsPanel> {
+class ChannelsPanelState extends State<ChannelsPanel> {
   static const _channel = 66.0, _section = 38.0;
   final _scroll = ScrollController();
   late final _search = TextEditingController(text: widget.watch.query); // back from full screen, the search is still on
   String _seen = '';
   String? _seenChannel;
+  final _lines = <int, FocusNode>{}; // of those built, by their place in the list
 
   WatchController get watch => widget.watch;
 
@@ -164,8 +171,26 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
   void dispose() {
     _scroll.dispose();
     _search.dispose();
+    for (final n in _lines.values) {
+      n.dispose();
+    }
     super.dispose();
   }
+
+  /// The arrows start from the channel being watched, wherever the list was left.
+  void focusPlaying() {
+    final shown = watch.shown, at = shown.indexWhere((e) => e is Channel && e.ref == watch.current?.ref);
+    if (at < 0 || !_scroll.hasClients) return;
+    final top = _top(shown, at), view = _scroll.position;
+    if (top < view.pixels || top + _channel > view.pixels + view.viewportDimension) {
+      _scroll.jumpTo((top - (view.viewportDimension - _channel) / 2).clamp(0.0, view.maxScrollExtent));
+    }
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => mounted ? _lines[at]?.requestFocus() : null)
+      ..scheduleFrame();
+  }
+
+  static double _top(List<Entry> shown, int at) => shown.take(at).fold(0.0, (y, e) => y + (e is Section ? _section : _channel));
 
   /// Brings the channel being watched into view when the list or the channel changes, not at each refresh.
   void _follow(List<Entry> shown) {
@@ -178,7 +203,7 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
       if (!_scroll.hasClients) return;
       final at = shown.indexWhere((e) => e is Channel && e.ref == _seenChannel);
       if (at < 0) return newList ? _scroll.jumpTo(0) : null;
-      final top = shown.take(at).fold(0.0, (y, e) => y + (e is Section ? _section : _channel));
+      final top = _top(shown, at);
       final view = _scroll.position;
       if (!newList && top >= view.pixels && top + _channel <= view.pixels + view.viewportDimension) return;
       final to = (top - (view.viewportDimension - _channel) / 2).clamp(0.0, view.maxScrollExtent);
@@ -192,7 +217,7 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
     _follow(shown);
     final list = watch.bouquets.where((b) => b.file == watch.list).firstOrNull;
     return ColoredBox(
-      color: const Color(0xFF0F1318),
+      color: widget.over ? const Color(0xEB12161C) : const Color(0xFF0F1318),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.onLists == null)
           Padding(padding: const EdgeInsets.fromLTRB(18, 20, 18, 12), child: _title(list))
@@ -269,7 +294,7 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
               child: Line(s.title.toUpperCase(),
                   style: const TextStyle(fontSize: 11, color: Look.faint, fontWeight: FontWeight.w600, letterSpacing: .8)),
             ),
-          final Channel c => _ChannelRow(watch, c, now, plain: plain, onFull: widget.onFull),
+          final Channel c => _ChannelRow(watch, c, now, plain: plain, onFull: widget.onFull, focus: _lines.putIfAbsent(i, FocusNode.new)),
         },
       ),
     );
@@ -277,7 +302,8 @@ class _ChannelsPanelState extends State<ChannelsPanel> {
 }
 
 class _ChannelRow extends StatelessWidget {
-  const _ChannelRow(this.watch, this.channel, this.time, {required this.plain, required this.onFull});
+  const _ChannelRow(this.watch, this.channel, this.time, {required this.plain, required this.onFull, required this.focus});
+  final FocusNode focus;
   final bool plain;
   final VoidCallback onFull;
   final WatchController watch;
@@ -293,6 +319,7 @@ class _ChannelRow extends StatelessWidget {
         color: chosen ? Look.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
+          focusNode: focus,
           borderRadius: BorderRadius.circular(10),
           focusColor: chosen ? const Color(0x1AFFFFFF) : null, // still blue
           // the channel being watched: full screen; one that failed is tried again

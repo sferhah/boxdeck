@@ -9,10 +9,22 @@ import 'window.dart';
 
 /// The picture, what is happening to it, and its controls, which hide while nobody moves the mouse.
 class Stage extends StatefulWidget {
-  const Stage(this.watch, {super.key, required this.full, required this.onFull});
+  const Stage(this.watch, {super.key, required this.full, required this.onFull, this.over, this.onLists, this.choice});
   final WatchController watch;
   final bool full;
   final VoidCallback onFull;
+
+  /// On a computer the picture fills the window, and the lists come over it: how much of its left they hide.
+  final double? over;
+
+  /// Shows those lists, or puts them away: a click on the picture does it too.
+  final VoidCallback? onLists;
+
+  /// The choice of quality, among the controls.
+  final Widget? choice;
+
+  /// Nothing beside or under the picture: the controls say what is on.
+  bool get alone => full || over != null;
 
   @override
   State<Stage> createState() => _StageState();
@@ -35,6 +47,7 @@ class _StageState extends State<Stage> {
 
   /// A finger shows the controls, and puts them away.
   void _tap() {
+    widget.onLists?.call();
     if (!touch || !_controls) return _show();
     _hide?.cancel();
     setState(() => _controls = false);
@@ -44,7 +57,7 @@ class _StageState extends State<Stage> {
   void didUpdateWidget(Stage old) {
     super.didUpdateWidget(old);
     // full screen: a new channel says its name for a moment
-    if (widget.full && _channel != watch.current?.ref) {
+    if (widget.alone && _channel != watch.current?.ref) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _show(const Duration(seconds: 4));
       });
@@ -60,7 +73,7 @@ class _StageState extends State<Stage> {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-        cursor: widget.full && !_controls ? SystemMouseCursors.none : MouseCursor.defer,
+        cursor: widget.alone && !_controls ? SystemMouseCursors.none : MouseCursor.defer,
         onHover: (_) => _show(),
         onExit: (_) => widget.full ? null : setState(() => _controls = false),
         child: GestureDetector(
@@ -71,7 +84,7 @@ class _StageState extends State<Stage> {
             color: Colors.black,
             child: Stack(fit: StackFit.expand, children: [
               watch.engine.view(),
-              StageStatus(watch),
+              Padding(padding: EdgeInsets.only(left: widget.over ?? 0), child: StageStatus(watch)),
               IgnorePointer(
                 ignoring: !_controls,
                 child: AnimatedOpacity(
@@ -87,13 +100,31 @@ class _StageState extends State<Stage> {
 
   Widget _bar(BuildContext context) => Container(
         // beside a phone's camera, not under it
-        padding: EdgeInsets.fromLTRB(widget.full ? 36 : 16, 60, widget.full ? 28 : 10, widget.full ? 26 : 8) +
+        padding: EdgeInsets.fromLTRB((widget.over ?? 0) + (widget.alone ? 36 : 16), 60, widget.alone ? 28 : 10, widget.alone ? 26 : 8) +
             (widget.full ? MediaQuery.paddingOf(context).copyWith(top: 0) : EdgeInsets.zero),
         decoration: const BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          if (widget.full) Expanded(child: NowPlaying(watch, big: true)) else const Spacer(),
-          const SizedBox(width: 16),
+        child: LayoutBuilder(builder: (_, size) {
+          final buttons = Row(mainAxisSize: MainAxisSize.min, children: _buttons()), choice = widget.choice;
+          if (widget.alone && !touch && size.maxWidth < 900) { // beside the lists there is less room
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              NowPlaying(watch, big: true),
+              const SizedBox(height: 8),
+              Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [?choice, buttons]),
+            ]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            if (widget.alone) Expanded(child: NowPlaying(watch, big: true)) else const Spacer(),
+            const SizedBox(width: 16),
+            if (choice != null) Padding(padding: const EdgeInsets.only(right: 12), child: choice),
+            buttons,
+          ]);
+        }),
+      );
+
+  List<Widget> _buttons() => [
+          if (widget.onLists != null)
+            IconButton(onPressed: widget.onLists, tooltip: widget.over == 0 ? 'Channels (←)' : 'Hide the channels (Esc)', icon: const Icon(Icons.menu_rounded)),
           IconButton(onPressed: () => watch.zap(-1), tooltip: 'Previous channel (Page Up)', icon: const Icon(Icons.keyboard_arrow_up_rounded)),
           IconButton(onPressed: () => watch.zap(1), tooltip: 'Next channel (Page Down)', icon: const Icon(Icons.keyboard_arrow_down_rounded)),
           IconButton(
@@ -128,8 +159,7 @@ class _StageState extends State<Stage> {
               onPressed: widget.onFull,
               tooltip: widget.full ? 'Leave full screen (Esc)' : 'Full screen (F)',
               icon: Icon(widget.full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded)),
-        ]),
-      );
+        ];
 }
 
 /// Over the picture: tuning, reconnecting, or why it doesn't play.

@@ -1,0 +1,143 @@
+// On a computer: the lists over the picture, as on a television, with a mouse and a keyboard.
+import 'package:boxdeck_app/api.dart';
+import 'package:boxdeck_app/logins.dart';
+import 'package:boxdeck_app/models.dart';
+import 'package:boxdeck_app/ui/lists.dart';
+import 'package:boxdeck_app/ui/stage.dart';
+import 'package:boxdeck_app/ui/theme.dart';
+import 'package:boxdeck_app/ui/watch_page.dart';
+import 'package:boxdeck_app/watch.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_test.dart' show FakeEngine;
+
+class _Watch extends WatchController {
+  _Watch(super.api, super.engine, super.settings);
+  final did = <String>[];
+
+  @override
+  void play(Channel channel) {
+    did.add('play ${channel.name}');
+    current = channel;
+    phase = Phase.playing;
+    notifyListeners();
+  }
+
+  @override
+  void zap(int step) => did.add('zap $step');
+}
+
+void main() {
+  late _Watch watch;
+  final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+  Future<void> show(WidgetTester tester, [Size size = const Size(1440, 860)]) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('window_manager'), (_) async => null);
+    SharedPreferences.setMockInitialValues({});
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    watch = _Watch(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance())
+      ..bouquets = [Bouquet({'file': 'a.tv', 'name': 'News', 'channels': 40, 'iptv': 0})]
+      ..list = 'a.tv'
+      ..qualities = [for (final q in ['Original', 'HD 720p', 'SD 480p', 'Low 360p']) Quality({'id': q, 'label': q})]
+      ..entries = [for (var i = 1; i <= 40; i++) Channel({'ref': 'r$i', 'name': 'Channel $i', 'available': true, 'number': i, 'logo': null})];
+    watch
+      ..current = watch.playable.first
+      ..phase = Phase.playing;
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: WatchPage(watch, Place(watch.api.base), onSwitch: () {})));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  bool lists(WidgetTester tester) => tester.getTopLeft(find.byType(ListsPanel)).dx >= 0;
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 350)); // no second click comes
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+  }
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await settle(tester);
+  }
+
+  Future<void> end(WidgetTester tester) => tester.pumpWidget(const SizedBox());
+
+  testWidgets('the picture fills the window, under the lists; clicks put them away and back', (tester) async {
+    await show(tester);
+    expect(tester.getSize(find.byType(Stage)), const Size(1440, 860));
+    expect(lists(tester), true);
+    await tester.tap(find.descendant(of: find.byType(ChannelsPanel), matching: find.text('Channel 2')));
+    await settle(tester);
+    expect((watch.did.join(', '), lists(tester)), ('play Channel 2', true));
+    await tester.tap(find.descendant(of: find.byType(ChannelsPanel), matching: find.text('Channel 2')));
+    await settle(tester);
+    expect(lists(tester), false);
+    expect(watch.did.length, 1);
+    await tester.tapAt(const Offset(1000, 300));
+    await settle(tester);
+    expect(lists(tester), true);
+    await tester.tapAt(const Offset(1000, 300));
+    await settle(tester);
+    expect(lists(tester), false);
+    await end(tester);
+  }, variant: windows);
+
+  testWidgets('the keys: the arrows change the channel without the lists, and move in them', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(lists(tester), false);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(watch.did, ['zap 1']);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(lists(tester), true);
+    await press(tester, LogicalKeyboardKey.arrowDown); // from the channel being watched
+    await press(tester, LogicalKeyboardKey.enter);
+    expect((watch.did.join(', '), lists(tester)), ('zap 1, play Channel 2', true));
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(lists(tester), false);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect((watch.did.length, lists(tester)), (2, true));
+    await end(tester);
+  }, variant: windows);
+
+  testWidgets('the search brings the lists; its letters are no shortcuts', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(lists(tester), true);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, true);
+    await press(tester, LogicalKeyboardKey.keyM);
+    expect(watch.muted, false);
+    await press(tester, LogicalKeyboardKey.escape); // leaves the search first
+    expect(lists(tester), true);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(lists(tester), false);
+    await end(tester);
+  }, variant: windows);
+
+  for (final size in const [Size(940, 540), Size(1440, 860)]) {
+    testWidgets('the controls and the log fit in ${size.width.round()}, beside the lists too', (tester) async {
+      await show(tester, size);
+      watch.toggleLog();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset(size.width - 60, 300));
+      await mouse.moveTo(Offset(size.width - 50, 310));
+      await settle(tester);
+      expect(find.text('Original'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Original')).dx, greaterThan(tester.getTopRight(find.byType(ChannelsPanel)).dx));
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(lists(tester), false);
+      await mouse.removePointer();
+      await end(tester);
+    }, variant: windows);
+  }
+}

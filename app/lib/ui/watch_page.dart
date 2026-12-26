@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +24,14 @@ class WatchPage extends StatefulWidget {
 
 class _WatchPageState extends State<WatchPage> {
   final _search = FocusNode(), _stage = GlobalKey(), _page = GlobalKey<ScaffoldState>();
+  final _channels = GlobalKey<ChannelsPanelState>();
   bool _full = false, _lists = false;
+
+  /// On a computer, as on a television: the lists are over the picture, which fills the window. Whether they are there.
+  bool _over = true;
+
+  /// The picture alone: the arrows change the channel.
+  bool get _bare => touch ? _full : !_over;
   String _title = '';
 
   WatchController get watch => widget.watch;
@@ -54,21 +64,44 @@ class _WatchPageState extends State<WatchPage> {
     await AppWindow.setFull(on);
   }
 
-  /// The keys that work everywhere but in the search. Arrows and Enter move in the lists; in full screen, where
-  /// there are none, up and down change the channel.
+  /// [find]: for the search, else the arrows start from the channel being watched.
+  void _setOver(bool on, {bool find = false}) {
+    if (on == _over) return;
+    if (!on) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _over = on);
+    if (on && !find) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _channels.currentState?.focusPlaying() : null);
+  }
+
+  void _find() {
+    if (touch) return _full ? null : _search.requestFocus();
+    _setOver(true, find: true);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => mounted ? _search.requestFocus() : null)
+      ..scheduleFrame();
+  }
+
+  /// One step back: from the search, the lists, the full screen; then the lists again.
+  void _escape() {
+    if (_search.hasFocus) return _search.unfocus();
+    if (touch) return _full ? unawaited(_setFull(false)) : null;
+    if (_over && watch.current != null) return _setOver(false);
+    _full ? unawaited(_setFull(false)) : _setOver(true);
+  }
+
+  /// The keys that work everywhere but in the search. Arrows and Enter move in the lists; where there are
+  /// none, up and down change the channel, left and Enter bring them.
   bool _key(KeyEvent e) {
     if (e is KeyUpEvent) return false;
     final key = e.logicalKey, typing = _search.hasFocus;
-    if (key == LogicalKeyboardKey.escape) {
-      if (_full) _setFull(false);
-      if (typing) _search.unfocus();
-      return _full || typing;
+    if (key == LogicalKeyboardKey.escape) return e is KeyRepeatEvent ? true : _did(_escape);
+    if (!touch && _bare && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
+      return e is KeyRepeatEvent ? true : _did(() => _setOver(true));
     }
-    if (key == LogicalKeyboardKey.pageDown || _full && key == LogicalKeyboardKey.arrowDown) return _did(() => watch.zap(1));
-    if (key == LogicalKeyboardKey.pageUp || _full && key == LogicalKeyboardKey.arrowUp) return _did(() => watch.zap(-1));
+    if (key == LogicalKeyboardKey.pageDown || _bare && key == LogicalKeyboardKey.arrowDown) return _did(() => watch.zap(1));
+    if (key == LogicalKeyboardKey.pageUp || _bare && key == LogicalKeyboardKey.arrowUp) return _did(() => watch.zap(-1));
     if (key == LogicalKeyboardKey.f11) return _did(() => _setFull(!_full));
     if (typing || HardwareKeyboard.instance.isControlPressed && key != LogicalKeyboardKey.keyF) return false;
-    if (HardwareKeyboard.instance.isControlPressed) return _did(() => _full ? null : _search.requestFocus());
+    if (HardwareKeyboard.instance.isControlPressed) return _did(_find);
     if (key == LogicalKeyboardKey.keyF) return _did(() => _setFull(!_full));
     if (key == LogicalKeyboardKey.keyM) return _did(watch.toggleMute);
     if (key == LogicalKeyboardKey.add || key == LogicalKeyboardKey.numpadAdd) return _did(() => watch.setVolume(watch.volume + .05));
@@ -93,7 +126,7 @@ class _WatchPageState extends State<WatchPage> {
         key: _page,
         drawerEdgeDragWidth: 28,
         onDrawerChanged: (open) => setState(() => _lists = open),
-        drawer: _full
+        drawer: _full || !touch
             ? null
             : Drawer(
                 backgroundColor: Look.panel,
@@ -108,6 +141,7 @@ class _WatchPageState extends State<WatchPage> {
         body: ListenableBuilder(
           listenable: watch,
           builder: (context, _) {
+            if (!touch) return LayoutBuilder(builder: (_, size) => _computer(size.maxWidth));
             final stage = Stage(watch, key: _stage, full: _full, onFull: () => _setFull(!_full));
             if (_full) return stage;
             return LayoutBuilder(
@@ -120,6 +154,36 @@ class _WatchPageState extends State<WatchPage> {
           },
         ),
       );
+
+  Widget _computer(double width) {
+    final lists = width < 1150 ? 200.0 : 244.0, panels = lists + (width < 1150 ? 300 : 360), over = _over ? panels : 0.0;
+    return Stack(fit: StackFit.expand, children: [
+      Stage(watch,
+          key: _stage,
+          full: _full,
+          onFull: () => _setFull(!_full),
+          over: over,
+          onLists: () => _setOver(!_over),
+          choice: watch.current != null && watch.choosesQuality && !watch.current!.isIptv ? _Qualities(watch) : null),
+      if (watch.showLog)
+        Positioned(top: 6, right: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
+      AnimatedPositioned(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        left: _over ? 0 : -panels,
+        top: 0,
+        bottom: 0,
+        width: panels,
+        child: ExcludeFocus(
+          excluding: !_over,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(width: lists, child: ListsPanel(watch, widget.place, over: true, onSwitch: widget.onSwitch)),
+            Expanded(child: ChannelsPanel(watch, _search, key: _channels, over: true, onFull: () => _setOver(false))),
+          ]),
+        ),
+      ),
+    ]);
+  }
 
   /// A phone, or a tablet held upright: the picture, then the channels; the lists come from the side. (A phone that is
   /// just being turned has room for the picture only.)

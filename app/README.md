@@ -11,7 +11,9 @@ In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
 - `lib/ui/`: the screens.
 
-A click on a channel plays it; a second click shows it in full screen (Esc comes back).
+A click on a channel plays it. On a computer the picture fills the window, as on a television, and the lists are over it: a second
+click on the channel, a click on the picture or Esc puts them away; a click, Left or Enter brings them back. Without them, up and
+down change the channel. F or a double click is the full screen. On a phone or a tablet, the second click is the full screen.
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back.
 
