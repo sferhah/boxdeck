@@ -41,6 +41,12 @@ class FvpEngine extends PlayerEngine {
     trace('fvp ${p.hashCode}: prepared, $result');
     if (!current()) return;
     if (result < 0) return onEnded?.call();
+    // once its first picture is ready the library pauses, now and then after being told to play: nobody pauses here
+    p.onStateChanged.listen((s) {
+      if (!current() || s.newValue != mdk.PlaybackState.paused) return;
+      trace('fvp ${p.hashCode}: paused by itself, plays again');
+      p.state = mdk.PlaybackState.playing;
+    });
     p.state = mdk.PlaybackState.playing;
     unawaited(p.updateTexture());
     unawaited(p.textureSize.then((size) {
@@ -74,6 +80,9 @@ class FvpEngine extends PlayerEngine {
 
   @override
   int get position => _player.value?.position ?? 0;
+
+  @override
+  int get ahead => _player.value?.buffered() ?? 0;
 
   @override
   set volume(double value) {

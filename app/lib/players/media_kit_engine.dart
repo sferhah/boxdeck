@@ -54,6 +54,9 @@ class MediaKitEngine extends PlayerEngine {
   int get position => _position;
 
   @override
+  int get ahead => _open ? _player.state.buffer.inMilliseconds - _position : 0;
+
+  @override
   set volume(double value) => _player.setVolume(value * 100);
 
   @override

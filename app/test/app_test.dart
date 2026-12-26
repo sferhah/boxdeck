@@ -62,12 +62,18 @@ class Receiver {
 /// Reads the stream as a player would: it "plays" while bytes come, and asks once more when refused.
 class FakeEngine extends PlayerEngine {
   int opened = 0;
+
+  /// How many of the next openings receive everything and never start.
+  int stuck = 0;
+  bool _stuck = false;
   HttpClient? _client;
   int _position = 0;
 
   @override
   Future<void> open(String url) async {
     opened++;
+    _stuck = stuck > 0;
+    if (_stuck) stuck--;
     final client = _client = HttpClient();
     unawaited(() async {
       try {
@@ -90,7 +96,9 @@ class FakeEngine extends PlayerEngine {
   }
 
   @override
-  int get position => _position;
+  int get position => _stuck ? (_position > 0 ? 27 : 0) : _position;
+  @override
+  int get ahead => _stuck ? _position : 0;
   @override
   set volume(double value) {}
   @override
@@ -181,7 +189,7 @@ void main() {
       box = Receiver();
       await box.start();
       engine = FakeEngine();
-      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100));
+      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100), stuck: const Duration(milliseconds: 500));
     });
     tearDown(() async {
       watch.dispose();
@@ -239,6 +247,28 @@ void main() {
       await until(() => watch.phase == Phase.playing);
       await until(() => box.streams == 2 && watch.phase == Phase.playing, seconds: 12);
     }, timeout: const Timeout(Duration(seconds: 25)));
+
+    test('a player that does not start with enough received gets a new connection', () async {
+      box.stream = send;
+      engine.stuck = 1;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.reason != null);
+      expect(watch.reason, 'The channel arrives, but the player does not start');
+      expect(watch.phase, Phase.tuning);
+      await until(() => watch.phase == Phase.playing);
+      expect((box.streams, watch.reason), (2, null));
+    });
+
+    test('its last try is not cut short: a slow device may need the time', () async {
+      box.stream = send;
+      engine.stuck = 3;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => box.streams == 3);
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect((box.streams, watch.phase), (3, Phase.tuning));
+    });
 
     test('in the background nothing is asked for; it comes back with the same channel', () async {
       box.stream = send;

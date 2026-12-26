@@ -15,7 +15,7 @@ import 'trace.dart';
 enum Phase { idle, tuning, playing, reconnecting, failed }
 
 class WatchController extends ChangeNotifier {
-  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3)})
+  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5)})
       : relay = StreamRelay(api) {
     engine.onEnded = _ended;
     relay.onRefused = (play, status) {
@@ -50,6 +50,11 @@ class WatchController extends ChangeNotifier {
   static const tooSlow = Duration(seconds: 25);
   static const tries = 3;
 
+  /// With [enough] received and nothing moving for this long, it's the player that doesn't start: a new
+  /// connection helps, waiting doesn't. Only for the first tries: the last one has all of [tooSlow], for a slow device.
+  final Duration stuck;
+  static const enough = 2000; // ms
+
   List<Bouquet> bouquets = [];
   List<Quality> qualities = [];
   List<Entry> entries = [];
@@ -71,10 +76,10 @@ class WatchController extends ChangeNotifier {
   late bool showLog = settings.getBool('log') ?? false;
   late String quality = settings.getString(_own('quality')) ?? 'hd';
 
-  int _play = 0, _failures = 0, _drops = 0, _refused = -1;
+  int _play = 0, _failures = 0, _drops = 0, _stuck = 0, _refused = -1;
   bool _hasPlayed = false, _closed = false, _away = false, _wanted = false;
   int _lastPosition = 0;
-  final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start();
+  final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start(), _sinceReady = Stopwatch();
   Timer? _tick, _again, _epg, _refresh, _zap;
 
   Future<void> start() async {
@@ -176,7 +181,7 @@ class WatchController extends ChangeNotifier {
     now = channel.now;
     next = null;
     _hasPlayed = false;
-    _failures = _drops = 0;
+    _failures = _drops = _stuck = 0;
     reason = null;
     unawaited(settings.setString(_own('channel'), channel.ref));
     unawaited(_loadEpg());
@@ -293,6 +298,9 @@ class WatchController extends ChangeNotifier {
     phase = _hasPlayed ? Phase.reconnecting : Phase.tuning;
     _refused = -1;
     _lastPosition = 0;
+    _sinceReady
+      ..stop()
+      ..reset();
     _sinceStart
       ..reset()
       ..start();
@@ -328,7 +336,9 @@ class WatchController extends ChangeNotifier {
       _sinceState.reset();
       trace('${phase.name}: ${engine.state}');
     }
-    final at = engine.position;
+    final at = engine.position, ready = engine.ahead >= enough;
+    if (!ready || at != _lastPosition) _sinceReady.reset();
+    ready ? _sinceReady.start() : _sinceReady.stop();
     if (at != _lastPosition) {
       final moved = at > _lastPosition && _lastPosition > 0;
       _lastPosition = at;
@@ -339,19 +349,22 @@ class WatchController extends ChangeNotifier {
         phase = Phase.playing;
         trace('playing after ${_sinceStart.elapsedMilliseconds} ms');
         _hasPlayed = true;
-        _failures = 0;
+        _failures = _stuck = 0;
         reason = null;
         _changed();
       }
     } else if (phase == Phase.playing ? _sinceMove.elapsed > stalled : _sinceStart.elapsed > tooSlow) {
-      _lost(_why(_refused));
+      _lost(phase != Phase.playing && ready ? _notStarting : _why(_refused));
+    } else if (phase != Phase.playing && _stuck < tries - 1 && _sinceReady.elapsed > stuck) {
+      _stuck++;
+      _lost(_notStarting, soon: true);
     }
     if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
   }
 
   /// The stream is gone. A channel that has played comes back by itself, however long it takes; one that never
-  /// did is tried [tries] times, so it doesn't hold the tuner for nothing.
-  void _lost(String why) {
+  /// did is tried [tries] times, so it doesn't hold the tuner for nothing. [soon]: nothing to wait for before the next try.
+  void _lost(String why, {bool soon = false}) {
     if (!_sinceStart.isRunning) return;
     trace('lost: $why; ${engine.state}');
     _stopStream();
@@ -367,13 +380,15 @@ class WatchController extends ChangeNotifier {
       return _changed();
     } else {
       phase = Phase.tuning;
-      wait = retry;
+      wait = soon ? const Duration(milliseconds: 300) : retry;
     }
     _changed();
     _again = Timer(wait, () {
       if (play == _play) unawaited(_open());
     });
   }
+
+  static const _notStarting = 'The channel arrives, but the player does not start';
 
   static String _why(int status) => switch (status) {
         -1 => 'The stream stopped',
