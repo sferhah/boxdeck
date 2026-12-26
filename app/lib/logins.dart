@@ -22,8 +22,6 @@ class Place {
     return base == null ? null : Place(base, at < 0 ? '' : text.substring(at + 1));
   }
 
-  String get title => user.isEmpty ? 'Everything' : user;
-
   /// "192.168.1.20", with its port if it isn't one of BoxDeck's.
   String get host => const [8099, 8443].contains(base.port) ? base.host : base.authority;
 

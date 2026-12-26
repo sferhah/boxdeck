@@ -142,7 +142,8 @@ void main() {
     Place? connected;
     await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (place) => connected = place)));
     expect(find.byType(TextField), findsNothing);
-    expect(find.text('Everything'), findsOneWidget);
+    expect(find.text('box'), findsOneWidget); // no user: its address alone
+    expect(find.text('tv.example'), findsOneWidget);
     await tester.tap(find.text('kids'));
     await tester.pump();
     expect('$connected', 'https://tv.example:8443 kids');

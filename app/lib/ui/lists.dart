@@ -94,7 +94,7 @@ class _ListsPanelState extends State<ListsPanel> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Line(widget.place.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  if (widget.place.user.isNotEmpty) Line(widget.place.user, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   Line(widget.place.host, style: const TextStyle(fontSize: 11.5, color: Look.faint)),
                 ]),
               ),

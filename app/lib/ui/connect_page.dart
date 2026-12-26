@@ -254,8 +254,8 @@ class _ConnectPageState extends State<ConnectPage> {
             focusNode: tv && p == widget.logins.places.first ? _firstFocus : null,
             onTap: () => _connect(p),
             leading: Icon(p.user.isEmpty ? Icons.tv_rounded : Icons.person_rounded, color: Look.accent),
-            title: Text(p.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(p.host, style: const TextStyle(color: Look.muted, fontSize: 12.5)),
+            title: Text(p.user.isEmpty ? p.host : p.user, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: p.user.isEmpty ? null : Text(p.host, style: const TextStyle(color: Look.muted, fontSize: 12.5)),
             trailing: tv ? null : _forgetButton(p),
           ),
         );
