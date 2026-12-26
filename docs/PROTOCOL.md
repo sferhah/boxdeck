@@ -78,8 +78,8 @@ The channel lists, in the order to show them.
 ```
 
 - `channels`: how many can be watched.
-- `icon` (*optional*): `satellite` or `web`. An app draws it in its own way, and a plain television for
-  a name it doesn't know, or none.
+- `icon` (*optional*): `satellite`, `cable`, `antenna` (terrestrial), `web`, or `radio` (stations without a picture, wherever they
+  come from). An app draws it in its own way, and a plain television for a name it doesn't know, or none.
 - `numbers` (*optional*): the first and the last `number` of its channels, if a number names one channel only, whatever the list.
   Somebody who types a number that isn't in the list shown gets the list that has it. `null` or none: only the list shown is looked at.
 

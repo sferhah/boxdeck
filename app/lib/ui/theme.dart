@@ -70,6 +70,9 @@ class Line extends StatelessWidget {
 /// How this app draws what the server names, for a list or a channel. [color]: its own, if it has one.
 ({IconData icon, Color? color}) drawn(String name) => switch (name) {
       'satellite' => (icon: Icons.satellite_alt_rounded, color: null),
+      'cable' => (icon: Icons.cable_rounded, color: null),
+      'antenna' => (icon: Icons.settings_input_antenna_rounded, color: null),
+      'radio' => (icon: Icons.radio_rounded, color: null),
       'web' => (icon: Icons.public_rounded, color: Look.web),
       _ => (icon: Icons.tv_rounded, color: null), // not said, or newer than this app
     };

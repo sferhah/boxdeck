@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import testserver  # noqa: E402
 
 TEXT, NUMBER, MAYBE = str, int, (int, type(None))
+ICONS = ("satellite", "cable", "antenna", "radio", "web")
 
 
 class Shape:
@@ -40,7 +41,7 @@ class Shape:
         self.assertEqual(len(found), lists)
         for b in found:
             self.assertEqual([type(b[k]) for k in ("id", "name", "channels")], [str, str, int])
-            self.assertIn(b["icon"], ("satellite", "web"))
+            self.assertIn(b["icon"], ICONS)
             items = ask("channels", {"list": b["id"]})["items"]
             self.assertEqual(b["numbers"], [f(i["number"] for i in items if i.get("available")) for f in (min, max)])
             for i in items:
@@ -52,7 +53,7 @@ class Shape:
                 if i["logo"] is not None:
                     self.assertRegex(i["logo"], r"^[a-z]+/[\w.~%-]+$")  # an address too
                 if i["available"]:
-                    self.assertIn(i["icon"], ("satellite", "web"))
+                    self.assertIn(i["icon"], ICONS)
                     self.assertIsInstance(i["badge"], (str, type(None)))
                     self.assertLessEqual(set(i["qualities"]), {"raw"} | {x["id"] for x in q["qualities"]})
                     self.assertRegex(i["stream"], r"^[a-z]+[/?][\w.~%=-]+$")  # relative, encoded, with nobody's address
@@ -61,6 +62,16 @@ class Shape:
                 e = ask("epg", {"ref": i["ref"]})
                 self.programme(e["now"])
                 self.programme(e["next"])
+
+
+class Icons(unittest.TestCase):
+    def test_the_app_draws_each_name_of_the_protocol(self):
+        with open(os.path.join(ROOT, "docs", "PROTOCOL.md"), encoding="utf-8") as f:
+            said = re.search(r"- `icon` \(\*optional\*\): (.*?)\. An app", f.read(), re.S)
+        with open(os.path.join(ROOT, "app", "lib", "ui", "theme.dart"), encoding="utf-8") as f:
+            drawn = re.findall(r"^ +'(\w+)' => \(icon:", f.read(), re.M)
+        self.assertEqual(sorted(re.findall(r"`(\w+)`", said[1])), sorted(ICONS))
+        self.assertEqual(sorted(drawn), sorted(ICONS))
 
 
 class Plugin(Shape, unittest.TestCase):
