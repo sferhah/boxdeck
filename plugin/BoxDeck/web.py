@@ -210,7 +210,7 @@ class Api(resource.Resource):
             from . import sources
             if route == ("GET", "sources"):  # never their address or login: only the server's name
                 return sources.summary()
-            if route == ("POST", "sources/read"):  # {"kind": "m3u", "url"} or {"kind": "xtream", "url", "username", "password"}, {"kind": "stalker", "url", "mac"}, or {"id"}
+            if route == ("POST", "sources/read"):  # {"kind": "m3u", "url"} or {"kind": "xtream", "url", "username", "password"}, {"kind": "stalker", "url", "mac"}, {"from": {"portal", "mac"}}, or {"id"}
                 return sources.start_reading(body)
             if route == ("GET", "sources/read"):  # ?token=: the categories, once read
                 return sources.reading(body.get("token"))

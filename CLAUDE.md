@@ -103,6 +103,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   which answers the receiver alone and redirects to a new link. The MAC counts as a login: never sent back or logged. Never change
   `stalker.own_address()`: the guide and the channels' ids come from it. To try it: `tools/stalker_portal.py`, a made-up portal checked by
   `tests/test_stalker_portal.py`. Its requests come from Kodi's client; its answers' finer points are from memory: not tried on a real portal yet.
+  Portals entered in the EStalker plugin can be imported (`stalker.known()`, user's request 2026-12-27): its `e-portals.txt` is only ever read, and the page gets
+  each portal's server and how many MACs it has, never a MAC or a full address. The box's real ones: never contact them to test.
 - The app is named BoxDeck TV (2026-12-26; BoxDeck is the plugin). Its settings folder and application ID keep the old name on purpose.
 - The app (`app/`, 2026-12-24, Flutter; its README): the Watch page as a native app, since IPTV apps don't reconnect and hide
   errors. Windows first, then Android, iOS. Watching only. Two player libraries, fvp and media_kit; the user wants only fvp

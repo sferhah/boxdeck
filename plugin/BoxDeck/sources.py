@@ -503,15 +503,18 @@ _draft: Json = {"token": "", "busy": False, "error": None, "source": None, "grou
 
 
 def summary() -> Json:
-    return {"lists": others(), "sources": [{"id": s["id"], "name": s["name"], "kind": s["kind"], "server": urlsplit(s["url"]).hostname or "",
+    return {"lists": others(), "portals": stalker.known(), "sources": [{"id": s["id"], "name": s["name"], "kind": s["kind"], "server": urlsplit(s["url"]).hostname or "",
                          "groups": s["groups"], "channels": s["channels"], "missing": s["missing"], "updated": s["updated"],
                          "error": s["error"], "busy": s["id"] in _busy or s["id"] in _guiding,
                          "guide": s.get("guide"), "own_guide": bool(s.get("guide_url")), "guide_busy": s["id"] in _guiding} for s in load()]}
 
 
 def start_reading(body: Json) -> Json:
-    """{"kind", "url", "username", "password", "mac"} of a new source; {"id"} for one kept, with what changes. Gives the token
-    that reading() and save() want."""
+    """{"kind", "url", "username", "password", "mac"} of a new source; {"id"} for one kept, with what changes;
+    {"from": {"portal", "mac"}} for a portal that another plugin knows (stalker.known()). Gives the token that reading() and
+    save() want."""
+    if isinstance(body.get("from"), dict):
+        body = {"kind": "stalker", "username": body.get("username"), "password": body.get("password"), **stalker.known_login(body["from"])}
     old = _find(body["id"]) if body.get("id") else None
     kind = old["kind"] if old else body.get("kind")
     if kind not in ("m3u", "xtream", "stalker"):

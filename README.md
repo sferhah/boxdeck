@@ -599,6 +599,9 @@ and plays them by itself: no other plugin is needed.
   page, app or profile), BoxDeck tells the portal so every 90 seconds, or as often as it asks, as real boxes do. If the portal sends BoxDeck to
   another server, the MAC address doesn't follow: the page names that server, for you to give as the new address. Tried with a made-up
   portal (`tools/stalker_portal.py`), not with a real one yet.
+- **Portals already entered in the EStalker plugin** are listed at the bottom of the screen, each with an "Import" button: it reads
+  the categories with the MAC address you choose (by its place in the plugin's file, `e-portals.txt`: none is shown), and the portal
+  becomes a source like the others. The plugin's file is only read.
 
 Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). Each can be
 downloaded, after root's password since an address can hold a login: as M3U, with the channels' own addresses, for an app that plays

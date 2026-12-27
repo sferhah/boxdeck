@@ -13,6 +13,7 @@ some may end a session that says nothing.
 The MAC address is what a login is elsewhere: never sent back to the page, never in the log, only given to its portal.
 To try it: tools/stalker_portal.py, a made-up portal."""
 from __future__ import annotations
+import hashlib
 import http.client
 import json
 import os
@@ -81,6 +82,57 @@ def clean_mac(text: object) -> str:
     if not re.match(r"^[0-9A-F]{12}$", digits):
         raise ValueError("Give the MAC address, as 00:1A:79:12:34:56")
     return ":".join(digits[i:i + 2] for i in range(0, 12, 2))
+
+
+# ---------------------------------------------------------------- the portals another plugin knows
+
+
+def _known() -> dict[str, list[str]]:
+    """{address: its MAC addresses} in the EStalker plugin's file: a portal's address, then a MAC address per line, maybe with a
+    name after it. A line that starts with # is switched off. Only ever read."""
+    folder = os.path.join(core.E2DIR, "estalker")
+    try:
+        for line in core._read_lines(os.path.join(core.E2DIR, "settings")):
+            if line.startswith("config.plugins.EStalker.location="):  # there only if it was changed
+                folder = line.partition("=")[2].strip()
+    except OSError:
+        pass
+    try:
+        lines = core._read_lines(os.path.join(folder, "e-portals.txt"))
+    except OSError:
+        return {}
+    found: dict[str, list[str]] = {}
+    macs: list[str] = []
+    for line in lines:
+        line = line.strip().lstrip("\ufeff")
+        off = line.startswith("#")
+        line = line.lstrip("# ")
+        if re.match(r"^https?://", line, re.I):
+            url = line.split()[0]
+            macs = [] if off or not _host(url) else found.setdefault(url, [])  # those of a portal left out go nowhere
+        elif not off:
+            m = re.match(r"^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}(?![0-9A-F:])", line, re.I)
+            if m and m.group(0).upper() not in macs:
+                macs.append(m.group(0).upper())
+    return {url: macs for url, macs in found.items() if macs}
+
+
+def _name(url: str) -> str:
+    return hashlib.sha256(url.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def known() -> list[Json]:
+    """Those portals for the page: no address in full, and no MAC address, only how many."""
+    return [{"id": _name(url), "server": _host(url), "macs": len(macs)} for url, macs in _known().items()]
+
+
+def known_login(which: Json) -> Json:
+    """{"url", "mac"} of {"portal": its id above, "mac": which one, from 0}. Never for the page."""
+    n = which.get("mac")
+    for url, macs in _known().items():
+        if _name(url) == which.get("portal") and type(n) is int and 0 <= n < len(macs):
+            return {"url": url, "mac": macs[n]}
+    raise ValueError("This portal is no longer on the receiver")
 
 
 def _rows(js: Any) -> list[Json]:

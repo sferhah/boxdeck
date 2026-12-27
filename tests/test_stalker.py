@@ -213,6 +213,60 @@ class Reading(Base):
             self.assertEqual(len(self.asked("handshake")), before + 1)
 
 
+class Known(Base):
+    """The portals of the EStalker plugin's file."""
+    def file(self, text, folder="estalker"):
+        os.makedirs(os.path.join(self.box.dir, folder), exist_ok=True)
+        with open(os.path.join(self.box.dir, folder, "e-portals.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_none(self):
+        self.assertEqual(self.api("GET", "sources")["portals"], [])
+        self.file("")
+        self.assertEqual(self.api("GET", "sources")["portals"], [])
+
+    def test_what_is_read(self):
+        self.file("\ufeff00:1A:79:00:00:09\nhttp://one.example:8080/c/\n00:1a:79:00:00:01 # Living room\n00:1A:79:00:00:01\n#00:1A:79:00:00:02\n"
+                  "00:1A:79:00:00\n\n# http://off.example/c/\n00:1A:79:00:00:03\n\nhttp://[bad/c/\n00:1A:79:00:00:04\n"
+                  "http://none.example/c/\nhttps://two.example/c/\n00:1A:79:00:00:05\n00:1A:79:00:00:06\n")
+        self.assertEqual(stalker._known(), {"http://one.example:8080/c/": [MAC], "https://two.example/c/": ["00:1A:79:00:00:05", "00:1A:79:00:00:06"]})
+        answer = self.api("GET", "sources")
+        self.assertEqual([(p["server"], p["macs"]) for p in answer["portals"]], [("one.example", 1), ("two.example", 2)])
+        self.assertNotIn("1A:79", json.dumps(answer))
+        self.assertNotIn("/c/", json.dumps(answer))
+
+    def test_a_folder_of_its_own(self):
+        self.file("http://one.example/c/\n%s\n" % MAC, "elsewhere")
+        with open(os.path.join(self.box.dir, "settings"), "a", encoding="utf-8") as f:
+            f.write("\nconfig.plugins.EStalker.location=%s\n" % os.path.join(self.box.dir, "elsewhere"))
+        self.assertEqual(len(stalker.known()), 1)
+
+    def test_import(self):
+        self.start(macs=[MAC])
+        text = "%s\n00:1A:79:00:00:02\n%s\n" % (self.url, MAC)
+        self.file(text)
+        which = self.api("GET", "sources")["portals"][0]["id"]
+        self.assertEqual(self.read(**{"from": {"portal": which, "mac": 0}})[1]["error"], stalker.MAC_REFUSED)
+        # An address sent along counts for nothing: the MAC address only goes to its own portal
+        token, d = self.read(**{"from": {"portal": which, "mac": 1}, "url": self.base + "/c/"})
+        self.assertIsNone(d["error"])
+        answer = self.api("POST", "sources", token=token, name="Mine", groups=[WORK])
+        self.wait(lambda: sources._guiding)
+        self.assertEqual((answer["sources"][0]["kind"], answer["sources"][0]["channels"]), ("stalker", 7))
+        self.assertNotIn(MAC, json.dumps([d, answer]))
+        self.assertEqual(sources.load()[0]["mac"], MAC)
+        self.assertIsNone(self.refresh()["error"])
+        with open(os.path.join(self.box.dir, "estalker", "e-portals.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text)
+
+    def test_one_that_is_gone(self):
+        self.file("http://one.example/c/\n%s\n" % MAC)
+        which = stalker.known()[0]["id"]
+        for wrong in ({"portal": which, "mac": 1}, {"portal": which, "mac": -1}, {"portal": which, "mac": "0"}, {"portal": "x", "mac": 0}, {}):
+            self.api("POST", "sources/read", **{"from": wrong})
+            self.assertEqual(self.code, 400, wrong)
+
+
 class Lists(Base):
     def test_no_link_in_them_and_no_mac_given_back(self):
         answer = self.add(WORK, ODD, name="Mine")

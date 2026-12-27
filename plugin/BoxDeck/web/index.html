@@ -327,6 +327,11 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <p class="hint">Made by the receiver's image, by a plugin or by hand. You can download a list as an M3U file for another app, or as Enigma2's own file.</p>
     <p class="hint">Lists whose channels hold a code instead of a web address aren't here: only a plugin of the receiver (WHERE_PLAYSERVICE) can turn the code into an address, each time the channel is played.</p>
     <table><thead><tr><th>Favourites list</th><th class="num">Channels</th><th></th></tr></thead><tbody id="old-list"></tbody></table>
+    <div id="old-portals-part">
+      <h3 class="part">Stalker portals</h3>
+      <p class="hint">Entered in the EStalker plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.</p>
+      <table><tbody id="old-portals"></tbody></table>
+    </div>
   </section>
 
   <section data-screen="iptv">
@@ -1132,13 +1137,14 @@ async function saveZap(zap) {
 
 // IPTV sources (sources.py): a provider's channels as favourites lists. The address and the login only go to the
 // receiver; "Read the categories" gives a token for what it read, that Save then uses.
-const src = { list: [], editing: null, kind: 'm3u', token: '', timer: null, poll: null };
+const src = { list: [], editing: null, from: null, kind: 'm3u', token: '', timer: null, poll: null };
 async function loadSources() {
   try { showSources(await api('sources')); } catch (e) { showError(e); }
 }
 function showSources(data) {
   src.list = data.sources;
   showLists(data.lists);
+  showPortals(data.portals);
   clearTimeout(src.timer);
   if (src.list.some(s => s.busy)) src.timer = setTimeout(loadSources, 1500);
   document.getElementById('src-list').replaceChildren(...(src.list.length ? src.list.map(s => {
@@ -1164,6 +1170,23 @@ function showLists(lists) {
     el('td', {}, el('div', { class: 'row', style: 'margin:0; gap:6px' },
       el('button', { class: 'secondary', onclick: () => downloadList(b, 'm3u') }, T`Download as ${'M3U'}`), 
       el('button', { class: 'secondary', onclick: () => downloadList(b, 'list') }, T`Download as ${b.file.slice(b.file.lastIndexOf('.'))}`))))));
+}
+// The portals another plugin of the receiver knows: which MAC address is chosen by its place, since none is ever shown
+function showPortals(portals) {
+  document.getElementById('old-portals-part').hidden = !portals.length;
+  document.getElementById('old-portals').replaceChildren(...portals.map(p => {
+    const macs = el('select', { 'aria-label': T`MAC address` }, ...Array.from({ length: p.macs }, (_, i) => el('option', { value: i }, T`MAC address ${i + 1} of ${p.macs}`)));
+    return el('tr', {}, el('td', {}, isolate(p.server)), el('td', {}, p.macs > 1 ? macs : ''),
+      el('td', {}, el('button', { class: 'secondary', onclick: () => importPortal(p, +macs.value) }, T`Import`)));
+  }));
+}
+function importPortal(p, mac) {
+  editSource(null);
+  src.from = { portal: p.id, mac };
+  document.getElementById('src-form-title').textContent = isolate(p.server);
+  document.getElementById('src-kinds').classList.add('off');
+  sourceKind('stalker');
+  readSource();
 }
 async function downloadList(b, kind) {
   const ask = withPassword(T`Download ${b.name}? The web addresses in the file can hold a login.`, T`Download`, false, async password => {
@@ -1191,7 +1214,8 @@ function sourceKind(kind) {
   src.kind = kind;
   for (const b of document.querySelectorAll('#src-kinds button')) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
   for (const l of document.querySelectorAll('.src-login')) l.classList.toggle('off', kind === 'm3u');
-  for (const l of document.querySelectorAll('.src-mac')) l.classList.toggle('off', kind !== 'stalker');
+  for (const l of document.querySelectorAll('.src-mac')) l.classList.toggle('off', kind !== 'stalker' || !!src.from);
+  document.getElementById('src-url-label').parentElement.classList.toggle('off', !!src.from);
   document.getElementById('src-url-label').textContent = kind === 'xtream' ? T`Server` : T`Address`;
 }
 function editSource(s) {
@@ -1224,6 +1248,7 @@ async function readSource() {
   try {
     const body = { kind: src.kind, url: value('src-url'), username: value('src-user'), password: value('src-pass'), mac: src.kind === 'stalker' ? value('src-mac') : '' };
     if (src.editing) body.id = src.editing.id;
+    if (src.from) body.from = src.from;
     const token = (await api('sources/read', body)).token;
     if (src.token !== mine) return;
     src.token = token;
@@ -1283,7 +1308,7 @@ async function saveSource() {
 }
 function closeSource() {
   clearTimeout(src.poll);
-  src.token = ''; src.editing = null;
+  src.token = ''; src.editing = null; src.from = null;
   for (const id of ['src-pass', 'src-mac']) document.getElementById(id).value = '';
   document.getElementById('src-read').disabled = false;
   document.getElementById('src-save').disabled = true;
