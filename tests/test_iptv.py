@@ -32,6 +32,8 @@ class Server(http.server.BaseHTTPRequestHandler):
                     '#EXTINF:6,\nseg/1.ts?login=x\n#EXTINF:6,\nhttp://127.0.0.1:%d/seg/2.ts\n' % port).encode()
         elif self.path == "/moved":
             code, more = 302, {"Location": "/live.m3u8?login=x"}
+        elif self.path == "/elsewhere":
+            code, more = 302, {"Location": "http://localhost:%d/tv" % port}
         elif self.path == "/radio.m3u":
             ctype, body = "audio/x-mpegurl", b"#EXTM3U\n#EXTINF:-1,Radio\n/radio.mp3\n"
         elif self.path == "/radio.mp3":
@@ -200,6 +202,15 @@ class Proxy(Base):
         self.assertEqual(Server.seen[-1][0], "/seg/1.ts?login=x")
         self.assertTrue(lines[2].endswith('.key"'))
         self.assertEqual(self.get(self.add("/moved")).written, r.written)  # the same names each time
+
+    def test_what_an_entry_gives_follows_it_to_another_server(self):
+        """Many providers redirect to the server that has the stream. (A Stalker portal's MAC doesn't: test_stalker.py.)"""
+        source = iptv.Source(self.base + "/elsewhere", (("Cookie", "a=b"), ("Authorization", "Bearer x"), ("User-Agent", "okhttp")))
+        with mock.patch.object(iptv, "_allowed", return_value=True):  # as if both were on the internet
+            iptv.fetch(source.url, source).close()
+        path, headers = Server.seen[-1]
+        self.assertEqual((path, headers["Host"].partition(":")[0]), ("/tv", "localhost"))
+        self.assertEqual([headers.get(k) for k in ("Cookie", "Authorization", "User-Agent")], ["a=b", "Bearer x", "okhttp"])
 
     def test_what_it_is(self):
         for path, kind in (("/live.m3u8", "hls"), ("/tv", "ts"), ("/radio.m3u", "file")):

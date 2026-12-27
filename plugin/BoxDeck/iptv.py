@@ -53,7 +53,8 @@ OWN_HOSTS = ("localhost", "0.0.0.0", "::1", "::")
 EXTENSIONS = (".m3u8", ".ts", ".m4s", ".mp4", ".m4a", ".m4v", ".aac", ".ac3", ".mp3", ".vtt", ".webvtt", ".key")
 # Never from an entry: they belong to the connection
 OWN_HEADERS = ("host", "range", "connection", "accept-encoding", "content-length", "transfer-encoding", "upgrade", "te")
-# A login (a Stalker portal's MAC address and token): not for another server that a redirect leads to
+# A login. A Stalker portal's (Source.private) isn't for another server that a redirect leads to; a list's entry gives its
+# own for the stream, which providers often have on another server: they follow it there
 SECRET_HEADERS = ("cookie", "authorization")
 # What may be sent on under its own type: another site's HTML must never run as BoxDeck's page
 SAFE_TYPE = re.compile(r"^(audio/[\w.+-]+|video/[\w.+-]+|text/vtt|application/(mp4|ogg|octet-stream))$")
@@ -64,6 +65,7 @@ class Source(NamedTuple):
     url: str
     headers: tuple[tuple[str, str], ...]
     ref: str = ""  # the service reference, when a plugin must turn the address into a web one; or stalker.py ("stalker:...")
+    private: bool = False  # SECRET_HEADERS only go to the server asked
 
 
 class Refused(Exception):
@@ -323,7 +325,7 @@ def fetch(url: str, source: Source, byte_range: str = "") -> Answer:
             login = "%s:%s" % (unquote(u.username), unquote(u.password or ""))
             headers["authorization"] = "basic " + base64.b64encode(login.encode("utf-8")).decode()
         for name, value in source.headers:
-            if host == asked or name.lower() not in SECRET_HEADERS:
+            if not source.private or host == asked or name.lower() not in SECRET_HEADERS:
                 headers[name.lower()] = value
         if byte_range:
             headers["range"] = byte_range

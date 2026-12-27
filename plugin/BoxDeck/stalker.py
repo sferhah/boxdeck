@@ -116,7 +116,7 @@ class Portal(object):
                    ("Cookie", "mac=%s; stb_lang=en; timezone=%s" % (self.mac, quote("Europe/London", safe="")))]
         if token:
             headers.append(("Authorization", "Bearer " + token))
-        answer = iptv.fetch("%s?%s" % (endpoint, urlencode(dict(query, JsHttpRequest="1-xml"))), iptv.Source(self.url, tuple(headers)))
+        answer = iptv.fetch("%s?%s" % (endpoint, urlencode(dict(query, JsHttpRequest="1-xml"))), iptv.Source(self.url, tuple(headers), private=True))
         end, out = time.monotonic() + MAX_SECONDS, bytearray()
         try:
             unzip = zlib.decompressobj(47) if answer.peek()[:2] == b"\x1f\x8b" else None
