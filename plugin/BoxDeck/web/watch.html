@@ -494,6 +494,8 @@ function playTs(it, iptvUrl) {
              : code === 502 ? T`The receiver could not stream this channel (no signal or tuner busy).`
              : code === 501 ? T`This receiver doesn't seem able to convert video: choose the quality Original.`
              : code === 503 ? T`The receiver's encoder is busy. Try again in a moment.`
+             : code === 424 ? T`The TV shows this channel, but its stream has no picture: the receiver probably leaves it encrypted. Trying again can help.`
+             : code === 428 ? T`This channel's stream has no picture while the TV is on another channel. The setting “Always zap” on BoxDeck's Tuners screen may help.`
              : code === 504 ? T`No picture from this channel: it may be encrypted, or have no signal. Trying again can help.`
              : T`Playback error: ${type} ${detail}${info && info.msg ? ' (' + info.msg + ')' : ''}`, true);
   });

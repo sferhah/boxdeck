@@ -48,16 +48,46 @@ def contents(data: bytes, ref: str = "") -> str:
         return "unreadable (%r)" % e
 
 
+def lacks(data: bytes, ref: str = "") -> set[str]:
+    """What a piece of a stream says it has but doesn't bring in clear: "video", "audio" (none of its sounds). Without a list of
+    its contents, "video" if most of it is encrypted. Empty if that can't be told. Never fails."""
+    try:
+        parts, count, _, arrived = _read(data, int((ref.split(":") + [""] * 4)[3] or "0", 16))
+        if not parts:
+            return {"video"} if 2 * sum(locked for _, locked in arrived.values()) > count else set()
+        missing = set()
+        for kind in ("video", "audio"):
+            pids = [pid for name, pid in parts if kind in name.split()]
+            if pids and not any(arrived.get(pid, (0, 0))[0] for pid in pids):
+                missing.add(kind)
+        return missing
+    except Exception as e:
+        log("watch: can't tell what a stream lacks: %r" % e)
+        return set()
+
+
 def _contents(data: bytes, sid: int) -> str:
-    start = next((i for i in range(min(PACKET, len(data))) if data[i::PACKET][:5] == bytes([SYNC]) * 5), None)
-    if start is None:
+    parts, count, scrambled, _ = _read(data, sid)
+    if not count:
         return "not MPEG-TS, starts with %s" % data[:16].hex() if data else "nothing"
-    pmt, streams, scrambled, count = -1, "", 0, 0
-    for at in range(start, len(data) - PACKET + 1, PACKET):
+    return "%s%s" % (", ".join(name for name, _ in parts) or "MPEG-TS, " + NO_LIST,
+                     ", %d %% of it encrypted" % (100 * scrambled // count) if scrambled else "")
+
+
+def _read(data: bytes, sid: int) -> tuple[list[tuple[str, int]], int, int, dict[int, tuple[int, int]]]:
+    """The channel's parts (name, PID), the packets, those encrypted, and for each PID those with something in them: clear, encrypted."""
+    start = next((i for i in range(min(PACKET, len(data))) if data[i::PACKET][:5] == bytes([SYNC]) * 5), None)
+    pmt, scrambled, count = -1, 0, 0
+    streams: list[tuple[str, int]] = []
+    arrived: dict[int, tuple[int, int]] = {}
+    for at in range(len(data) if start is None else start, len(data) - PACKET + 1, PACKET):
         p = data[at:at + PACKET]
         count += 1
         scrambled += p[3] >> 6 != 0
         pid = (p[1] & 0x1F) << 8 | p[2]
+        if p[3] & 0x10:
+            clear, locked = arrived.get(pid, (0, 0))
+            arrived[pid] = (clear, locked + 1) if p[3] & 0x80 else (clear + 1, locked)
         if streams or not p[1] & 0x40 or not p[3] & 0x10 or pid not in (0, pmt):
             continue
         body = p[5 + p[4]:] if p[3] & 0x20 else p[4:]
@@ -71,12 +101,11 @@ def _contents(data: bytes, sid: int) -> str:
                 if number and (number == sid or pmt < 0):  # 0: the network's own table
                     pmt = (section[i + 2] & 0x1F) << 8 | section[i + 3]
         elif pid == pmt and section[0] == 2:
-            streams = ", ".join(_streams(section, end))
-    return "%s%s" % (streams or "MPEG-TS, " + NO_LIST,
-                     ", %d %% of it encrypted" % (100 * scrambled // count) if scrambled else "")
+            streams = _streams(section, end)
+    return streams, count, scrambled, arrived
 
 
-def _streams(section: bytes, end: int) -> list[str]:
+def _streams(section: bytes, end: int) -> list[tuple[str, int]]:
     found = []
     i = 12 + ((section[10] & 0x0F) << 8 | section[11])
     while i + 5 <= end:
@@ -86,7 +115,7 @@ def _streams(section: bytes, end: int) -> list[str]:
         while name is None and kind == 6 and d + 2 <= min(i + 5 + size, end):
             name = PRIVATE.get(section[d])
             d += 2 + section[d + 1]
-        found.append(name or "type %d" % kind)
+        found.append((name or "type %d" % kind, (section[i + 1] & 0x1F) << 8 | section[i + 2]))
         i += 5 + size
     return found
 

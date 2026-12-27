@@ -139,7 +139,8 @@ class Sheet(unittest.TestCase):
                     ["page", "Gone since", "a", "b"], ["page", "Dish signal", texts.load("fr")["page"]["Dish signal"], "Dish signal"], []], ";")
         de = self.files()["de.json"]
         out = texts.import_csv(self.csv)
-        self.assertIn("fr: 0 added, 1 changed, 0 emptied; 0 still to translate", out)
+        left = sum(" missing: " in p for p in texts.problems("fr")) if os.environ.get("BOXDECK_WAITING") else 0
+        self.assertIn("fr: 0 added, 1 changed, 0 emptied; %d still to translate" % left, out)
         self.assertRegex(out[1], r"^xk: 3 added, 0 changed, 0 emptied; \d+ still")
         self.assertTrue([x for x in out if "Gone since" in x] and [x for x in out if "same as the English" in x])
         new = texts.load("xk")

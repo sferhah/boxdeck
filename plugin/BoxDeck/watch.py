@@ -37,10 +37,11 @@ QUALITIES: dict[str, Preset] = {
 ZAP_WAIT = 0.5  # seconds after switching channel before looking whether the tuner has locked
 LOCK_STEP, LOCK_STEPS = 0.25, 8  # then how often, and how many times; without a lock, the channel is played again
 LEAVE_STEP, LEAVE_STEPS = 0.25, 8  # how often, and how many times, to look whether the previous stream has ended
+NO_PICTURE_BESIDE = ("This channel's stream has no picture while the TV is on another channel. "
+                     "The setting “Always zap” on BoxDeck's Tuners screen may help.")
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
 LOOK_AGAIN = 1024 * 1024  # bytes after which the log looks again at a stream that began encrypted, or without saying what it holds
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
-APART_TIMEOUT = 5.0  # the same for a stream beside the TV's channel, before switching the TV to it after all
 
 
 def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
@@ -230,6 +231,20 @@ def _tuned(nav: Any, ref: str) -> bool:
     return bool(info and info.getFrontendInfo(iFrontendInformation.lockState))
 
 
+def _tv_shows(nav: Any, ref: str) -> bool:
+    """Whether the TV is on the channel and has its picture: its decoder knows the size of one, which it doesn't on a channel
+    that stays encrypted (compared with the screen on 2026-12-27)."""
+    try:
+        from enigma import iServiceInformation
+        if not _tuned(nav, ref):
+            return False
+        info = nav.getCurrentService().info()
+        return bool(info and info.getInfo(iServiceInformation.sVideoWidth) > 0)
+    except Exception as e:
+        log("watch: can't tell whether the TV shows the channel: %s" % e)
+        return False
+
+
 def _reachable(ref: str) -> bool:
     """Whether a tuner can receive the channel while the TV keeps its own: one is free, or already on
     the same transponder. Enigma2's own answer, which knows the cables, the switches and linked tuners."""
@@ -304,6 +319,7 @@ class Relay(object):
         self.flowing = False
         self.prebuf: list[bytes] = []
         self.prebuf_len = 0
+        self.unseen = False  # data came, without a picture in clear
         self.sample: list[bytes] | None = None  # the start of a stream the log looks at again
         self.watchdog: Later | None = None
         request.notifyFinish().addBoth(self._client_gone)
@@ -322,12 +338,18 @@ class Relay(object):
         self.prebuf.append(data)
         self.prebuf_len += len(data)
         if self.prebuf_len >= PREBUFFER:
+            data = b"".join(self.prebuf)
+            holds, lacks = watchlog.contents(data, self.ref), watchlog.lacks(data, self.ref)
+            if "video" in lacks:  # still encrypted, or the encoder got the sound only: nobody could watch that
+                if not self.unseen:
+                    watchlog.step("no picture in it so far: %s" % holds)
+                self.unseen = True
+                self.prebuf, self.prebuf_len = [], 0
+                return
             self.flowing = True
             if self.watchdog:
                 self.watchdog.cancel()
-            data = b"".join(self.prebuf)
-            holds = watchlog.contents(data, self.ref)
-            watchlog.step("sending after %.1f s: %s" % (time.time() - self.began, holds))
+            watchlog.step("sending after %.1f s: %s%s" % (time.time() - self.began, holds, ", no sound yet" if "audio" in lacks else ""))
             if watchlog.NO_LIST in holds or "encrypted" in holds:
                 self.sample = [data]
             self.sent = len(data)
@@ -336,9 +358,17 @@ class Relay(object):
 
     def _no_picture(self) -> None:
         if not self.flowing and not self.closed:
-            if self._switch_after_all() or self._without_softcam():
+            if self._without_softcam():
                 return
-            watchlog.step("no picture: %d bytes in %d s, %s" % (self.prebuf_len, NO_PICTURE_TIMEOUT, watchlog.contents(b"".join(self.prebuf), self.ref)))
+            shown = _tv_shows(controller().session.nav, self.ref)
+            watchlog.step("no picture in %d s, %s: %s" % (NO_PICTURE_TIMEOUT, "though the TV shows it" if shown else "and the TV isn't showing it",
+                                                        "none in what came" if self.unseen else watchlog.contents(b"".join(self.prebuf), self.ref)))
+            if shown:
+                self.fail(424, "The TV shows this channel, but its stream has no picture: the receiver probably leaves it encrypted. Trying again can help.")
+                return
+            if self._always_zap_may_help():
+                self.fail(428, NO_PICTURE_BESIDE)
+                return
             self.fail(504, "No picture from this channel: it is probably encrypted and the receiver can't unlock it, or the signal is too weak")
 
     def start(self) -> None:
@@ -390,15 +420,9 @@ class Relay(object):
         if self._play(nav):
             Later(ZAP_WAIT, self._await_lock)
 
-    def _switch_after_all(self, why: str = "") -> bool:
-        """For a stream beside the TV's channel that gave nothing: once more, the TV switched to it."""
-        if not self.apart or self.broken or self.zap == "never" or self.flowing or self.closed:
-            return False
-        self.apart = False
-        watchlog.step("beside the TV's channel: %s" % (why or "no picture"))
-        self._give_up_connection()
-        self._switch(controller().session.nav)
-        return True
+    def _always_zap_may_help(self) -> bool:
+        """For a stream beside the TV's channel. It is only suggested: the TV isn't switched without the person knowing."""
+        return self.apart and not self.broken and self.zap != "always"
 
     def _without_softcam(self, why: str = "") -> bool:
         """For a channel its softcam's relay gave nothing of: once more, from the stream server as the others."""
@@ -419,7 +443,7 @@ class Relay(object):
         if old is not None:
             self.request.unregisterProducer()
             old.loseConnection()
-        self.prebuf, self.prebuf_len = [], 0
+        self.prebuf, self.prebuf_len, self.unseen = [], 0, False
 
     def _play(self, nav: Any) -> bool:
         """False if the image failed to switch the TV (seen on a Zgemma H17 on 2026-12-26): playService runs its own code and
@@ -461,7 +485,7 @@ class Relay(object):
         if self.closed:
             return
         watchlog.step("asking the stream server, %s" % watchlog.playing(controller().session.nav))
-        self.watchdog = Later(APART_TIMEOUT if self.apart and self.zap != "never" else NO_PICTURE_TIMEOUT, self._no_picture)
+        self.watchdog = Later(NO_PICTURE_TIMEOUT, self._no_picture)
         host, port = "127.0.0.1", STREAM_PORT
         softcam = None if self.plain else softcam_relay(self.ref)
         self.softcam = softcam is not None
@@ -478,8 +502,11 @@ class Relay(object):
         reactor.connectTCP(host, port, _Factory(self), timeout=10)
 
     def fail(self, code: int, msg: str) -> None:
-        if self.closed or self._switch_after_all(msg) or self._without_softcam(msg):
+        if self.closed or self._without_softcam(msg):
             return
+        if code == 502 and self._always_zap_may_help():
+            watchlog.step("beside the TV's channel: %s" % msg)
+            code, msg = 428, NO_PICTURE_BESIDE
         watchlog.step("answered %d: %s" % (code, msg))
         try:
             if not self.request.startedWriting:

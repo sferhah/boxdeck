@@ -44,6 +44,19 @@ class Contents(unittest.TestCase):
         self.assertEqual(watchlog.contents(data, "1:0:19:2468:440:1:C00000:0:0:0:"), "H.264 video")
         self.assertEqual(watchlog.contents(data, "1:0:19:1:440:1:C00000:0:0:0:"), "MPEG-2 video")
 
+    def test_what_it_lacks(self):
+        def made(video, sound, listed=(0x1B, 0x0F), tables=True):  # packets of each: (clear, encrypted)
+            entries = b"".join(bytes([k, 0xE1, i, 0xF0, 0]) for i, k in enumerate(listed))
+            maps = packet(0, table(0, b"\0\1\xe1\x23")) + packet(0x123, table(2, b"\xe1\0\xf0\0" + entries)) if tables else b""
+            return maps + b"".join(packet(0x100 + i, scrambled=n >= clear) for i, (clear, locked) in enumerate((video, sound)) for n in range(clear + locked))
+        for data, expected in ((made((9, 0), (2, 0)), set()), (made((1, 9), (2, 0)), set()), (made((0, 9), (2, 0)), {"video"}),
+                               (made((0, 0), (9, 0)), {"video"}), (made((9, 0), (0, 0)), {"audio"}), (made((0, 9), (0, 9)), {"video", "audio"}),
+                               (made((9, 0), (0, 0), (3,)), set()),  # a radio channel: no picture is said to be there
+                               (made((9, 0), (0, 0), (0x1B,)), set()),  # nor a sound
+                               (made((1, 9), (0, 0), tables=False), {"video"}), (made((9, 1), (0, 0), tables=False), set()),
+                               (b"", set()), (b"<html>" * 400, set())):
+            self.assertEqual(watchlog.lacks(data), expected)
+
     def test_anything_else_never_fails(self):
         self.assertEqual(watchlog.contents(b""), "nothing")
         self.assertIn("not MPEG-TS", watchlog.contents(b"<html>" * 400))
@@ -54,10 +67,20 @@ class Contents(unittest.TestCase):
 
 
 class Relayed(unittest.TestCase):
-    def test_an_encrypted_start_is_looked_at_again(self):
+    def test_nothing_is_sent_until_the_picture_is_clear(self):
         relay = watch.Relay(mock.Mock(), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
         locked, clear = stream(0x1B, scrambled=8), stream(0x1B)
-        relay.feed(locked * (watch.PREBUFFER // len(locked) + 1))
+        for _ in range(3):
+            relay.feed(locked * (watch.PREBUFFER // len(locked) + 1))
+            self.assertEqual((relay.flowing, relay.prebuf), (False, []))  # not kept in memory
+        self.assertRegex(watchlog._steps[-1], "no picture in it so far: H.264 video, .* encrypted")
+        relay.feed(clear * (watch.PREBUFFER // len(clear) + 1))
+        self.assertTrue(relay.flowing)
+
+    def test_a_partly_encrypted_start_is_looked_at_again(self):
+        relay = watch.Relay(mock.Mock(), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
+        partly, clear = stream(0x1B, scrambled=4), stream(0x1B)
+        relay.feed(partly * (watch.PREBUFFER // len(partly) + 1))
         self.assertIn("encrypted", watchlog._steps[-1])
         for _ in range(watch.LOOK_AGAIN // (100 * len(clear)) + 1):
             relay.feed(clear * 100)

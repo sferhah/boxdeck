@@ -466,6 +466,13 @@ directly (by `id`, else by name), and back/forward move between channels.
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
   such as CNEWS work.
+- A stream counts as playing only once picture data arrives in clear (`lacks()` in `watchlog.py`), so a channel of which only the sound is
+  decrypted isn't shown as playing; a radio channel, which lists no picture, plays. Without one, BoxDeck looks whether the TV itself is on that channel with a
+  picture (`_tv_shows()`: its decoder knows the picture's size, and doesn't on a channel that stays encrypted). If so, the answer is 424 instead of 504, and says that
+  the TV shows the channel but its stream probably stays encrypted: seen on 2026-12-27, when the softcam gave its keys for the TV but late or never for
+  streams. This only detects it: the TV is never switched because of it, so of a channel the TV isn't on, nothing is said about the TV:
+  the answer is 428 then, and suggests "Always zap" (a channel can be decrypted for its stream only once the TV is on it: M6, that day).
+  A missing sound is only told in the log.
 - "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
   Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD, Berbere TV:
   pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which
@@ -481,7 +488,7 @@ directly (by `id`, else by name), and back/forward move between channels.
 - The TV keeps its channel when a tuner can receive the other one beside it: a free tuner, or a channel on
   the same transponder. Enigma2 itself is asked (`isPlayable`). Otherwise the TV is switched to the channel: with one
   connected tuner, the box receives one transponder at a time. If a stream beside the TV's channel gives no
-  picture within 5 s, the TV is switched after all. That is "Smart zap", the default. "TV while watching" on the Tuners screen
+  picture, the TV keeps its channel all the same, and the answer (428) suggests "Always zap". That is "Smart zap", the default. "TV while watching" on the Tuners screen
   also offers "Always zap" (the TV follows) and "Never zap" (a channel no tuner can receive beside the TV's is
   refused, with 423). If the image itself fails to switch the TV, the channel is streamed beside the TV's when a tuner can receive it, and
   the reason is in the Watch page's log. Detection and scans refuse to start (409) while a stream is open.

@@ -8,6 +8,7 @@ from urllib.parse import unquote
 
 from boxstubs import FakeBox
 from BoxDeck import core, watch, web
+from test_watchlog import packet, stream
 
 
 class FakeRequest(object):
@@ -16,6 +17,9 @@ class FakeRequest(object):
 
     def notifyFinish(self):
         return mock.Mock()
+
+    def getHeader(self, name):
+        return None
 
     def setResponseCode(self, code):
         self.code = code
@@ -146,12 +150,14 @@ class SoftcamRelay(unittest.TestCase):
 class FakeNav(object):  # what the TV is on
     def __init__(self, ref=None, locked=True):
         self.ref, self.locked, self.calls = ref, locked, []
+        self.width = -1  # of the TV's picture
 
     def getCurrentlyPlayingServiceOrGroup(self):
         return self.ref and mock.Mock(toString=lambda: self.ref)
 
     def getCurrentService(self):
-        return mock.Mock(frontendInfo=lambda: mock.Mock(getFrontendInfo=lambda what: self.locked))
+        return mock.Mock(frontendInfo=lambda: mock.Mock(getFrontendInfo=lambda what: self.locked),
+                         info=lambda: mock.Mock(getInfo=lambda what: self.width))
 
     def stopService(self):
         self.calls.append("stop")
@@ -250,19 +256,22 @@ class ChangingChannel(unittest.TestCase):
         self.assertEqual((self.nav.calls, r.request.code, r.request.finished), ([], 200, True))
         self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
 
-    def test_no_picture_beside_the_tv_switches_it_once(self):
-        for ending in ("_no_picture", "upstream_lost"):
-            with self.subTest(ending):
-                self.nav.calls, self.free = [], True
-                r = self.relay(self.B)
-                old = r.upstream = mock.Mock()
-                r.feed(b"G")
-                getattr(r, ending)()
-                self.assertTrue(old.loseConnection.called)
-                self.assertEqual((self.nav.calls, r.closed, r.upstream, r.prebuf_len), ([self.B], False, None, 0))
-                getattr(r, ending)()  # nothing after the switch either: an error, no second switch
-                self.assertEqual((self.nav.calls, r.request.finished), ([self.B], True))
-                self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
+    def test_no_picture_beside_the_tv_leaves_it_alone(self):
+        """Always zap is suggested, whatever came: nothing, a little, or all but the picture; and if the stream ends."""
+        sound = stream(0x1B)[:376] + packet(0x101) * 9
+        self.assertEqual(watch.watchlog.lacks(sound), {"video"})
+        for zap in ("smart", "never"):
+            self.mode(zap)
+            for ending in ("_no_picture", "upstream_lost"):
+                for came in (b"", b"G", sound, self.ENCRYPTED):
+                    with self.subTest(zap=zap, ending=ending, came=len(came)):
+                        self.free = True
+                        r = self.relay(self.B)
+                        r.feed(came)
+                        getattr(r, ending)()
+                        self.assertEqual((r.request.code, r.request.finished, self.nav.calls), (428, True, []))
+                        self.assertIn("Always zap", r.request.body.decode())
+                        self.assertEqual((self.ctl.active_streams, len(watch._open)), (0, 0))
 
     def mode(self, zap):
         patch = mock.patch.object(watch.auth, "settings", lambda: {"zap": zap})
@@ -329,7 +338,7 @@ class ChangingChannel(unittest.TestCase):
         self.free = True
         r = self.relay(self.B)
         r._no_picture()
-        self.assertEqual((self.nav.calls, r.request.code, r.request.finished), ([], 504, True))
+        self.assertEqual((self.nav.calls, r.request.code, r.request.finished), ([], 428, True))
 
     def test_never_still_plays_the_tvs_own_channel(self):
         self.mode("never")
@@ -337,6 +346,44 @@ class ChangingChannel(unittest.TestCase):
         self.relay(self.A)
         self.assertEqual(self.nav.calls, ["stop", self.A])
 
+    ENCRYPTED = stream(0x1B, scrambled=8) * (watch.PREBUFFER // 1880 + 1)
+
+    def test_no_picture_though_the_tv_has_it_is_told_apart(self):
+        for width, code in ((1920, 424), (-1, 504)):
+            for came in (b"G", self.ENCRYPTED):
+                with self.subTest(width=width, came=len(came)):
+                    self.nav.width = width
+                    r = self.relay(self.A)
+                    r.feed(came)
+                    r._no_picture()
+                    self.assertEqual((r.request.code, r.request.finished, self.nav.calls), (code, True, []))
+                    self.assertEqual(r.request.body.startswith(b"The TV shows this channel"), code == 424)
+
+    def test_the_tvs_picture_of_another_channel_says_nothing(self):
+        self.mode("never")
+        self.free, self.nav.width = True, 1920
+        r = self.relay(self.B)
+        r._no_picture()
+        self.assertEqual(r.request.code, 428)
+        self.assertIn("Always zap", r.request.body.decode())
+
+    def test_always_zap_isnt_suggested_to_who_has_it(self):
+        self.mode("always")
+        self.free = True
+        self.nav.playService = mock.Mock(side_effect=RuntimeError)  # so beside the TV's channel after all
+        r = self.relay(self.B)
+        self.assertTrue(r.apart)
+        r.feed(self.ENCRYPTED)
+        r._no_picture()
+        self.assertEqual(r.request.code, 504)
+
+    def test_a_picture_that_comes_a_little_later_plays(self):
+        r = self.relay(self.A)
+        r.feed(self.ENCRYPTED)
+        clear = stream(0x1B) * (watch.PREBUFFER // 1880 + 1)
+        r.feed(clear)
+        r._no_picture()  # too late to matter
+        self.assertEqual((r.request.code, r.request.finished, r.request.body == clear), (200, False, True))
     def asked(self, connect):
         """Of each connection made: from the softcam's relay or not."""
         return ["relay" if c[0][1] == 17999 else "server" for c in connect.call_args_list]
@@ -356,21 +403,16 @@ class ChangingChannel(unittest.TestCase):
                 self.assertIn(r.request.code, (502, 504))
                 self.assertEqual((self.nav.calls, self.ctl.active_streams, len(watch._open)), ([], 0, 0))
 
-    def test_beside_the_tv_the_relay_is_asked_again_once_the_tv_is_switched(self):
+    def test_beside_the_tv_the_relay_then_the_stream_server(self):
         self.free = True
         with mock.patch.object(watch, "softcam_relay", lambda ref: ("127.0.0.1", 17999)), \
                 mock.patch.object(watch.reactor, "connectTCP", create=True) as connect:
             r = watch.Relay(FakeRequest(), self.B, "raw")
             r.start()
             r._no_picture()
-            self.assertEqual((self.nav.calls, self.asked(connect)), ([self.B], ["relay"]))
-            self.nav.ref = self.B
-            self.later.pop()()
+            self.assertEqual((self.asked(connect), r.closed), (["relay", "server"], False))
             r._no_picture()
-            self.assertEqual(self.asked(connect), ["relay", "relay", "server"])
-            r.feed(b"G" * watch.PREBUFFER)  # it plays
-            r.upstream_lost()
-        self.assertEqual((self.nav.calls, len(connect.call_args_list), r.request.code), ([self.B], 3, 200))
+        self.assertEqual((self.nav.calls, self.asked(connect), r.request.code), ([], ["relay", "server"], 428))
 
     def test_a_refused_conversion_says_whether_there_is_an_encoder(self):
         for quality, status, found, code in (("hd", b"409 Conflict", [], 501), ("hd", b"409 Conflict", ["/dev/encoder0"], 503),
