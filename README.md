@@ -679,6 +679,8 @@ titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-
   and prints the player state every 3 s (`$env:BT_SIZE='390,844'` for a phone-sized window).
 - `tools/testserver.py`: a server for BoxDeck TV without a receiver, with made-up channels that work or fail in each
   way (`docs/PROTOCOL.md`); Python only. `tools/testserver-iis/`: the same in C#, to host in IIS (its README).
+- `tools/stalker_portal.py`: a made-up Stalker (Ministra) portal whose channels play, to try reading one without a provider:
+  expired tokens, refused MACs, odd addresses and other faults, chosen at its start or while it runs (`--help`); Python only.
 - `tools/syntax_check.py`: used by `deploy.ps1` (the box's Python has no `py_compile`).
 - `tools/make_ipk.py`: builds the package, `dist/enigma2-plugin-extensions-boxdeck_VERSION_all.ipk`
   (the version is `VERSION` in `core.py`), with Python only.
