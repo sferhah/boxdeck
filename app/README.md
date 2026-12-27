@@ -1,7 +1,7 @@
 # BoxDeck TV
 
 The app of BoxDeck, the receiver's plugin, and of any server that answers as [docs/PROTOCOL.md](../docs/PROTOCOL.md) says. It watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
-In progress: Windows, Android (7 or later) and Android TV / Google TV, then iOS. A receiver needs the BoxDeck plugin.
+In progress: Windows, Linux, Android (7 or later) and Android TV / Google TV, then iOS. A receiver needs the BoxDeck plugin.
 
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
   channel fails, and an end to connections that went silent.
@@ -53,6 +53,9 @@ The Microsoft Store's package is `dist/BoxDeckTV.msix`, made in `app/` with `dar
 are in `pubspec.yaml`). Delete `build/windows/x64/runner/Release` first: everything in that folder goes in. It isn't signed, since the Store does that:
 to try it here, unpack it with `makeappx unpack`, then `Add-AppxPackage -Register FOLDER\AppxManifest.xml` (Windows' developer mode). Each version sent
 to the Store needs a higher number, in `pubspec.yaml` and `lib/trace.dart`.
+
+Linux: `packaging/flatpak/build.sh`, run there in a copy of the repository, builds the app in Flatpak's SDK and installs it for that user, without
+root (its first lines say what it needs). The media_kit player is left out there. X11 only, so through XWayland on a Wayland desktop.
 
 Its page in the Store: `python tools/make_store_listing.py EXPORT.csv`, with the file of Partner Center's "Export listings". It fills it in with the texts of
 `packaging/microsoft-store/listing.json`, takes the screenshots (made-up channels, no receiver) and makes `dist/store-listing`, for "Import folder".

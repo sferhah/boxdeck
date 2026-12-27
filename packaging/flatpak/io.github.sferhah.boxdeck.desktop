@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BoxDeck TV
+Comment=Watch the channels of your own TV server
+Exec=boxdeck-tv
+Icon=io.github.sferhah.boxdeck
+Categories=AudioVideo;Video;TV;
+StartupWMClass=io.github.sferhah.boxdeck

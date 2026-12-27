@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sferhah.boxdeck</id>
+  <name>BoxDeck TV</name>
+  <summary>Watch the channels of your own TV server</summary>
+  <developer id="io.github.sferhah"><name>sferhah</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>BoxDeck TV plays the TV channels of your own server, such as an Enigma2 receiver with the free BoxDeck plugin. It needs such a server, and includes no channels.</p>
+  </description>
+  <launchable type="desktop-id">io.github.sferhah.boxdeck.desktop</launchable>
+  <url type="homepage">https://github.com/sferhah/boxdeck</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.0.0" date="2026-12-27"/></releases>
+</component>
