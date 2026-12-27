@@ -767,6 +767,7 @@
   "This isn't an image for this kind of receiver: it needs one {0} and one {1}": "Bu, bu tür alıcılar için bir imaj değil: bir {0} ve bir {1} içermesi gerekir",
   "This key is already there": "Bu anahtar zaten var",
   "This key is damaged or incomplete: copy the whole line of the .pub file": "Bu anahtar hasarlı veya eksik: .pub dosyasındaki satırın tamamını kopyalayın",
+  "This portal has moved to {0}: give that address instead": "Bu portal {0} adresine taşındı: bunun yerine o adresi yazın",
   "This receiver doesn't seem able to convert video: choose the quality Original.": "Bu alıcı görüntüyü dönüştüremiyor gibi görünüyor: Orijinal kalitesini seçin.",
   "This receiver holds one system, or several in a way BoxDeck doesn't know": "Bu alıcıda tek bir sistem var veya birden fazla sistem BoxDeck'in bilmediği bir şekilde duruyor",
   "This receiver starts its systems in a way BoxDeck doesn't know": "Bu alıcı sistemlerini BoxDeck'in bilmediği bir şekilde başlatıyor",

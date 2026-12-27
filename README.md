@@ -595,7 +595,8 @@ and plays them by itself: no other plugin is needed.
   opened, and sends the player there. These channels therefore need BoxDeck running. The portal's guide is used (30 hours to four
   days, by the number of channels). The MAC address is treated as a password: never shown again, never logged, and kept in
   `boxdeck-sources.json`; the channels' portal codes are in `boxdeck-stalker-….json`, readable by root only. A portal keeps one session per
-  MAC address: another box or app with the same one ends BoxDeck's, which then starts a new one. Tried with a made-up
+  MAC address: another box or app with the same one ends BoxDeck's, which then starts a new one. If the portal sends BoxDeck to
+  another server, the MAC address doesn't follow: the page names that server, for you to give as the new address. Tried with a made-up
   portal (`tools/stalker_portal.py`), not with a real one yet.
 
 Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). Each can be

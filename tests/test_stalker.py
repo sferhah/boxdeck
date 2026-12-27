@@ -3,6 +3,7 @@ import http.server
 import json
 import os
 import re
+import socket
 import stat
 import sys
 import threading
@@ -142,13 +143,50 @@ class Reading(Base):
         root = "http://127.0.0.1:%d" % server.server_port
         p = stalker.Portal(root + "/c/", MAC)
         with mock.patch.object(iptv, "_allowed", return_value=True):  # as if both were on the internet
-            for path, host, sent in (("/same", "127.0.0.1", True), ("/other", "localhost", False)):
-                seen.clear()
-                p._get(root + path, "secret", {"type": "itv"})
-                self.assertEqual([s[0] for s in seen], ["127.0.0.1", host])
-                self.assertIn(MAC, seen[0][1])
-                self.assertEqual(seen[1][1:3], seen[0][1:3] if sent else (None, None), path)
-                self.assertEqual(seen[1][3], stalker.AGENT)
+            p._get(root + "/same", "secret", {"type": "itv"})
+            self.assertEqual([s[0] for s in seen], ["127.0.0.1"] * 2)
+            self.assertIn(MAC, seen[1][1])
+            self.assertEqual(seen[1][1:], seen[0][1:])
+            seen.clear()
+            with self.assertRaises(iptv.Moved) as caught:
+                p._get(root + "/other", "secret", {"type": "itv"})
+            self.assertEqual(caught.exception.to, "http://localhost:%d" % server.server_port)
+            self.assertEqual([s[0] for s in seen], ["127.0.0.1"])  # the other one isn't asked anything
+
+    def test_a_portal_that_moved_says_where(self):
+        look_up = socket.getaddrinfo  # "localhost" by IPv4 at once: Windows loses two seconds on each request otherwise
+        patch = mock.patch.object(socket, "getaddrinfo", lambda host, port, family=0, *more: look_up(host, port, socket.AF_INET, *more))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.add(WORK)
+        sid, new = sources.load()[0]["id"], self.portal
+        old, there = self.url, "http://localhost:%d" % new.server_port
+        self.start(moved=there)
+        said = "This portal has moved to %s: give that address instead" % there
+        new.seen.clear()
+        self.assertEqual(self.groups()["error"], said)
+        self.assertEqual(new.seen, [])  # the MAC only goes there once the user says so
+        self.assertIsNone(self.groups(url=there)["error"])
+        new.seen.clear()
+        new.moved = "http://localhost:%d" % self.portal.server_port  # the source kept, whose portal moves
+        self.assertIn("has moved", self.refresh()["error"])
+        self.assertEqual(self.redirect(sid + "/1002"), (502, stalker.NO_LINK))  # who watches can't do anything about it
+        self.assertEqual(old, sources.load()[0]["url"])
+
+    def test_moved_only_if_no_address_of_the_server_is_a_portal(self):
+        """Some servers send what they don't know to another site."""
+        real = iptv.fetch
+
+        def fetch(url, source, *more):
+            if "/portal.php" in url:
+                raise iptv.Moved("http://ads.example")
+            return real(url, source, *more)
+        with mock.patch.object(iptv, "fetch", fetch):
+            self.assertIsNone(self.groups(url="http://127.0.0.1:%d/" % self.portal.server_port)["error"])
+        for to in ("http://a b/", "http://x/<b>"):  # nothing odd in the message
+            with mock.patch.object(iptv, "fetch", side_effect=iptv.Moved(to)):
+                stalker._portals.clear()
+                self.assertEqual(self.groups()["error"], sources.UNREACHABLE)
 
     def test_the_login_some_ask_for(self):
         self.start(login="me:secret")

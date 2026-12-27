@@ -248,6 +248,14 @@ class Portal(unittest.TestCase):
         self.assertEqual(json.loads(self.get("/control")[1])["seen"][-1]["action"], "get_genres")
         self.assertEqual([self.get("/control", post=b)[0] for b in ({"faults": ["x"]}, {"answer": {"x": 1}})], [400, 400])
 
+    def test_moved(self):
+        self.start(moved="http://new.example.com/")
+        c = http.client.HTTPConnection("127.0.0.1", self.portal.server_address[1], timeout=20)
+        self.addCleanup(c.close)
+        c.request("GET", self.load + "?a=b")
+        with c.getresponse() as r:
+            self.assertEqual((r.status, r.getheader("Location")), (301, "http://new.example.com" + self.load + "?a=b"))
+
     def test_layouts(self):
         for layout, base, endpoint in (("stalker", "/stalker_portal/", "server/load.php"), ("portal", "/", "portal.php")):
             self.start(layout=layout)

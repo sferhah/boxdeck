@@ -767,6 +767,7 @@
   "This isn't an image for this kind of receiver: it needs one {0} and one {1}": "هذه ليست صورة لهذا النوع من الأجهزة: يلزم ملف {0} وملف {1}",
   "This key is already there": "هذا المفتاح موجود بالفعل",
   "This key is damaged or incomplete: copy the whole line of the .pub file": "هذا المفتاح تالف أو ناقص: انسخ السطر الكامل من ملف .pub",
+  "This portal has moved to {0}: give that address instead": "انتقلت هذه البوابة إلى {0}: اكتب ذلك العنوان بدلاً من هذا",
   "This receiver doesn't seem able to convert video: choose the quality Original.": "يبدو أن هذا الجهاز لا يستطيع تحويل الفيديو: اختر الجودة الأصلية.",
   "This receiver holds one system, or several in a way BoxDeck doesn't know": "يحمل هذا الجهاز نظامًا واحدًا، أو عدة أنظمة بطريقة لا يعرفها BoxDeck",
   "This receiver starts its systems in a way BoxDeck doesn't know": "يشغّل هذا الجهاز أنظمته بطريقة لا يعرفها BoxDeck",

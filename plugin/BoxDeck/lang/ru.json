@@ -767,6 +767,7 @@
   "This isn't an image for this kind of receiver: it needs one {0} and one {1}": "Эта прошивка не для такого типа ресиверов: в ней должны быть один файл {0} и один файл {1}",
   "This key is already there": "Этот ключ уже есть",
   "This key is damaged or incomplete: copy the whole line of the .pub file": "Этот ключ повреждён или неполный: скопируйте всю строку из файла .pub",
+  "This portal has moved to {0}: give that address instead": "Этот портал переехал на {0}: укажите этот новый адрес",
   "This receiver doesn't seem able to convert video: choose the quality Original.": "Похоже, этот ресивер не умеет преобразовывать видео: выберите качество «Оригинал».",
   "This receiver holds one system, or several in a way BoxDeck doesn't know": "В этом ресивере только одна система или несколько, но устроенных неизвестным BoxDeck способом",
   "This receiver starts its systems in a way BoxDeck doesn't know": "Этот ресивер запускает свои системы неизвестным BoxDeck способом",

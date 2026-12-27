@@ -47,6 +47,10 @@ class Said(iptv.Refused):
     """What went wrong, in words for the page (iptv.Refused alone: the server couldn't be reached, or answered an error)."""
 
 
+class Moved(Said):
+    """The portal's server leads to another one: whether the MAC address may go there is for the user to say."""
+
+
 class _Denied(Exception):
     """The token isn't good any more, or never was."""
 
@@ -138,6 +142,10 @@ class Portal(object):
         """The answer's "js", whatever stands before or after it (a PHP warning, an invisible mark)."""
         try:
             data = self._get(endpoint, token, query)
+        except iptv.Moved as e:
+            if not re.match(r"^https?://[\w.:\[\]-]{1,200}$", e.to):
+                raise iptv.Refused(NO_LINK) from None
+            raise Moved("This portal has moved to %s: give that address instead" % e.to) from None
         except iptv.Refused as e:
             if e.status in (401, 403):
                 raise _Denied from None
@@ -155,12 +163,16 @@ class Portal(object):
     def _enter(self) -> None:
         """Gets a token, and makes it count. The lock is held."""
         denied = False
+        moved: Moved | None = None  # another address of the same server may still be a portal's
         error: iptv.Refused = Said(NO_PORTAL)
         for endpoint in [self.endpoint] if self.endpoint else endpoints(self.url):
             try:
                 js = self._call(endpoint, "", {"type": "stb", "action": "handshake", "token": ""})
             except _Denied:
                 denied = True
+                continue
+            except Moved as e:
+                moved = moved or e
                 continue
             except iptv.Refused as e:
                 if not e.status and not isinstance(e, Said):
@@ -174,7 +186,7 @@ class Portal(object):
                 self.endpoint, self.token = endpoint, token
                 return
         self.endpoint = ""  # looked for again the next time
-        raise Said(MAC_REFUSED) if denied else error
+        raise moved or (Said(MAC_REFUSED) if denied else error)
 
     def _show(self, endpoint: str, token: str) -> None:
         profile: Json = {"type": "stb", "action": "get_profile", "stb_type": "MAG250", "sn": "0000000000000", "ver": VERSION, "not_valid_token": 0,
@@ -297,7 +309,10 @@ def link(source: Json, entry: Entry) -> str:
         return fixed
     error = ""
     for last in (False, True):
-        js = portal(source).ask("itv", "create_link", cmd=entry.cmd, series="", forced_storage="undefined", disable_ad=0)
+        try:
+            js = portal(source).ask("itv", "create_link", cmd=entry.cmd, series="", forced_storage="undefined", disable_ad=0)
+        except Moved:  # for the IPTV sources screen, not for who is watching
+            raise Said(NO_LINK) from None
         js = js if isinstance(js, dict) else {}
         url, error = address(str(js.get("cmd") or ""), source["url"], entry.cmd), str(js.get("error") or "")
         if url:

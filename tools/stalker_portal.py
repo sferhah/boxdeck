@@ -5,6 +5,7 @@ is tools/testserver.py's, with the channel's number.
     python tools/stalker_portal.py --lan                        for a receiver of the home network too
     python tools/stalker_portal.py --layout portal              /c/ and /portal.php instead of /stalker_portal/...
     python tools/stalker_portal.py --mac 00:1A:79:00:00:01 --login me:secret      only this MAC, and a login
+    python tools/stalker_portal.py --moved http://new.example.com      sends everybody to another server
     python tools/stalker_portal.py --token-seconds 60 --fault numbers,warning     see --help for every fault
 
 While it runs, from this computer only (JSON):
@@ -128,13 +129,15 @@ def _faults(names: Sequence[str]) -> set[str]:
 
 class Portal(testserver.TestServer):
     def __init__(self, address: tuple[str, int], layout: str = "stalker", macs: Sequence[str] = (), login: str = "", token_seconds: float = 0,
-                 link_seconds: float = 30, streams: int = 0, faults: Sequence[str] = (), quiet: bool = False) -> None:
+                 link_seconds: float = 30, streams: int = 0, faults: Sequence[str] = (), quiet: bool = False,
+                 moved: str = "") -> None:
         self.base, self.endpoint = LAYOUTS[layout]
         self.macs = {m.upper() for m in macs}  # none: any
         self.login = login  # NAME:PASSWORD
         self.token_seconds, self.link_seconds = token_seconds, link_seconds  # 0: for ever
         self.streams = streams  # at the same time; 0: no limit
         self.faults = _faults(faults)
+        self.moved = moved.rstrip("/")  # http://host:port, where it sends everybody
         self.tokens: dict[str, tuple[str, float]] = {}  # {token: (MAC, when it was given)}
         self.active: dict[str, str] = {}  # {MAC: the token that counts}
         self.authed: set[str] = set()  # tokens that gave the login
@@ -226,6 +229,8 @@ class PortalHandler(testserver.Handler):
                 return self._control(body)
             if self.command != "GET":
                 raise Refused(405, "GET only")
+            if self.server.moved and not path.startswith("/play/"):
+                return self._redirect(self.server.moved + self.path)
             if path == base + self.server.endpoint:
                 return self._load(query)
             if path.startswith("/play/"):
@@ -236,10 +241,7 @@ class PortalHandler(testserver.Handler):
             if "forbidden" in faults:
                 raise Refused(403, "Forbidden")
             if path == base + "c":
-                self.send_response(301)
-                self.send_header("Location", base + "c/")
-                self.send_header("Content-Length", "0")
-                return self.end_headers()
+                return self._redirect(base + "c/")
             if path in (base + "c/", base + "c/index.html"):
                 return self._send(200, "text/html; charset=utf-8", b'<html><head><title>stalker_portal</title><script src="xpcom.common.js"></script></head></html>')
             if path == base + "c/xpcom.common.js":  # where a box learns which address answers
@@ -250,6 +252,12 @@ class PortalHandler(testserver.Handler):
             self._send(e.code, "text/plain; charset=utf-8", str(e).encode())
         except (ConnectionError, TimeoutError):
             pass  # the client left
+
+    def _redirect(self, to: str) -> None:
+        self.send_response(301)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     # ------------------------------------------------------------ what decides of the rest
 
@@ -479,6 +487,7 @@ def main() -> None:
     p.add_argument("--token-seconds", type=float, default=0, help="how long a token is good, used or not (0: for ever)")
     p.add_argument("--link-seconds", type=float, default=30, help="how long a link of create_link can be opened (0: for ever)")
     p.add_argument("--streams", type=int, default=0, help="how many at the same time (0: no limit)")
+    p.add_argument("--moved", default="", metavar="http://HOST:PORT", help="send everybody to this other server")
     p.add_argument("--fault", default="", metavar="NAME,NAME", help="what goes wrong, of those below")
     given = p.parse_args()
     if given.login and ":" not in given.login:
@@ -488,7 +497,7 @@ def main() -> None:
     except ValueError as e:
         p.error(str(e))
     server = Portal(("" if given.lan else "127.0.0.1", given.port), given.layout, given.mac, given.login, given.token_seconds,
-                    given.link_seconds, given.streams, faults)
+                    given.link_seconds, given.streams, faults, moved=given.moved)
     print("The portal: http://%s:%d%sc/   MAC: %s   (Ctrl+C stops)" % ("THIS-COMPUTER" if given.lan else "127.0.0.1", given.port, server.base,
                                                                       ", ".join(sorted(server.macs)) or "any"), flush=True)
     try:

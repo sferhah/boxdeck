@@ -767,6 +767,7 @@
   "This isn't an image for this kind of receiver: it needs one {0} and one {1}": "Dit is geen image voor dit soort ontvanger: er is één {0} en één {1} nodig",
   "This key is already there": "Deze sleutel staat er al",
   "This key is damaged or incomplete: copy the whole line of the .pub file": "Deze sleutel is beschadigd of onvolledig: kopieer de hele regel uit het .pub-bestand",
+  "This portal has moved to {0}: give that address instead": "Dit portaal is verhuisd naar {0}: geef in plaats daarvan dat adres",
   "This receiver doesn't seem able to convert video: choose the quality Original.": "Deze ontvanger lijkt geen video te kunnen omzetten: kies de kwaliteit Origineel.",
   "This receiver holds one system, or several in a way BoxDeck doesn't know": "Op deze ontvanger staat maar één systeem, of meerdere op een manier die BoxDeck niet kent",
   "This receiver starts its systems in a way BoxDeck doesn't know": "Deze ontvanger start zijn systemen op een manier die BoxDeck niet kent",

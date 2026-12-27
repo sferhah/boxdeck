@@ -767,6 +767,7 @@
   "This isn't an image for this kind of receiver: it needs one {0} and one {1}": "Esta imagen no es para este tipo de receptor: necesita un {0} y un {1}",
   "This key is already there": "Esta clave ya está añadida",
   "This key is damaged or incomplete: copy the whole line of the .pub file": "Esta clave está dañada o incompleta: copie toda la línea del archivo .pub",
+  "This portal has moved to {0}: give that address instead": "Este portal se ha trasladado a {0}: escribe esa dirección en su lugar",
   "This receiver doesn't seem able to convert video: choose the quality Original.": "Parece que este receptor no puede convertir vídeo: elija la calidad Original.",
   "This receiver holds one system, or several in a way BoxDeck doesn't know": "Este receptor contiene un solo sistema, o varios de una forma que BoxDeck no conoce",
   "This receiver starts its systems in a way BoxDeck doesn't know": "Este receptor arranca sus sistemas de una forma que BoxDeck no conoce",
