@@ -11,6 +11,8 @@ In progress: Linux, Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/find.dart`: finds the receivers of the home network for the first screen, by asking each address (nothing to install or set).
 - `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
+  On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
+  which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
 - `lib/ui/`: the screens.
 - `lib/i18n.dart`, `lang/`: the texts, in the first of the device's languages that is there (one file each; the English text is the key). In
   the code, `tr('A whole sentence with {0}', [value])`. `python ../tools/i18n.py --app` says what is missing, and with `--export` or

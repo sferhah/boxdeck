@@ -9,6 +9,15 @@ import 'engine.dart';
 
 /// fvp (libmdk). Each stream gets its own player: nothing late from the one before can reach it.
 class FvpEngine extends PlayerEngine {
+  /// What turns the stream into pictures, in the order they are tried: the graphics card or the phone's own chip first, then the
+  /// processor (FFmpeg, dav1d). The library alone would only use the processor.
+  static List<String> decoders = switch (defaultTargetPlatform) {
+    TargetPlatform.android => const ['AMediaCodec', 'FFmpeg', 'dav1d'],
+    TargetPlatform.windows => const ['D3D11', 'FFmpeg', 'dav1d'],
+    TargetPlatform.linux => const ['VAAPI', 'FFmpeg', 'dav1d'],
+    _ => const ['FFmpeg', 'dav1d'],
+  };
+
   FvpEngine() {
     // the library's own words: which decoder, the graphics card, the sound device
     final noise = RegExp(r'buffering progress|FrameReader::stop');
@@ -26,7 +35,7 @@ class FvpEngine extends PlayerEngine {
     _player.value = p;
     bool current() => _player.value == p;
     p.volume = _volume;
-    if (defaultTargetPlatform == TargetPlatform.android) p.videoDecoders = const ['AMediaCodec', 'FFmpeg', 'dav1d']; // the phone's own first
+    p.videoDecoders = decoders;
     // a live stream: little is read before it starts, and up to 8 s are kept
     p.setProperty('avformat.analyzeduration', '1000000');
     p.setProperty('avformat.probesize', '1000000');

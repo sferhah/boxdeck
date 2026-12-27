@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'i18n.dart';
 import 'logins.dart';
 import 'players/engine.dart';
+import 'players/fvp_engine.dart';
 import 'ui/connect_page.dart';
 import 'ui/theme.dart';
 import 'ui/tv_page.dart';
@@ -17,7 +18,8 @@ import 'ui/window.dart';
 import 'trace.dart';
 import 'watch.dart';
 
-/// Arguments, to try things: --player=media_kit (fvp otherwise), --server="ADDRESS USER", --muted, --tv (a television's screens).
+/// Arguments, to try things: --player=media_kit (fvp otherwise), --decoders=FFmpeg (the processor only; see fvp_engine.dart),
+/// --server="ADDRESS USER", --muted, --tv (a television's screens).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -46,6 +48,7 @@ Future<void> main(List<String> args) async {
     // Flutter takes it for a phone, and wouldn't show where the remote is
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   }
+  if (given('decoders') case final names?) FvpEngine.decoders = names.split(',');
   final logins = Logins(settings);
   await logins.load();
   HttpOverrides.global = TrustedCertificates(logins);
