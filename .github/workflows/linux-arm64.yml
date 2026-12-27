@@ -1,0 +1,47 @@
+# A trial: BoxDeck TV for 64-bit ARM Linux (Raspberry Pi), as a plain folder. It publishes nothing.
+name: Linux ARM trial
+on:
+  push:
+    branches: [linux-arm64-test]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04-arm # older than Raspberry Pi OS, so that what is built here starts there
+    timeout-minutes: 40
+    env:
+      # the player library by version and checksum, not the newest of the day
+      FVP_DEPS_URL: https://github.com/wang-bin/mdk-sdk/releases/download/v0.41.0
+      FVP_DEPS_ARCHIVE: mdk-sdk-linux.tar.xz
+      FVP_DEPS_SHA256: 1b94397a3f914a6c3a6cdf0e895fb18d7a1384a33797ac8b82c35cc52c347742
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends clang lld llvm cmake ninja-build pkg-config \
+            libgtk-3-dev libsecret-1-dev libxi-dev libepoxy-dev default-jdk-headless
+      - name: Flutter
+        run: |
+          git clone -q --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: app
+        run: |
+          flutter --disable-analytics
+          flutter pub get --enforce-lockfile
+          flutter build linux --release
+      - name: Check
+        working-directory: app/build/linux/arm64/release/bundle
+        run: |
+          file boxdeck-tv lib/*.so*
+          test -z "$(file boxdeck-tv lib/*.so* | grep ELF | grep -v aarch64)"
+          ldd boxdeck-tv lib/libmdk.so.0 | grep 'not found' || true
+          tar -czf "$RUNNER_TEMP/boxdeck-tv-arm64.tar.gz" -C .. bundle
+      - uses: actions/upload-artifact@v7
+        with:
+          name: boxdeck-tv-arm64
+          path: ${{ runner.temp }}/boxdeck-tv-arm64.tar.gz
+          retention-days: 7
