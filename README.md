@@ -35,11 +35,22 @@ with backups, and can be opened safely from outside the home.
 The screenshots show the real pages with made-up channels, names and readings, and a drawing as the
 TV picture.
 
-## BoxDeck TV, the app for Windows
+## BoxDeck TV, the app for Windows and Linux
 
-[**Get BoxDeck TV from the Microsoft Store**](https://apps.microsoft.com/detail/9mtw3hd3dx8w) (free). It plays the
-receiver's channels on a Windows PC without a browser, and reconnects by itself when the stream stops. The receiver
-needs the BoxDeck plugin (see Install below), in its latest version. More about the app: [app/README.md](app/README.md).
+It plays the receiver's channels on a PC without a browser, and reconnects by itself when the stream stops. It is free. The
+receiver needs the BoxDeck plugin (see Install below), in its latest version. More about the app: [app/README.md](app/README.md).
+
+**Windows:** [get BoxDeck TV from the Microsoft Store](https://apps.microsoft.com/detail/9mtw3hd3dx8w).
+
+**Linux** (Intel or AMD, 64-bit): download [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/download/app-v1.0.0/BoxDeck-TV.flatpak),
+then, in the folder where it is:
+
+```
+flatpak install --user ./BoxDeck-TV.flatpak
+```
+
+It doesn't update itself: download the new file for each version. Tested on one computer so far, with Zorin OS
+([known limits](https://github.com/sferhah/boxdeck/releases/tag/app-v1.0.0)).
 
 ## Install
 
@@ -55,7 +66,7 @@ later. Then restart the TV interface and open `http://<the receiver's address>:8
 Or by hand, without running a script from the internet:
 
 1. Download `enigma2-plugin-extensions-boxdeck_…_all.ipk` from the
-   [latest release](https://github.com/sferhah/boxdeck/releases) to the receiver's `/tmp`.
+   [latest release](https://github.com/sferhah/boxdeck/releases/latest) to the receiver's `/tmp`.
 2. On the receiver (SSH or telnet): `opkg update; opkg install /tmp/enigma2-plugin-extensions-boxdeck_*.ipk`
 3. Restart the TV interface, then open `http://<the receiver's address>:8099/`. The address is also on
    the TV, with a QR code: Plugin Browser → BoxDeck.
