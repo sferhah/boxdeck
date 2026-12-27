@@ -435,6 +435,7 @@ class _ConnectPageState extends State<ConnectPage> {
                   const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
                   const SizedBox(height: 16),
                   const Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                  const VersionLine(align: TextAlign.center),
                   if (_form) ...[
                     const SizedBox(height: 8),
                     Text(tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin'),

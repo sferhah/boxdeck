@@ -50,7 +50,7 @@ system doesn't have it, then, in the folder where the file is:
 flatpak install --user ./BoxDeck-TV.flatpak
 ```
 
-It doesn't update itself: download the new file for each version. Tested on one computer so far, with Zorin OS
+It doesn't update itself: from the version after 1.0.0 on, it says at its start when there is a new one to download. Tested on one computer so far, with Zorin OS
 ([known limits](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.0)).
 
 ## Install

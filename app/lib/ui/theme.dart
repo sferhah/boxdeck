@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../i18n.dart';
+import '../trace.dart' show appVersion;
 
 /// The page's colours (web/watch.html), a little deeper so the picture stands out.
 abstract final class Look {
@@ -65,6 +66,16 @@ class Line extends StatelessWidget {
       textDirection: directionOf(text),
       textAlign: rtl ? TextAlign.right : TextAlign.left,
       style: style);
+}
+
+/// Which version this is, small, under the app's name.
+class VersionLine extends StatelessWidget {
+  const VersionLine({super.key, this.align});
+  final TextAlign? align;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(appVersion, textAlign: align, style: const TextStyle(color: Look.faint, fontSize: 10, height: 1.2, fontWeight: FontWeight.w400));
 }
 
 /// How this app draws what the server names, for a list or a channel. [color]: its own, if it has one.

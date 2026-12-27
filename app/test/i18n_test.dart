@@ -5,6 +5,7 @@ import 'package:boxdeck_app/api.dart';
 import 'package:boxdeck_app/i18n.dart';
 import 'package:boxdeck_app/logins.dart';
 import 'package:boxdeck_app/models.dart';
+import 'package:boxdeck_app/trace.dart' show appVersion;
 import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/lists.dart';
 import 'package:boxdeck_app/ui/theme.dart';
@@ -62,16 +63,19 @@ void main() {
       final logins = Logins(await SharedPreferences.getInstance());
       await show(tester, ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {}), const Size(360, 740));
       expect(tester.takeException(), null, reason: '$code, first screen');
+      expect(find.text(appVersion), findsOneWidget);
       for (final phase in [Phase.playing, Phase.tuning, Phase.failed]) {
         final watch = await controller()
           ..phase = phase
           ..reason = tr('The channel arrives, but the player does not start');
         await show(tester, WatchPage(watch, Place(watch.api.base), onSwitch: () {}), const Size(960, 580));
         expect(tester.takeException(), null, reason: '$code, window, $phase');
+        expect(find.text(appVersion), findsOneWidget);
         tv = true;
         await show(tester, TvPage(watch, Place(watch.api.base), onSwitch: () {}), const Size(1920, 1080), 2);
         tv = false;
         expect(tester.takeException(), null, reason: '$code, television, $phase');
+        expect(find.text(appVersion), findsOneWidget);
       }
     }
     await tester.pumpWidget(const SizedBox());

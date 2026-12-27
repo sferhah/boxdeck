@@ -11,6 +11,8 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/watch.dart`: what is watched, and keeping it playing. No screens.
 - `lib/find.dart`: finds the receivers of the home network for the first screen, by asking each address (nothing to install or set).
 - `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
+- `lib/updates.dart`: at each start, whether a newer version is published where this system's comes from: GitHub's releases on Linux, the Microsoft
+  Store on Windows (asked through Windows: `windows/runner/store_update.cpp`). `--version=0.9.0` shows what an old app would say (Linux).
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
@@ -86,6 +88,7 @@ root (its first lines say what it needs). The media_kit player is left out there
 The file to publish, from what it built, in `~/boxdeck-build`: `flatpak build-export repo package/build`, then
 `flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV.flatpak io.github.sferhah.boxdeck`.
 It goes in a release of its own, `apptv-vX.Y.Z`, made with `gh release create ... --latest=false`: `install.sh` takes the plugin from the latest one.
+The app finds a new version by that exact name and by the file's ending, `.flatpak`: keep both, and raise the version in `pubspec.yaml`, `lib/trace.dart` and the `.metainfo.xml` first.
 
 Its page in the Store: `python tools/make_store_listing.py EXPORT.csv`, with the file of Partner Center's "Export listings". It fills it in with the texts of
 `packaging/microsoft-store/listing.json`, takes the screenshots (made-up channels, no receiver) and makes `dist/store-listing`, for "Import folder".

@@ -13,14 +13,17 @@ import 'players/fvp_engine.dart';
 import 'ui/connect_page.dart';
 import 'ui/theme.dart';
 import 'ui/tv_page.dart';
+import 'ui/update_card.dart';
 import 'ui/watch_page.dart';
 import 'ui/window.dart';
 import 'trace.dart';
+import 'updates.dart';
 import 'watch.dart';
 
 /// Arguments, to try things: --player=media_kit (fvp otherwise), --decoders=FFmpeg (the processor only; see fvp_engine.dart),
 /// --sound=PulseAudio (what plays the sound; same file),
-/// --deinterlace (no teeth on what moves in 1080i, for more than one processor core), --server="ADDRESS USER", --muted, --tv (a television's screens).
+/// --deinterlace (no teeth on what moves in 1080i, for more than one processor core), --server="ADDRESS USER", --muted, --tv (a television's screens),
+/// --version=0.9.0 (as if the app were that old, to see what it says of a newer one).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -59,16 +62,19 @@ Future<void> main(List<String> args) async {
   await logins.load();
   HttpOverrides.global = TrustedCertificates(logins);
   unawaited(AppWindow.open(onClose: appLog.close));
-  runApp(BoxDeckApp(settings, logins, player: given('player') ?? 'fvp', server: given('server'), muted: args.contains('--muted')));
+  final version = given('version') ?? appVersion;
+  runApp(BoxDeckApp(settings, logins, player: given('player') ?? 'fvp', server: given('server'), muted: args.contains('--muted'),
+      updates: Updates(tv ? null : UpdateSource.here(), current: versionOf(version) == null ? appVersion : version)));
 }
 
 class BoxDeckApp extends StatefulWidget {
-  const BoxDeckApp(this.settings, this.logins, {super.key, required this.player, this.server, this.muted = false});
+  const BoxDeckApp(this.settings, this.logins, {super.key, required this.player, required this.updates, this.server, this.muted = false});
   final SharedPreferences settings;
   final Logins logins;
   final String player;
   final String? server;
   final bool muted;
+  final Updates updates;
 
   @override
   State<BoxDeckApp> createState() => _BoxDeckAppState();
@@ -88,6 +94,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
     final given = widget.server == null ? null : Place.read(widget.server!);
     final place = given ?? widget.logins.places.firstOrNull;
     if (place != null) _start(place);
+    unawaited(widget.updates.check());
   }
 
   /// Another language was chosen in the system's settings.
@@ -142,6 +149,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
       title: 'BoxDeck TV',
       debugShowCheckedModeBanner: false,
       theme: Look.theme(tv: tv),
+      builder: (_, page) => UpdateCard(widget.updates, child: page!),
       home: watch == null
           ? _framed(ConnectPage(widget.logins, again: _again, onConnected: _connected))
           : tv

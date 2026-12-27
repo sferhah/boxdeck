@@ -69,7 +69,12 @@ class _ListsPanelState extends State<ListsPanel> {
                       child: Row(children: [
                         Icon(Icons.live_tv_rounded, color: Look.accent, size: 22),
                         SizedBox(width: 10),
-                        Expanded(child: Text('BoxDeck TV', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: .2))),
+                        Expanded(
+                          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('BoxDeck TV', maxLines: 1, style: TextStyle(fontSize: 17, height: 1.25, fontWeight: FontWeight.w700, letterSpacing: .2)),
+                            VersionLine(),
+                          ]),
+                        ),
                       ]),
                     ),
                   ),

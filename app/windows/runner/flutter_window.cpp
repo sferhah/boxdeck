@@ -1,8 +1,16 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
+#include <cstdint>
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "store_update.h"
+
+// The Store's answer
+static constexpr UINT kStoreAnswer = WM_APP + 0x5D;
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +33,18 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  store_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "boxdeck/store",
+      &flutter::StandardMethodCodec::GetInstance());
+  store_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() != "update") {
+      result->NotImplemented();
+    } else if (asked_ || !AskStoreForUpdate(GetHandle(), kStoreAnswer)) {
+      result->Success();
+    } else {
+      asked_ = std::move(result);
+    }
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +60,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  asked_ = nullptr;
+  store_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -62,6 +84,20 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case kStoreAnswer:
+      if (asked_) {
+        const auto version = static_cast<int64_t>(lparam);
+        if (version == 0) {
+          asked_->Success();
+        } else {
+          asked_->Success(flutter::EncodableValue(
+              std::to_string(version >> 32) + "." +
+              std::to_string((version >> 16) & 0xFFFF) + "." +
+              std::to_string(version & 0xFFFF)));
+        }
+        asked_ = nullptr;
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
