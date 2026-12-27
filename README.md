@@ -43,7 +43,8 @@ receiver needs the BoxDeck plugin (see Install below), in its latest version. Mo
 **Windows:** [get BoxDeck TV from the Microsoft Store](https://apps.microsoft.com/detail/9mtw3hd3dx8w).
 
 **Linux** (Intel or AMD, 64-bit): download [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/download/apptv-v1.0.0/BoxDeck-TV.flatpak),
-then, in the folder where it is:
+double-click it and press Install (tried on Zorin OS). If it doesn't open, install [Flatpak](https://flatpak.org/setup/) if your
+system doesn't have it, then, in the folder where the file is:
 
 ```
 flatpak install --user ./BoxDeck-TV.flatpak
