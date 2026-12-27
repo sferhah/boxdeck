@@ -329,8 +329,13 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <table><thead><tr><th>Favourites list</th><th class="num">Channels</th><th></th></tr></thead><tbody id="old-list"></tbody></table>
     <div id="old-portals-part">
       <h3 class="part">Stalker portals</h3>
-      <p class="hint">Entered in the EStalker plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.</p>
+      <p class="hint" id="old-portals-hint"></p>
       <table><tbody id="old-portals"></tbody></table>
+    </div>
+    <div id="old-logins-part">
+      <h3 class="part">Xtream login</h3>
+      <p class="hint" id="old-logins-hint"></p>
+      <table><tbody id="old-logins"></tbody></table>
     </div>
   </section>
 
@@ -1145,6 +1150,7 @@ function showSources(data) {
   src.list = data.sources;
   showLists(data.lists);
   showPortals(data.portals);
+  showLogins(data.logins);
   clearTimeout(src.timer);
   if (src.list.some(s => s.busy)) src.timer = setTimeout(loadSources, 1500);
   document.getElementById('src-list').replaceChildren(...(src.list.length ? src.list.map(s => {
@@ -1171,21 +1177,31 @@ function showLists(lists) {
       el('button', { class: 'secondary', onclick: () => downloadList(b, 'm3u') }, T`Download as ${'M3U'}`), 
       el('button', { class: 'secondary', onclick: () => downloadList(b, 'list') }, T`Download as ${b.file.slice(b.file.lastIndexOf('.'))}`))))));
 }
+const enteredIn = plugin => T`Entered in the ${plugin} plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.`;
 // The portals another plugin of the receiver knows: which MAC address is chosen by its place, since none is ever shown
 function showPortals(portals) {
   document.getElementById('old-portals-part').hidden = !portals.length;
+  document.getElementById('old-portals-hint').textContent = enteredIn('EStalker');
   document.getElementById('old-portals').replaceChildren(...portals.map(p => {
     const macs = el('select', { 'aria-label': T`MAC address` }, ...Array.from({ length: p.macs }, (_, i) => el('option', { value: i }, T`MAC address ${i + 1} of ${p.macs}`)));
     return el('tr', {}, el('td', {}, isolate(p.server)), el('td', {}, p.macs > 1 ? macs : ''),
-      el('td', {}, el('button', { class: 'secondary', onclick: () => importPortal(p, +macs.value) }, T`Import`)));
+      el('td', {}, el('button', { class: 'secondary', onclick: () => importSource('stalker', p.server, { portal: p.id, mac: +macs.value }) }, T`Import`)));
   }));
 }
-function importPortal(p, mac) {
+// The Xtream logins another plugin knows
+function showLogins(logins) {
+  document.getElementById('old-logins-part').hidden = !logins.length;
+  document.getElementById('old-logins-hint').textContent = enteredIn('XStreamity');
+  document.getElementById('old-logins').replaceChildren(...logins.map(l => el('tr', {},
+    el('td', {}, isolate(l.name || l.server), l.name ? el('div', { class: 'msg' }, isolate(l.server)) : ''),
+    el('td', {}, el('button', { class: 'secondary', onclick: () => importSource('xtream', l.name || l.server, { login: l.id }) }, T`Import`)))));
+}
+function importSource(kind, title, from) {
   editSource(null);
-  src.from = { portal: p.id, mac };
-  document.getElementById('src-form-title').textContent = isolate(p.server);
+  src.from = from;
+  document.getElementById('src-form-title').textContent = isolate(title);
   document.getElementById('src-kinds').classList.add('off');
-  sourceKind('stalker');
+  sourceKind(kind);
   readSource();
 }
 async function downloadList(b, kind) {
@@ -1213,7 +1229,7 @@ async function deleteSource(s) {
 function sourceKind(kind) {
   src.kind = kind;
   for (const b of document.querySelectorAll('#src-kinds button')) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
-  for (const l of document.querySelectorAll('.src-login')) l.classList.toggle('off', kind === 'm3u');
+  for (const l of document.querySelectorAll('.src-login')) l.classList.toggle('off', kind === 'm3u' || kind === 'xtream' && !!src.from);  // a portal may ask for one
   for (const l of document.querySelectorAll('.src-mac')) l.classList.toggle('off', kind !== 'stalker' || !!src.from);
   document.getElementById('src-url-label').parentElement.classList.toggle('off', !!src.from);
   document.getElementById('src-url-label').textContent = kind === 'xtream' ? T`Server` : T`Address`;

@@ -119,7 +119,7 @@
   "Enter the image's address.": "Entrez l'adresse de l'image.",
   "Enter the internet name.": "Entrez le nom internet.",
   "Enter the root password.": "Entrez le mot de passe root.",
-  "Entered in the EStalker plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.": "Saisis dans le plugin EStalker. Importez-en un pour choisir ses catégories : il devient une source propre à BoxDeck, et les réglages du plugin restent tels quels.",
+  "Entered in the {0} plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.": "Saisis dans le plugin {0}. Importez-en un pour choisir ses catégories : il devient une source propre à BoxDeck, et les réglages du plugin restent tels quels.",
   "Every reading in this range": "Toutes les mesures de cette période",
   "Examples": "Exemples",
   "Exit": "Sortie",

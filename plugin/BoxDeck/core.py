@@ -70,6 +70,21 @@ def _read_lines(path: str) -> list[str]:
         return f.read().split("\n")
 
 
+def plugin_lines(plugin: str, folder: str, name: str) -> list[str]:
+    """The lines of another plugin's own file, [] without it. folder: where it is in /etc/enigma2, unless its settings say another."""
+    place = os.path.join(E2DIR, folder)
+    try:
+        for line in _read_lines(os.path.join(E2DIR, "settings")):
+            if line.startswith("config.plugins.%s.location=" % plugin):  # there only if it was changed
+                place = line.partition("=")[2].strip()
+    except OSError:
+        pass
+    try:
+        return [line.strip().lstrip("\ufeff") for line in _read_lines(os.path.join(place, name))]
+    except OSError:
+        return []
+
+
 INFO_FILE = "/usr/lib/enigma.info"  # what the image says of the receiver: key='value' lines
 MODEL_FILES = ["/proc/stb/info/vumodel", "/proc/stb/info/model", "/proc/stb/info/boxtype"]  # images without it
 

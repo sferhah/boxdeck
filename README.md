@@ -602,6 +602,8 @@ and plays them by itself: no other plugin is needed.
 - **Portals already entered in the EStalker plugin** are listed at the bottom of the screen, each with an "Import" button: it reads
   the categories with the MAC address you choose (by its place in the plugin's file, `e-portals.txt`: none is shown), and the portal
   becomes a source like the others. The plugin's file is only read.
+- **Xtream logins already entered in the XStreamity plugin** (`playlists.txt`) are listed below them, with the same button: the page
+  gets each one's name and server, never the login.
 
 Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). Each can be
 downloaded, after root's password since an address can hold a login: as M3U, with the channels' own addresses, for an app that plays

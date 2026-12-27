@@ -119,7 +119,7 @@
   "Enter the image's address.": "Введите адрес прошивки.",
   "Enter the internet name.": "Введите имя в интернете.",
   "Enter the root password.": "Введите пароль root.",
-  "Entered in the EStalker plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.": "Введены в плагине EStalker. Импортируйте портал, чтобы выбрать его категории: он станет собственным источником BoxDeck, а настройки плагина останутся прежними.",
+  "Entered in the {0} plugin. Import one to choose its categories: it becomes a source of BoxDeck's own, and the plugin's settings stay as they are.": "Введены в плагине {0}. Импортируйте запись, чтобы выбрать её категории: она станет собственным источником BoxDeck, а настройки плагина останутся прежними.",
   "Every reading in this range": "Все измерения за этот период",
   "Examples": "Примеры",
   "Exit": "Выход",

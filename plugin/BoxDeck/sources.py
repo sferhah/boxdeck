@@ -25,7 +25,7 @@ import time
 import zlib
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
-from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 
 from enigma import eDVBDB
 
@@ -503,7 +503,7 @@ _draft: Json = {"token": "", "busy": False, "error": None, "source": None, "grou
 
 
 def summary() -> Json:
-    return {"lists": others(), "portals": stalker.known(), "sources": [{"id": s["id"], "name": s["name"], "kind": s["kind"], "server": urlsplit(s["url"]).hostname or "",
+    return {"lists": others(), "portals": stalker.known(), "logins": logins(), "sources": [{"id": s["id"], "name": s["name"], "kind": s["kind"], "server": urlsplit(s["url"]).hostname or "",
                          "groups": s["groups"], "channels": s["channels"], "missing": s["missing"], "updated": s["updated"],
                          "error": s["error"], "busy": s["id"] in _busy or s["id"] in _guiding,
                          "guide": s.get("guide"), "own_guide": bool(s.get("guide_url")), "guide_busy": s["id"] in _guiding} for s in load()]}
@@ -511,16 +511,20 @@ def summary() -> Json:
 
 def start_reading(body: Json) -> Json:
     """{"kind", "url", "username", "password", "mac"} of a new source; {"id"} for one kept, with what changes;
-    {"from": {"portal", "mac"}} for a portal that another plugin knows (stalker.known()). Gives the token that reading() and
-    save() want."""
-    if isinstance(body.get("from"), dict):
+    {"from": {"portal", "mac"}} for a portal that another plugin knows (stalker.known()), {"from": {"login"}} for an
+    Xtream login that another one knows (logins()). Gives the token that reading() and save() want."""
+    name = ""
+    if isinstance(body.get("from"), dict) and "login" in body["from"]:
+        body = _login(body["from"]["login"])
+        name = body["name"]
+    elif isinstance(body.get("from"), dict):
         body = {"kind": "stalker", "username": body.get("username"), "password": body.get("password"), **stalker.known_login(body["from"])}
     old = _find(body["id"]) if body.get("id") else None
     kind = old["kind"] if old else body.get("kind")
     if kind not in ("m3u", "xtream", "stalker"):
         raise ValueError("Give {kind: m3u, xtream or stalker}")
     url = old["url"] if old and not body.get("url") else _address(body.get("url"))
-    source: Json = dict(old or {"id": secrets.token_hex(4), "name": "", "groups": [], "channels": 0, "missing": [], "updated": None}, kind=kind, url=url)
+    source: Json = dict(old or {"id": secrets.token_hex(4), "name": name, "groups": [], "channels": 0, "missing": [], "updated": None}, kind=kind, url=url)
     if kind == "xtream":
         u = urlsplit(url)
         source["url"] = "%s://%s%s" % (u.scheme, u.netloc, re.sub(r"/[\w.-]+\.php$", "", u.path).rstrip("/"))
@@ -676,6 +680,37 @@ def download(name: object, kind: object) -> Json:
     else:
         raise ValueError("Give {as: list or m3u}")
     return {"data": base64.b64encode(data).decode("ascii")}
+
+
+def _logins() -> dict[str, Json]:
+    """The Xtream logins in the XStreamity plugin's file, one per line: http://server:port/get.php?username=...&password=...,
+    maybe with a name after " #". A line that starts with # is switched off. Only ever read."""
+    found: dict[str, Json] = {}
+    for i, line in enumerate(core.plugin_lines("XStreamity", "xstreamity", "playlists.txt")):
+        address, _, name = line.partition(" #")
+        try:
+            u = urlsplit(_address(address) if re.match(r"^https?://", address, re.I) else "")
+        except ValueError:
+            continue
+        given = {k: v[0].strip() for k, v in parse_qs(u.query).items()}
+        if u.hostname and given.get("username") and given.get("password"):
+            server = "%s://%s" % (u.scheme, u.netloc.rpartition("@")[2])
+            # Its line and its server: nothing of the login
+            found["%d-%s" % (i, hashlib.sha256(server.encode("utf-8", "replace")).hexdigest()[:12])] = {
+                "kind": "xtream", "url": server, "username": given["username"], "password": given["password"], "name": _clean(name)[:40]}
+    return found
+
+
+def logins() -> list[Json]:
+    """Those for the page: only the server's name, and the name given to it there."""
+    return [{"id": i, "name": x["name"], "server": urlsplit(x["url"]).hostname} for i, x in _logins().items()]
+
+
+def _login(which: object) -> Json:
+    found = _logins().get(str(which))
+    if found is None:
+        raise ValueError("This source is no longer there")
+    return found
 
 
 def _m3u(name: str) -> str:

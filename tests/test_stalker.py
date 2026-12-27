@@ -276,7 +276,7 @@ class Lists(Base):
         self.assertIn("http%%3a//127.0.0.1%%3a8099/stalker/%s/1002#" % sid, lists)
         self.assertIn("udp%3a//@239.255.0.1%3a1234", lists)  # the player's own business
         self.assertNotIn(":" + str(self.portal.server_port), lists.replace("%3a", ":"))
-        for secret in (MAC, MAC.replace(":", "%3a"), str(self.portal.server_port)):
+        for secret in (MAC, MAC.replace(":", "%3a"), ":%d" % self.portal.server_port):  # with its colon: a time can hold the same digits
             self.assertNotIn(secret, lists)
             self.assertNotIn(secret, json.dumps([answer, self.api("GET", "sources"), watch.bouquets()]))
         if sys.platform != "win32":

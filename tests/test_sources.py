@@ -210,7 +210,7 @@ class Lists(Base):
     def test_the_login_is_never_given_back(self):
         token, d = self.read(kind="xtream", url=self.base, username="joe", password="p/w")
         answers = json.dumps([d, self.api("POST", "sources", token=token, name="X", groups=["First"]), self.api("GET", "sources")])
-        for secret in ("joe", "p/w", "p%2Fw", str(self.server.server_port)):
+        for secret in ("joe", "p/w", "p%2Fw", ":%d" % self.server.server_port):  # with its colon: a time can hold the same digits
             self.assertNotIn(secret, answers)
         if sys.platform != "win32":
             self.assertEqual(stat.S_IMODE(os.stat(sources._path()).st_mode), 0o600)
@@ -251,6 +251,55 @@ class Lists(Base):
         core._controller.job = core.Job("scan", {})
         self.add("News", name="Other")
         self.assertEqual((self.code, len(sources.load())), (409, 1))
+
+
+class Logins(Base):
+    """The Xtream logins of the XStreamity plugin's file."""
+    def file(self, text, folder="xstreamity"):
+        os.makedirs(os.path.join(self.box.dir, folder), exist_ok=True)
+        with open(os.path.join(self.box.dir, folder, "playlists.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_none(self):
+        self.assertEqual(self.api("GET", "sources")["logins"], [])
+        self.file("")
+        self.assertEqual(self.api("GET", "sources")["logins"], [])
+
+    def test_what_is_read(self):
+        self.file("\ufeffhttp://one.example:8080/get.php?username=joe&password=s3cret&type=m3u_plus&output=ts #Living room\n"
+                  "#http://off.example/get.php?username=joe&password=s3cret\n# \n\nhttp://none.example/list.m3u\nhttp://half.example/get.php?username=joe&password=\n"
+                  "http://bad.example:99999/get.php?username=joe&password=s3cret\nhttp://[x/get.php?username=joe&password=s3cret\nnot an address\n"
+                  "https://two.example/get.php?password=p%2Fw&username=ann\nhttps://two.example/get.php?username=bob&password=s3cret\n")
+        self.assertEqual([(x["url"], x["username"], x["password"], x["name"]) for x in sources._logins().values()],
+                         [("http://one.example:8080", "joe", "s3cret", "Living room"), ("https://two.example", "ann", "p/w", ""), ("https://two.example", "bob", "s3cret", "")])
+        answer = self.api("GET", "sources")
+        self.assertEqual([(x["name"], x["server"]) for x in answer["logins"]], [("Living room", "one.example"), ("", "two.example"), ("", "two.example")])
+        for secret in ("joe", "s3cret", "p/w", "get.php", "8080"):
+            self.assertNotIn(secret, json.dumps(answer))
+
+    def test_a_folder_of_its_own(self):
+        self.file("http://one.example/get.php?username=a&password=b\n", "elsewhere")
+        with open(os.path.join(self.box.dir, "settings"), "a", encoding="utf-8") as f:
+            f.write("\nconfig.plugins.XStreamity.location=%s\n" % os.path.join(self.box.dir, "elsewhere"))
+        self.assertEqual(len(sources.logins()), 1)
+
+    def test_import(self):
+        text = "%s/get.php?username=joe&password=p%%2Fw&type=m3u_plus&output=ts #My provider\n" % self.base
+        self.file(text)
+        which = {"login": sources.logins()[0]["id"]}
+        # What is sent along counts for nothing: the login only goes to its own server
+        token, d = self.read(**{"from": which, "kind": "m3u", "url": "http://127.0.0.1:1/x", "username": "eve"})
+        self.assertEqual((d["error"], d["name"], [g["name"] for g in d["groups"]]), (None, "My provider", ["First", "Second", ""]))
+        answer = self.api("POST", "sources", token=token, name=d["name"], groups=["First"])
+        self.assertEqual((answer["sources"][0]["kind"], answer["sources"][0]["channels"]), ("xtream", 1))
+        self.assertNotIn("p/w", json.dumps([d, answer]))
+        self.assertIsNone(self.refresh()["error"])
+        with open(os.path.join(self.box.dir, "xstreamity", "playlists.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text)
+        self.file("http://other.example/get.php?username=joe&password=x\n")  # another one in its place
+        for wrong in (which, {"login": None}, {"login": "0"}):
+            self.api("POST", "sources/read", **{"from": wrong})
+            self.assertEqual(self.code, 400, wrong)
 
 
 class OtherLists(Base):

@@ -90,21 +90,9 @@ def clean_mac(text: object) -> str:
 def _known() -> dict[str, list[str]]:
     """{address: its MAC addresses} in the EStalker plugin's file: a portal's address, then a MAC address per line, maybe with a
     name after it. A line that starts with # is switched off. Only ever read."""
-    folder = os.path.join(core.E2DIR, "estalker")
-    try:
-        for line in core._read_lines(os.path.join(core.E2DIR, "settings")):
-            if line.startswith("config.plugins.EStalker.location="):  # there only if it was changed
-                folder = line.partition("=")[2].strip()
-    except OSError:
-        pass
-    try:
-        lines = core._read_lines(os.path.join(folder, "e-portals.txt"))
-    except OSError:
-        return {}
     found: dict[str, list[str]] = {}
     macs: list[str] = []
-    for line in lines:
-        line = line.strip().lstrip("\ufeff")
+    for line in core.plugin_lines("EStalker", "estalker", "e-portals.txt"):
         off = line.startswith("#")
         line = line.lstrip("# ")
         if re.match(r"^https?://", line, re.I):
