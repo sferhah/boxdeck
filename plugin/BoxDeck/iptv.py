@@ -465,6 +465,13 @@ def current(source: Source) -> str:
         return _links[source][1] if source in _links else ""
 
 
+def portal_channels() -> set[str]:
+    """The portals' channels ("stalker:...") that BoxDeck is passing on now."""
+    with _lock:
+        read = {s.ref for s, (when, _) in _links.items() if time.monotonic() - when <= LINK_KEEP}
+    return {ref for ref in read | {t.source.ref for t in list(Transfer.running)} if ref.startswith(stalker.PREFIX)}
+
+
 def _content_type(answer: Answer) -> str:
     given = answer.header("Content-Type").split(";")[0].strip().lower()
     if answer.peek()[:1] == b"\x47" and not given.startswith("audio/"):

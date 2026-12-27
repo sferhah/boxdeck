@@ -417,13 +417,17 @@ class Handler(BaseHTTPRequestHandler):
             lines += ["#EXTINF:%d," % PIECE, "%s-%d.ts" % (ident, n)]  # beside this address, never an address of its own
         self._send(200, "application/vnd.apple.mpegurl", ("\n".join(lines) + "\n").encode())
 
+    def _goes_on(self, seconds: float) -> bool:
+        """Whether a stream that began so many seconds ago may go on: tools/stalker_portal.py has a reason to end it."""
+        return True
+
     def _stream(self, channel: Channel) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "video/mp2t")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         began, first, sent = time.monotonic(), int(time.time()) - AHEAD, 0
-        while not self.server.closing.is_set():
+        while not self.server.closing.is_set() and self._goes_on(time.monotonic() - began):
             wait = sent - AHEAD - (time.monotonic() - began)
             if wait > 0 and self.server.closing.wait(wait):
                 return

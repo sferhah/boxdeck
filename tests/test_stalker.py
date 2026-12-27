@@ -8,6 +8,7 @@ import stat
 import sys
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -323,6 +324,96 @@ class Playing(Base):
                             ("ffmpeg /x/1.ts", "https://p.example:8443/x/1.ts"), ("ffmpeg http://t.example/l?stream=&e=ts", "http://t.example/l?stream=7&e=ts"),
                             ("", ""), ("ffmpeg", ""), ("file:///etc/shadow", ""), ("rtmp://t.example/1", ""), ("http://[bad/", "")):
             self.assertEqual(stalker.address(given, base, cmd), want, given)
+
+
+class StillHere(Base):
+    def setUp(self):
+        super().setUp()
+        self.add(WORK, name="A")
+        self.sid = sources.load()[0]["id"]
+        self.on = None
+        nav = mock.Mock()
+        nav.getCurrentlyPlayingServiceOrGroup.side_effect = lambda: self.on
+        patch = mock.patch.object(stalker.controller(), "session", types.SimpleNamespace(nav=nav))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.portal.seen.clear()
+
+    def tick(self):
+        """One look at what plays; how many times the portal was told so far."""
+        with mock.patch.object(stalker, "Later") as later:
+            stalker._tick()
+        later.assert_called_once_with(stalker.TICK, stalker._tick)  # whatever happens
+        self.wait(lambda: any(t.name == "boxdeck-stalker" for t in threading.enumerate()))
+        return len(self.asked("get_events"))
+
+    def tv(self, name):
+        ref = next(r for r, n in iptv.entries().values() if n == name)
+        self.on = types.SimpleNamespace(toString=lambda: ref)
+
+    def later(self, seconds):
+        for p in stalker._portals.values():
+            p.told -= seconds
+
+    def test_only_while_a_channel_plays_on_the_tv(self):
+        self.assertEqual(self.tick(), 0)
+        self.on = types.SimpleNamespace(toString=lambda: test_sources.FR2)
+        self.assertEqual(self.tick(), 0)
+        self.tv("Temporary link")
+        self.assertEqual([self.tick(), self.tick()], [1, 1])  # not at each look
+        self.later(90)
+        self.assertEqual(self.tick(), 2)
+        self.assertEqual({k: v for k, v in self.asked("get_events")[0]["query"].items() if k != "JsHttpRequest"},
+                         {"type": "watchdog", "action": "get_events", "init": "0", "cur_play_type": "1", "event_active_id": "0"})
+        self.on = None  # standby
+        self.later(90)
+        self.assertEqual(self.tick(), 2)
+
+    def test_through_boxdeck_too(self):
+        source = stalker.source_of("stalker:%s/1002" % self.sid)
+        transfer = mock.Mock(source=source)
+        with mock.patch.object(iptv.Transfer, "running", {transfer}):
+            self.assertEqual(stalker.playing(), {self.sid + "/1002"})
+            self.assertEqual(self.tick(), 1)
+        self.assertEqual(stalker.playing(), set())
+        self.play("HLS")  # nothing is open between two readings of its playlist
+        self.assertEqual(stalker.playing(), {self.sid + "/1021"})
+        for source, (when, link) in list(iptv._links.items()):
+            iptv._links[source] = (when - iptv.LINK_KEEP - 1, link)
+        self.assertEqual(stalker.playing(), set())
+
+    def test_as_often_as_the_portal_says(self):
+        for watchdog, every in ((0, 90), (100, 50), (10, stalker.EVERY_LEAST), (9999, stalker.EVERY_MOST)):
+            self.portal.watchdog = watchdog
+            p = stalker.Portal(self.url, MAC)
+            p.ask("itv", "get_genres")
+            self.assertEqual(p.every, every)
+
+    def test_a_portal_that_does_not_answer_that(self):
+        """Nobody logs in again for it, and what plays goes on."""
+        self.tv("Temporary link")
+        for body in ({"js": False}, {"js": None}, {"js": []}, "oops"):
+            self.portal.answer("get_events", body)
+            self.later(90)
+            self.tick()
+        self.assertEqual((len(self.asked("get_events")), self.asked("handshake")), (4, []))
+
+    def test_a_token_that_expired_meanwhile(self):
+        self.tv("Temporary link")
+        self.portal.expire()
+        self.assertEqual(self.tick(), 2)  # refused, then taken
+        self.assertEqual(len(self.asked("handshake")), 1)
+        self.portal.faults = {"refused"}
+        self.later(90)
+        self.tick()
+        self.assertLessEqual(len(self.asked("handshake")), 2)  # no endless tries
+
+    def test_two_sources_of_the_same_portal_are_one_box(self):
+        self.add(ODD, name="B")
+        other = next(s["id"] for s in sources.load() if s["id"] != self.sid)
+        self.portal.seen.clear()
+        with mock.patch.object(stalker, "playing", return_value={self.sid + "/1002", other + "/1031", "00000000/1"}):
+            self.assertEqual(self.tick(), 1)
 
 
 class Guide(Base):

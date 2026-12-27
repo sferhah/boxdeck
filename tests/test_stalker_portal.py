@@ -256,6 +256,24 @@ class Portal(unittest.TestCase):
         with c.getresponse() as r:
             self.assertEqual((r.status, r.getheader("Location")), (301, "http://new.example.com" + self.load + "?a=b"))
 
+    def test_a_stream_ends_without_signs_of_life(self):
+        self.start(watchdog=1.5)
+        token = self.enter()
+        self.assertEqual(self.js("stb", "get_profile", token)["timeslot"], 1)
+        path = self.path(self.link(token, 2)["cmd"])
+        began = time.monotonic()
+        self.get(path)  # until it ends
+        self.assertLess(time.monotonic() - began, 4)
+        ended = []
+        path = self.path(self.link(token, 2)["cmd"])
+        t = threading.Thread(target=lambda: ended.append(self.get(path)))
+        t.start()
+        for _ in range(8):
+            self.js("watchdog", "get_events", token, init=0, cur_play_type=1, event_active_id=0)
+            time.sleep(0.5)
+        self.assertEqual(ended, [])
+        t.join()
+
     def test_layouts(self):
         for layout, base, endpoint in (("stalker", "/stalker_portal/", "server/load.php"), ("portal", "/", "portal.php")):
             self.start(layout=layout)

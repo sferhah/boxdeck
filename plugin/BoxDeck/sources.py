@@ -716,3 +716,4 @@ def _tick(first: bool = False) -> None:
 
 def start() -> None:
     Later(FIRST_CHECK_SECONDS, lambda: _tick(True))
+    stalker.start()

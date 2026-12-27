@@ -6,6 +6,7 @@ is tools/testserver.py's, with the channel's number.
     python tools/stalker_portal.py --layout portal              /c/ and /portal.php instead of /stalker_portal/...
     python tools/stalker_portal.py --mac 00:1A:79:00:00:01 --login me:secret      only this MAC, and a login
     python tools/stalker_portal.py --moved http://new.example.com      sends everybody to another server
+    python tools/stalker_portal.py --watchdog 40    ends the stream of who doesn't say "still here" (get_events) that often
     python tools/stalker_portal.py --token-seconds 60 --fault numbers,warning     see --help for every fault
 
 While it runs, from this computer only (JSON):
@@ -130,7 +131,7 @@ def _faults(names: Sequence[str]) -> set[str]:
 class Portal(testserver.TestServer):
     def __init__(self, address: tuple[str, int], layout: str = "stalker", macs: Sequence[str] = (), login: str = "", token_seconds: float = 0,
                  link_seconds: float = 30, streams: int = 0, faults: Sequence[str] = (), quiet: bool = False,
-                 moved: str = "") -> None:
+                 moved: str = "", watchdog: float = 0) -> None:
         self.base, self.endpoint = LAYOUTS[layout]
         self.macs = {m.upper() for m in macs}  # none: any
         self.login = login  # NAME:PASSWORD
@@ -138,10 +139,12 @@ class Portal(testserver.TestServer):
         self.streams = streams  # at the same time; 0: no limit
         self.faults = _faults(faults)
         self.moved = moved.rstrip("/")  # http://host:port, where it sends everybody
+        self.watchdog = watchdog  # seconds of silence after which a stream ends; 0: never
+        self.heard: dict[str, float] = {}  # {MAC: its last get_events}
         self.tokens: dict[str, tuple[str, float]] = {}  # {token: (MAC, when it was given)}
         self.active: dict[str, str] = {}  # {MAC: the token that counts}
         self.authed: set[str] = set()  # tokens that gave the login
-        self.links: dict[str, tuple[int, float]] = {}  # {play_token: (channel's id, when it was given)}
+        self.links: dict[str, tuple[int, float, str]] = {}  # {play_token: (channel's id, when it was given, to which MAC)}
         self.playing = 0
         self.seen: list[Json] = []  # what was asked
         self.lock = threading.Lock()
@@ -368,7 +371,8 @@ class PortalHandler(testserver.Handler):
         server.active[mac] = token
         self._reply({"id": "7", "name": "Test", "login": server.login.partition(":")[0], "mac": mac, "status": 0, "msg": "", "block_msg": "",
                      "stb_type": "MAG250", "locale": "en_GB.utf8", "default_timezone": "Europe/Paris", "parent_password": "0000",
-                     "store_auth_data_on_stb": False, "watchdog_timeout": 120, "timeslot": 90})
+                     "store_auth_data_on_stb": False, "watchdog_timeout": 120,
+                     "timeslot": max(1, int(server.watchdog / 2)) if server.watchdog else 90})
 
     def _auth(self, query: Json, token: str) -> None:
         right = not self.server.login or "%s:%s" % (query.get("login", ""), query.get("password", "")) == self.server.login
@@ -379,6 +383,7 @@ class PortalHandler(testserver.Handler):
     def _asked(self, kind: str, action: str, query: Json, mac: str) -> Any:
         faults, now = self.server.faults, time.time()
         if (kind, action) == ("watchdog", "get_events"):
+            self.server.heard[mac] = time.monotonic()
             return {"data": {"msgs": 0, "additional_services_on": "1"}}
         if (kind, action) == ("account_info", "get_main_info"):
             return {"mac": mac, "phone": "December 31, 2037, 12:00 am"}  # many portals write the end of the subscription there
@@ -398,7 +403,7 @@ class PortalHandler(testserver.Handler):
             return {"total_items": len(chosen), "max_page_items": PAGE, "selected_item": 0, "cur_page": page,
                     "data": [self._channel(c) for c in chosen[(page - 1) * PAGE:page * PAGE]]}
         if action == "create_link":
-            return self._link(query.get("cmd", ""))
+            return self._link(query.get("cmd", ""), mac)
         if action == "get_epg_info":
             if faults & {"no-epg", "short-epg"}:
                 return {"data": []}
@@ -426,7 +431,7 @@ class PortalHandler(testserver.Handler):
                 "cmds": [{"id": str(c.id * 10), "ch_id": str(c.id), "priority": "0", "url": cmd, "status": "1",
                           "use_http_tmp_link": temporary, "use_load_balancing": balanced}]}
 
-    def _link(self, cmd: str) -> Any:
+    def _link(self, cmd: str, mac: str) -> Any:
         """cmd: as listed, or without the word before the address."""
         given = cmd.strip()
         c = next((c for c in CHANNELS if given and given in (self._cmd(c), self._cmd(c).partition(" ")[2])), None)
@@ -438,12 +443,18 @@ class PortalHandler(testserver.Handler):
         if c is None or error or c.link.startswith("!"):
             return {"id": str(c.id) if c else "0", "cmd": "", "error": error}
         token = secrets.token_urlsafe(8)
-        self.server.links[token] = (c.id, time.monotonic())
+        self.server.links[token] = (c.id, time.monotonic(), mac)
         url = "http://%s/play/%d.ts?play_token=%s" % (self._host(), c.id, token)
         return {"id": str(c.id), "cmd": c.link.format(url=url, host=self._host(), id=c.id, token=token) if c.link else self._cmd(c),
                 "streamer_id": 0, "link_id": 0, "load": 0, "error": ""}
 
     # ------------------------------------------------------------ the streams
+
+    viewer = ""  # the MAC whose link this is; "" for a fixed address
+
+    def _goes_on(self, seconds: float) -> bool:
+        silence = min(seconds, time.monotonic() - self.server.heard.get(self.viewer, float("-inf")))
+        return not (self.server.watchdog and self.viewer and silence > self.server.watchdog)
 
     def _play(self, name: str, query: Json) -> None:
         server = self.server
@@ -455,7 +466,7 @@ class PortalHandler(testserver.Handler):
         if c is None:
             raise Refused(404, "No such stream")
         if c.link:
-            owner, since = server.links.get(query.get("play_token", ""), (0, 0.0))
+            owner, since, self.viewer = server.links.get(query.get("play_token", ""), (0, 0.0, ""))
             # A player asks for an HLS list again and again: its link lasts
             if owner != c.id or not hls and server.link_seconds and time.monotonic() - since > server.link_seconds:
                 raise Refused(403, "This link isn't good any more")
@@ -488,6 +499,7 @@ def main() -> None:
     p.add_argument("--link-seconds", type=float, default=30, help="how long a link of create_link can be opened (0: for ever)")
     p.add_argument("--streams", type=int, default=0, help="how many at the same time (0: no limit)")
     p.add_argument("--moved", default="", metavar="http://HOST:PORT", help="send everybody to this other server")
+    p.add_argument("--watchdog", type=float, default=0, help="end a stream (not HLS) after so many seconds without get_events (0: never)")
     p.add_argument("--fault", default="", metavar="NAME,NAME", help="what goes wrong, of those below")
     given = p.parse_args()
     if given.login and ":" not in given.login:
@@ -497,7 +509,8 @@ def main() -> None:
     except ValueError as e:
         p.error(str(e))
     server = Portal(("" if given.lan else "127.0.0.1", given.port), given.layout, given.mac, given.login, given.token_seconds,
-                    given.link_seconds, given.streams, faults, moved=given.moved)
+                    given.link_seconds, given.streams, faults, moved=given.moved,
+                    watchdog=given.watchdog)
     print("The portal: http://%s:%d%sc/   MAC: %s   (Ctrl+C stops)" % ("THIS-COMPUTER" if given.lan else "127.0.0.1", given.port, server.base,
                                                                       ", ".join(sorted(server.macs)) or "any"), flush=True)
     try:

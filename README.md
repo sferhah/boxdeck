@@ -595,7 +595,8 @@ and plays them by itself: no other plugin is needed.
   opened, and sends the player there. These channels therefore need BoxDeck running. The portal's guide is used (30 hours to four
   days, by the number of channels). The MAC address is treated as a password: never shown again, never logged, and kept in
   `boxdeck-sources.json`; the channels' portal codes are in `boxdeck-stalker-….json`, readable by root only. A portal keeps one session per
-  MAC address: another box or app with the same one ends BoxDeck's, which then starts a new one. If the portal sends BoxDeck to
+  MAC address: another box or app with the same one ends BoxDeck's, which then starts a new one. While a channel plays (TV, Watch
+  page, app or profile), BoxDeck tells the portal so every 90 seconds, or as often as it asks, as real boxes do. If the portal sends BoxDeck to
   another server, the MAC address doesn't follow: the page names that server, for you to give as the new address. Tried with a made-up
   portal (`tools/stalker_portal.py`), not with a real one yet.
 

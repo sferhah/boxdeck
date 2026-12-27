@@ -7,6 +7,9 @@ moment. So the favourites lists hold an address of BoxDeck's own, http://127.0.0
 answers the receiver alone: it asks the portal for a link and sends the player there. The Watch page, the app and the
 profiles get their link here too, without that detour (iptv.py).
 
+While one of its channels plays, on the TV or through BoxDeck, the portal is told so regularly, as real boxes do (watchdog):
+some may end a session that says nothing.
+
 The MAC address is what a login is elsewhere: never sent back to the page, never in the log, only given to its portal.
 To try it: tools/stalker_portal.py, a made-up portal."""
 from __future__ import annotations
@@ -21,7 +24,7 @@ from typing import Any, NamedTuple
 from urllib.parse import quote, urlencode, urljoin, urlsplit
 
 from . import core, guide, iptv
-from .core import Json, log
+from .core import Json, Later, controller, log
 
 PORT = 8099  # web.py's: what the lists' addresses name
 PREFIX = "stalker:"  # in iptv.Source.ref: an entry whose link is asked for here
@@ -35,6 +38,9 @@ MAX_PAGES = 1500
 SHORT_GUIDES = 300  # channels asked for one by one, when the portal doesn't give the whole guide
 SHORT_SECONDS = 240.0
 LIMIT_PAUSE = 2.0  # the stream left a moment ago can still count
+TICK = 15.0  # seconds between two looks at what plays
+EVERY = 90  # seconds between two signs of life, unless the portal says otherwise
+EVERY_MOST, EVERY_LEAST = 300, 30
 NO_PORTAL = "This address has no Stalker portal"
 MAC_REFUSED = "The provider refused this MAC address"
 LOGIN_NEEDED = "Give the username and the password"
@@ -113,6 +119,9 @@ class Portal(object):
         self.url, self.mac, self.username, self.password = url, mac, username, password
         self.endpoint = ""  # the one that answered
         self.token = ""
+        self.every = EVERY
+        self.told = float("-inf")  # when it was last told that a channel plays
+        self.silent = False  # it didn't take that: said once in the log
         self.lock = threading.Lock()  # held while getting a token, not while reading a long list
 
     def _get(self, endpoint: str, token: str, query: Json) -> bytes:
@@ -204,6 +213,7 @@ class Portal(object):
             raise Said(MAC_REFUSED) from None
         if not isinstance(js, dict) or str(js.get("status") or "0") != "0":
             raise Said(MAC_REFUSED)
+        self.every = min(EVERY_MOST, max(EVERY_LEAST, _int(js.get("timeslot")) or EVERY))
 
     def ask(self, kind: str, action: str, **query: object) -> Any:
         """The portal's answer; None if it has none to give. A token that isn't good any more is replaced, once."""
@@ -226,6 +236,31 @@ class Portal(object):
         if denied:
             raise Said(MAC_REFUSED)
         return None
+
+
+    def still_here(self) -> None:
+        """Tells the portal that a channel is playing. Whatever it answers is fine, nothing included (ask() would log in again
+        for that), but for a token that isn't good any more: replaced, once."""
+        try:
+            for last in (False, True):
+                with self.lock:
+                    if not self.token:
+                        self._enter()
+                    endpoint, token = self.endpoint, self.token
+                try:
+                    self._call(endpoint, token, {"type": "watchdog", "action": "get_events", "init": 0, "cur_play_type": 1, "event_active_id": 0})
+                    break
+                except _Denied:
+                    with self.lock:
+                        if self.token == token:
+                            self.token = ""
+                    if last:
+                        raise Said(MAC_REFUSED) from None
+            self.silent = False
+        except Exception as e:  # what plays goes on
+            if not self.silent:
+                log("stalker: the portal wasn't told that a channel plays: %s" % type(e).__name__)
+            self.silent = True
 
 
 _portals: dict[tuple[str, str, str, str], Portal] = {}
@@ -371,6 +406,41 @@ def open_link(name: str) -> str:
     if found is None:
         raise Said(NO_LINK)
     return link(*found)
+
+
+# ---------------------------------------------------------------- while a channel plays
+
+
+def playing() -> set[str]:
+    """The channels ("<source>/<channel>") that play now: on the TV, on the Watch page, in the app or in a profile's."""
+    refs = iptv.portal_channels()
+    try:
+        on = controller().session.nav.getCurrentlyPlayingServiceOrGroup()  # None in standby
+        source = iptv.parse(on.toString()) if on else None
+        if source and source.ref.startswith(PREFIX):
+            refs.add(source.ref)
+    except Exception as e:
+        log("stalker: can't tell what the TV plays: %s" % type(e).__name__)
+    return {ref[len(PREFIX):] for ref in refs}
+
+
+def _tick() -> None:
+    try:
+        sids = {name.partition("/")[0] for name in playing()}
+        if sids:
+            from . import sources
+            now = time.monotonic()
+            for p in {id(p): p for p in (portal(s) for s in sources.load() if s["id"] in sids and s["kind"] == "stalker")}.values():
+                if now - p.told >= p.every - TICK / 2:
+                    p.told = now
+                    threading.Thread(target=p.still_here, name="boxdeck-stalker", daemon=True).start()
+    except Exception as e:
+        log("stalker: %s" % type(e).__name__)
+    Later(TICK, _tick)
+
+
+def start() -> None:
+    Later(TICK, _tick)
 
 
 # ---------------------------------------------------------------- its guide
