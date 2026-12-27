@@ -1,7 +1,7 @@
 name: boxdeck_app
 description: Watch the channels of your own server, such as a receiver with the BoxDeck plugin.
 publish_to: none
-version: 1.0.0 # and appVersion in lib/trace.dart. The Microsoft Store takes none that starts with 0
+version: 1.0.1 # and appVersion in lib/trace.dart. The Microsoft Store takes none that starts with 0
 
 environment:
   sdk: ^3.14.4
