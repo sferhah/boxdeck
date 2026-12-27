@@ -291,6 +291,22 @@ void main() {
       await expectLater(kids.loginNeeded(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('no users'))));
     });
 
+    test('a newer server that still accepts this app is watched', () async {
+      box
+        ..stream = send
+        ..session = {'logged_in': false, 'login_needed': false, 'api_version': 3, 'api_version_min': 1, 'capabilities': <String>[]};
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+    });
+
+    test('a newer server that wants a newer app: it says so, and asks nothing more', () async {
+      box.session = {'logged_in': false, 'login_needed': false, 'api_version': 3, 'api_version_min': 2};
+      await watch.start();
+      expect(watch.trouble, contains('update the app'));
+      expect(box.asked, ['/api/session']);
+    });
+
     for (final (name, version, says) in const [('new', 2, 'update the app'), ('old', null, 'too old for this app')]) {
       test('a server too $name for the app: it says so, and asks nothing more', () async {
         box.session = {'logged_in': false, 'login_needed': false, 'api_version': ?version};

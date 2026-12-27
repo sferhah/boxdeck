@@ -32,7 +32,7 @@ class Shape:
 
     def check(self, ask, lists):
         s = ask("session", {})
-        self.assertEqual((type(s["logged_in"]), type(s["login_needed"]), s["api_version"]), (bool, bool, 1))
+        self.assertEqual((type(s["logged_in"]), type(s["login_needed"]), s["api_version"], s["api_version_min"]), (bool, bool, 1, 1))
         self.assertTrue(all(isinstance(c, str) for c in s["capabilities"]))
         q = ask("qualities", {})
         self.assertIsInstance(q["original"], bool)

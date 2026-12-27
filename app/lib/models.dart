@@ -8,16 +8,23 @@ typedef Json = Map<String, dynamic>;
 /// What the server says it is and can do (docs/PROTOCOL.md).
 class Abilities {
   /// Before it is asked.
-  const Abilities.unknown() : version = spoken, _can = const {};
+  const Abilities.unknown() : version = spoken, versionMin = spoken, _can = const {};
   Abilities(Json session)
       : version = session['api_version'] as int? ?? 0,
+        versionMin = session['api_version_min'] as int? ?? session['api_version'] as int? ?? 0,
         _can = {...?(session['capabilities'] as List?)?.whereType<String>()};
 
-  /// The protocol this app speaks. BoxDeck 1.3.2 and older, which say none, can't be watched with it.
-  static const spoken = 1;
-  final int version;
+  /// The protocol this app speaks, and the oldest it accepts from a server. BoxDeck 1.3.2 and older, which say none, can't be watched with it.
+  static const spoken = 1, oldest = 1;
+
+  /// The protocol the server speaks, and the oldest it accepts from an app.
+  final int version, versionMin;
   final Set<String> _can;
-  bool get understood => version == spoken;
+
+  /// The newer of the two decides: it is the one that knows the other.
+  bool get serverTooOld => version < oldest;
+  bool get appTooOld => versionMin > spoken;
+  bool get understood => !serverTooOld && !appTooOld;
 
   bool can(String what) => _can.contains(what);
 

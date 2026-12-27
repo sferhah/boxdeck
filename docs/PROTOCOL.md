@@ -28,12 +28,14 @@ small one to read or to try an app with. The plugin's other calls (tuners, image
 Always answered, without a login. It is also how the app recognises a server: `login_needed` must be there.
 
 ```json
-{"logged_in": false, "login_needed": false, "api_version": 1, "capabilities": ["epg", "logos"]}
+{"logged_in": false, "login_needed": false, "api_version": 1, "api_version_min": 1, "capabilities": ["epg", "logos"]}
 ```
 
 - `login_needed`: this client must log in first.
 - `user`: the name of who is logged in, for a user who only watches (below).
-- `api_version`: goes up only when an app made for the one before would no longer work. BoxDeck 1.3.2 and older don't give it, and can't be used.
+- `api_version`: the version of this protocol that the server speaks. It goes up when what is described here changes in a way that an
+  app or a server must know. BoxDeck 1.3.2 and older don't give it, and can't be used.
+- `api_version_min` (optional): the oldest version an app may be made for to use this server. Without it, the same as `api_version`.
 - `capabilities`: what the server has beyond the smallest one. Anything new is a word more here, not a new version. This
   answer is open to anyone: it shouldn't name the server's software or its version.
 
@@ -46,8 +48,12 @@ Always answered, without a login. It is also how the app recognises a server: `l
 | `transcoding` | Qualities other than `raw` |
 | `users` | `POST api/login` with a `username` |
 
-The app asks this first. If `api_version` isn't its own, it says which of the two must be updated and asks nothing more. What isn't in
-`capabilities` isn't asked for, nor shown.
+The app asks this first. It has two numbers of its own: the version it was made for, and the oldest it accepts from a server. If its
+version is below `api_version_min`, it says that the app must be updated; if `api_version` is below the oldest it accepts, that the server must
+be. Either way it asks nothing more. So the newer of the two decides, since it is the one that knows the other. (The app's versions 1.0.0
+and 1.0.1 want exactly `api_version` 1.)
+
+What isn't in `capabilities` isn't asked for, nor shown.
 
 ### `POST api/login`
 

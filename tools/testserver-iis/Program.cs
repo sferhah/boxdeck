@@ -51,7 +51,7 @@ sealed class Refused(int code, string why) : Exception(why)
 
 sealed class Server
 {
-    const int ApiVersion = 1;
+    const int ApiVersion = 1, ApiVersionMin = 1; // the second: the oldest an app may be made for
     const int Ahead = 3; // seconds of stream sent at once, then as time passes
     const int Piece = 2; // seconds in a piece of an HLS stream
     const int MostBody = 1 << 16;
@@ -254,7 +254,7 @@ sealed class Server
             var viewer = (context.Request.Cookies[Cookie] ?? "").StartsWith("user-");
             var session = new JsonObject
             {
-                ["logged_in"] = token != "", ["login_needed"] = LoginNeeded || viewer, ["api_version"] = ApiVersion,
+                ["logged_in"] = token != "", ["login_needed"] = LoginNeeded || viewer, ["api_version"] = ApiVersion, ["api_version_min"] = ApiVersionMin,
                 ["capabilities"] = new JsonArray([.. _can.Where(c => c != "log" || !viewer).Select(c => JsonValue.Create(c))]),
             };
             if (viewer)

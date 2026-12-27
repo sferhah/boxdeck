@@ -116,7 +116,7 @@ class BoxDeckApi {
     if (!session.containsKey('login_needed')) throw ApiError(tr('This address answers, but it is no server for BoxDeck TV'));
     abilities = Abilities(session);
     if (!abilities.understood) {
-      throw ApiError(abilities.version > Abilities.spoken ? tr('This server needs a newer BoxDeck TV: update the app') : tr('This server is too old for this app: update it'));
+      throw ApiError(abilities.appTooOld ? tr('This server needs a newer BoxDeck TV: update the app') : tr('This server is too old for this app: update it'));
     }
     return session;
   }

@@ -46,7 +46,7 @@ class Viewers(unittest.TestCase):
         me = self.cookies()
         self.assertEqual(self.ask("GET", "api/session", cookies=me)[1], {
             "logged_in": True, "login_needed": True, "user": "kids",
-            "api_version": 1, "capabilities": ["epg", "iptv", "logos", "transcoding", "users"]})  # the log is root's
+            "api_version": 1, "api_version_min": 1, "capabilities": ["epg", "iptv", "logos", "transcoding", "users"]})  # the log is root's
         self.assertEqual([b["name"] for b in self.ask("GET", "api/lists", cookies=me)[1]["lists"]], ["Kids"])
         self.assertEqual(self.ask("GET", "api/channels", args={"list": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["name"], "FRANCE 2")
         self.assertEqual(self.ask("GET", "api/channels", args={"list": "userbouquet.kids.tv"}, cookies=me)[1]["items"][0]["qualities"], ["hd"])

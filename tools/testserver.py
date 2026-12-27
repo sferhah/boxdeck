@@ -22,6 +22,7 @@ from typing import Any, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 API_VERSION = 1
+API_VERSION_MIN = 1  # the oldest an app may be made for
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 QUALITIES = [{"id": "hd", "label": "HD 720p"}, {"id": "low", "label": "Low 360p"}]  # the picture is the same
 AHEAD = 3  # seconds of stream sent at once, then as time passes
@@ -216,9 +217,10 @@ class TestServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int], password: str = "", users: Optional[dict[str, str]] = None,
-                 without: tuple[str, ...] = (), quiet: bool = False, version: int = API_VERSION) -> None:
+                 without: tuple[str, ...] = (), quiet: bool = False, version: int = API_VERSION,
+                 version_min: int = API_VERSION_MIN) -> None:
         self.password, self.users, self.quiet = password, users or {}, quiet
-        self.version = version
+        self.version, self.version_min = version, version_min
         self.can = [c for c in CAPABILITIES if c not in without]
         self.logins: dict[str, str] = {}  # {token: user, "" for everything}
         self.log: list[str] = []
@@ -340,6 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         if (method, path) == ("GET", "session"):
             viewer = self._token().startswith("user-")
             answer: Json = {"logged_in": bool(token), "login_needed": bool(server.password) or viewer, "api_version": server.version,
+                            "api_version_min": server.version_min,
                             "capabilities": [c for c in server.can if c != "log" or not viewer]}
             return self._json(dict(answer, user=user) if viewer else answer)
         if (method, path) == ("POST", "login"):
@@ -446,13 +449,14 @@ def main() -> None:
     p.add_argument("--password", default="", help="ask for this password")
     p.add_argument("--user", action="append", default=[], metavar="NAME:PASSWORD", help="one who only watches the first list")
     p.add_argument("--without", default="", help="what it can't do, of: " + ",".join(CAPABILITIES))
-    p.add_argument("--api-version", type=int, default=API_VERSION, help="to see what an app says of a newer server")
+    p.add_argument("--api-version", type=int, default=API_VERSION, help="to try an app with a newer server")
+    p.add_argument("--api-version-min", type=int, default=API_VERSION_MIN, help="the oldest an app may be made for")
     given = p.parse_args()
     without = tuple(x for x in given.without.split(",") if x)
     if set(without) - set(CAPABILITIES) or any(":" not in u for u in given.user):
         p.error("--without takes %s; --user takes NAME:PASSWORD" % ",".join(CAPABILITIES))
     server = TestServer(("" if given.lan else "127.0.0.1", given.port), given.password, dict(u.split(":", 1) for u in given.user), without,
-                        version=given.api_version)
+                        version=given.api_version, version_min=given.api_version_min)
     print("In BoxDeck TV, open %s:%d (Ctrl+C stops)" % ("this computer's address" if given.lan else "127.0.0.1", given.port), flush=True)
     try:
         server.serve_forever()
