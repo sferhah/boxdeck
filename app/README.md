@@ -46,6 +46,27 @@ button under the lists changes between them. A user's login lasts as long as it 
 network, type the receiver's HTTPS address. A certificate no known authority vouches for (BoxDeck's
 own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 
+### Interlaced channels
+
+In 1080i, each picture mixes two moments: the odd lines of one, the even lines of the next. In Original quality, what moves (a news
+ticker) has small teeth. `--deinterlace` corrects it, with FFmpeg's `yadif` filter; it is off without that argument, since it is costly.
+Only fvp has it. A receiver's HD is converted before, and showed no teeth in what was tried.
+
+Measured on 2026-12-27 on Windows (Ryzen AI 9 HX 370, Radeon 890M), with 30 s of a 1080i channel, in processor cores used:
+
+| Tried | Cores | Moving text |
+|---|---|---|
+| Without it (MFT or D3D11 decodes) | 0.1 to 0.3 | teeth |
+| **`--deinterlace`**: `FFmpeg` decodes, `yadif=mode=send_frame` | 1.1 to 1.3 | clean |
+| `D3D11:copy=1`, `yadif=mode=send_frame` | 1.9 | clean |
+| `FFmpeg` or `D3D11:copy=1`, `yadif=mode=send_field` (50 pictures a second) | 2.2 to 2.9 | clean |
+| `MFT:d3d=11:copy=1`, `yadif=mode=send_field` | 1.9 | teeth |
+| `MFT:d3d=11` without `copy=1`, `yadif` | | black picture |
+| `D3D12`, `deinterlace_d3d12` | | black picture |
+| `bwdif_vulkan`, after `FFmpeg:hwcontext=vulkan` or `hwupload` | | the app crashes |
+
+Not tried: `deinterlace_vaapi`, which could do it on the graphics card on Linux.
+
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
 then `--server=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
 

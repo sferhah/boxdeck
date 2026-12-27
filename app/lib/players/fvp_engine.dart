@@ -18,6 +18,13 @@ class FvpEngine extends PlayerEngine {
     _ => const ['FFmpeg', 'dav1d'],
   };
 
+  /// Corrects interlaced pictures (1080i in Original), whose moving parts have small teeth otherwise. Off unless the app is started with
+  /// --deinterlace: it takes more than one processor core. README, "Interlaced channels", says what was tried.
+  static bool deinterlace = false;
+
+  /// What [deinterlace] needs: with MFT the teeth stay, and pictures left in the graphics card's memory come out black.
+  static const deinterlacingDecoders = ['FFmpeg', 'dav1d'];
+
   FvpEngine() {
     // the library's own words: which decoder, the graphics card, the sound device
     final noise = RegExp(r'buffering progress|FrameReader::stop');
@@ -40,6 +47,8 @@ class FvpEngine extends PlayerEngine {
     // with sound alone, and VAAPI gives up if it is opened before the picture's size is known (MFT, first on Windows, doesn't)
     p.setProperty('avformat.analyzeduration', defaultTargetPlatform == TargetPlatform.linux ? '3000000' : '1000000');
     p.setProperty('avformat.probesize', '1000000');
+    // one picture out for each one in; those not marked as interlaced are left alone
+    if (deinterlace) p.setProperty('video.avfilter', 'yadif=mode=send_frame:deint=interlaced');
     p.setBufferRange(min: 500, max: 8000);
     p.onMediaStatus.listen((s) {
       trace('fvp ${p.hashCode}: ${s.newValue}');

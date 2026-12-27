@@ -19,7 +19,7 @@ import 'trace.dart';
 import 'watch.dart';
 
 /// Arguments, to try things: --player=media_kit (fvp otherwise), --decoders=FFmpeg (the processor only; see fvp_engine.dart),
-/// --server="ADDRESS USER", --muted, --tv (a television's screens).
+/// --deinterlace (no teeth on what moves in 1080i, for more than one processor core), --server="ADDRESS USER", --muted, --tv (a television's screens).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -47,6 +47,10 @@ Future<void> main(List<String> args) async {
     trace('a television');
     // Flutter takes it for a phone, and wouldn't show where the remote is
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+  }
+  if (args.contains('--deinterlace')) {
+    FvpEngine.deinterlace = true;
+    FvpEngine.decoders = FvpEngine.deinterlacingDecoders;
   }
   if (given('decoders') case final names?) FvpEngine.decoders = names.split(',');
   final logins = Logins(settings);
