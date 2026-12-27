@@ -13,6 +13,7 @@ In progress: Linux, Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
+  On Linux the sound goes through OpenAL: the library's own choice, PulseAudio, keeps 8 ms ahead and crackles (`--sound=PulseAudio`, to compare).
 - `lib/ui/`: the screens.
 - `lib/i18n.dart`, `lang/`: the texts, in the first of the device's languages that is there (one file each; the English text is the key). In
   the code, `tr('A whole sentence with {0}', [value])`. `python ../tools/i18n.py --app` says what is missing, and with `--export` or

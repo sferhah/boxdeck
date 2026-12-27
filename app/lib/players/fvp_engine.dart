@@ -18,6 +18,10 @@ class FvpEngine extends PlayerEngine {
     _ => const ['FFmpeg', 'dav1d'],
   };
 
+  /// What plays the sound, in the order they are tried; empty: the library's own choice. On Linux that is PulseAudio with 8 ms of sound
+  /// ahead, which nothing can change: it runs dry about once a second, and the sound crackles.
+  static List<String> sound = defaultTargetPlatform == TargetPlatform.linux ? const ['OpenAL', 'PulseAudio', 'ALSA'] : const [];
+
   /// Corrects interlaced pictures (1080i in Original), whose moving parts have small teeth otherwise. Off unless the app is started with
   /// --deinterlace: it takes more than one processor core. README, "Interlaced channels", says what was tried.
   static bool deinterlace = false;
@@ -41,6 +45,7 @@ class FvpEngine extends PlayerEngine {
     final p = mdk.Player();
     _player.value = p;
     bool current() => _player.value == p;
+    if (sound.isNotEmpty) p.audioBackends = sound;
     p.volume = _volume;
     p.videoDecoders = decoders;
     // a live stream: little is read before it starts, and up to 8 s are kept. On Linux a bit more: a receiver's converted stream starts
