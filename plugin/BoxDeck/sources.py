@@ -1,6 +1,6 @@
 """IPTV sources: a provider's channels as favourites lists, one per category chosen, read again every day.
 
-A source is a playlist's address (M3U) or an Xtream login. Its lists are ordinary favourites lists, which
+A source is a playlist's address (M3U), an Xtream login, or a Stalker portal with a MAC address (stalker.py). Its lists are ordinary favourites lists, which
 Enigma2 shows and plays by itself; only files named userbouquet.boxdeck_<source>_<category>.tv are ever
 written or removed, and their lines in bouquets.tv.
 
@@ -29,7 +29,7 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
 from enigma import eDVBDB
 
-from . import core, guide, iptv
+from . import core, guide, iptv, stalker
 from .core import Busy, Json, Later, controller, log
 
 MB = 1024 * 1024
@@ -46,6 +46,7 @@ RETRY = 3 * 3600.0  # after a failure
 SCHEMES = ("http", "https", "rtsp", "rtmp", "udp", "rtp")
 FILMS = re.compile(r"/(movie|series)/|\.(mp4|mkv|avi|mov|wmv|flv|mpg|mpeg)$", re.I)
 UNREACHABLE = "The provider's server can't be reached"
+REFUSED = "The provider's server refused (error %d): is the login right?"
 NOT_A_GUIDE = "The TV guide's address gives no TV guide (XMLTV)"
 
 
@@ -55,11 +56,13 @@ class Channel(NamedTuple):
     url: str
     headers: tuple[tuple[str, str], ...] = ()
     guide: str = ""  # what the provider's TV guide calls it
+    portal: stalker.Entry | None = None  # as a Stalker portal has it
 
 
 class Groups(dict[str, list[Channel]]):
     """{category: its channels}, and the addresses of the TV guide that the playlist names."""
     guides: tuple[str, ...] = ()
+    own_guide = False  # a portal's, which has no address
 
 
 class Failed(Exception):
@@ -143,7 +146,7 @@ def _pieces(url: str, limit: int, named_by: str = "") -> Iterator[bytes]:
     try:
         answer = iptv.fetch(url, iptv.Source(named_by or url, ()))
     except iptv.Refused as e:
-        raise Failed("The provider's server refused (error %d): is the login right?" % e.status if e.status else UNREACHABLE) from None
+        raise Failed(REFUSED % e.status if e.status else UNREACHABLE) from None
     try:
         unzip = zlib.decompressobj(47) if answer.peek()[:2] == b"\x1f\x8b" else None
         total = 0
@@ -265,12 +268,35 @@ def _xtream(source: Json) -> Iterator[Channel]:
     yield from sorted(found, key=lambda c: order.get(c.group, len(order)))  # the provider's order of categories
 
 
+def _said(e: iptv.Refused) -> Failed:
+    """In words about the provider, not about one channel."""
+    if isinstance(e, stalker.Said):
+        return Failed(str(e))
+    return Failed(REFUSED % e.status if e.status else UNREACHABLE)
+
+
+def _stalker(source: Json) -> Iterator[Channel]:
+    try:
+        found = stalker.channels(source)
+    except iptv.Refused as e:
+        raise _said(e) from None
+    for c in found:
+        url = stalker.direct(c.entry)
+        web = urlsplit(url).scheme.lower() in ("http", "https")  # opened through BoxDeck too: it says who asks
+        if not web and url and not _playable(url):
+            continue
+        yield Channel(_clean(c.group), _clean(c.name) or "IPTV", url if url and not web else stalker.own_address(source["id"], c.entry.id),
+                      () if url and not web else (("User-Agent", stalker.AGENT),), c.guide, c.entry)
+
+
 def read(source: Json) -> Groups:
     """{category: its channels}, in the source's order. Failed if there is none."""
     groups = Groups()
     guides: list[str] = []
     seen: set[tuple[str, str]] = set()
-    channels = _xtream(source) if source["kind"] == "xtream" else parse_m3u(_lines(_pieces(source["url"], MAX_BYTES)), guides)
+    channels = _xtream(source) if source["kind"] == "xtream" else _stalker(source) if source["kind"] == "stalker" else parse_m3u(
+        _lines(_pieces(source["url"], MAX_BYTES)), guides)
+    groups.own_guide = source["kind"] == "stalker"
     for c in channels:
         if (c.group, c.url) not in seen:
             seen.add((c.group, c.url))
@@ -396,11 +422,16 @@ def _update(source: Json, groups: Groups) -> None:
     if count > MAX_CHANNELS:
         raise ValueError("That makes %d channels: choose fewer categories (at most %d channels)" % (count, MAX_CHANNELS))
     _apply(source, {_file(source, g): _list_text(source, g, c) for g, c in chosen.items()}, {_file(source, g) for g in source["groups"]})
+    if source["kind"] == "stalker":
+        # Those of a category that isn't there any more stay: its list does
+        links = {i: row for i, row in stalker.kept(source["id"]).items() if row[0] in source["groups"] and row[0] not in groups}
+        links.update({c.portal.id: [g, c.portal.cmd, c.portal.temporary] for g, found in chosen.items() for c in found if c.portal})
+        _write(stalker.path(source["id"]), json.dumps(links, ensure_ascii=False), 0o600)
     now = time.time()
     source.update(channels=count, missing=[g for g in source["groups"] if g not in groups], updated=now, tried=now, error=None)
     _keep(source)
     log("sources: %s: %d lists, %d channels" % (source["id"], len(chosen), count))
-    _guide(source, [c for channels in chosen.values() for c in channels], groups.guides)
+    _guide(source, [c for channels in chosen.values() for c in channels], groups)
 
 
 # ---------------------------------------------------------------- their TV guide
@@ -408,15 +439,17 @@ def _update(source: Json, groups: Groups) -> None:
 _guiding: dict[str, object] = {}  # {source whose guide is being read: which reading}
 
 
-def _guide(source: Json, channels: list[Channel], named: tuple[str, ...]) -> None:
+def _guide(source: Json, channels: list[Channel], groups: Groups) -> None:
     """Reads the source's guide: the one typed for it, else the provider's own."""
     sid, own = source["id"], source.get("guide_url") or ""
-    addresses = (own,) if own else named
-    if not addresses:
+    addresses = (own,) if own else groups.guides
+    if not addresses and not groups.own_guide:
         _guiding.pop(sid, None)
         source["guide"] = None
         return _keep(source)
-    wanted = {r: guide.Wanted(r, c.guide, c.name) for c in channels for r in ["1:0:1:%s:0:0:0:0:" % guide.numbers(c.url)]}
+    wanted = {r: guide.Wanted(r, c.guide, c.name) for c in channels for r in [_epg_ref(c)]}
+    ids = {c.portal.id: _epg_ref(c) for c in channels if c.portal}
+    total = sum(len(c) for c in groups.values())
     mine = _guiding[sid] = object()
 
     def done(found: dict[str, list[guide.Event]], error: str | None) -> None:
@@ -440,7 +473,9 @@ def _guide(source: Json, channels: list[Channel], named: tuple[str, ...]) -> Non
         found: dict[str, list[guide.Event]] = {}
         error = None
         try:
-            found = read_guide(addresses, "" if own else source["url"], list(wanted.values()))
+            found = read_guide(addresses, "" if own else source["url"], list(wanted.values())) if addresses else stalker.programmes(source, ids, total)
+        except iptv.Refused as e:
+            error = str(_said(e))
         except Failed as e:
             error = str(e)
         except Exception as e:
@@ -448,6 +483,10 @@ def _guide(source: Json, channels: list[Channel], named: tuple[str, ...]) -> Non
             error = NOT_A_GUIDE
         reactor.callFromThread(done, found, error)
     threading.Thread(target=work, name="boxdeck-guide", daemon=True).start()
+
+
+def _epg_ref(c: Channel) -> str:
+    return "1:0:1:%s:0:0:0:0:" % guide.numbers(c.url)
 
 
 def _guide_lost(source: Json) -> bool:
@@ -471,12 +510,12 @@ def summary() -> Json:
 
 
 def start_reading(body: Json) -> Json:
-    """{"kind", "url", "username", "password"} of a new source; {"id"} for one kept, with what changes. Gives the token
+    """{"kind", "url", "username", "password", "mac"} of a new source; {"id"} for one kept, with what changes. Gives the token
     that reading() and save() want."""
     old = _find(body["id"]) if body.get("id") else None
     kind = old["kind"] if old else body.get("kind")
-    if kind not in ("m3u", "xtream"):
-        raise ValueError("Give {kind: m3u or xtream}")
+    if kind not in ("m3u", "xtream", "stalker"):
+        raise ValueError("Give {kind: m3u, xtream or stalker}")
     url = old["url"] if old and not body.get("url") else _address(body.get("url"))
     source: Json = dict(old or {"id": secrets.token_hex(4), "name": "", "groups": [], "channels": 0, "missing": [], "updated": None}, kind=kind, url=url)
     if kind == "xtream":
@@ -488,6 +527,15 @@ def start_reading(body: Json) -> Json:
             if not given and (old is None or source["url"] != old["url"]):
                 raise ValueError("Give the username and the password")
             if given:
+                source[key] = given
+    if kind == "stalker":
+        source["url"] = urlsplit(url)._replace(query="", fragment="").geturl()
+        moved = old is None or source["url"] != old["url"]
+        if body.get("mac") or moved:  # as above: what is kept only goes to its own portal
+            source["mac"] = stalker.clean_mac(body.get("mac"))
+        for key in ("username", "password"):  # few portals want them
+            given = str(body.get(key) or "").strip()
+            if given or moved:
                 source[key] = given
     token = secrets.token_hex(8)
     _draft.update(token=token, busy=True, error=None, source=source, groups={})
@@ -509,7 +557,7 @@ def reading(token: object) -> Json:
     """How far the reading is, then the categories."""
     d = _drafted(token)
     s = d["source"]
-    return {"busy": d["busy"], "error": d["error"], "guide": bool(getattr(d["groups"], "guides", ())), "name": s["name"] or urlsplit(s["url"]).hostname, "chosen": s["groups"],
+    return {"busy": d["busy"], "error": d["error"], "guide": bool(getattr(d["groups"], "guides", ()) or getattr(d["groups"], "own_guide", False)), "name": s["name"] or urlsplit(s["url"]).hostname, "chosen": s["groups"],
             "groups": [{"name": g, "channels": len(c)} for g, c in d["groups"].items()], "most": MAX_CHANNELS}
 
 
@@ -572,6 +620,8 @@ def delete(sid: object) -> Json:
     source = _find(sid)
     _apply(source, {}, set())
     _guiding.pop(source["id"], None)
+    if os.path.exists(stalker.path(source["id"])):
+        os.remove(stalker.path(source["id"]))
     _write(_path(), json.dumps({"sources": [s for s in load() if s["id"] != sid]}, ensure_ascii=False, indent=1), 0o600)
     return summary()
 

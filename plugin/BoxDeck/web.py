@@ -210,7 +210,7 @@ class Api(resource.Resource):
             from . import sources
             if route == ("GET", "sources"):  # never their address or login: only the server's name
                 return sources.summary()
-            if route == ("POST", "sources/read"):  # {"kind": "m3u", "url"} or {"kind": "xtream", "url", "username", "password"}, or {"id"}
+            if route == ("POST", "sources/read"):  # {"kind": "m3u", "url"} or {"kind": "xtream", "url", "username", "password"}, {"kind": "stalker", "url", "mac"}, or {"id"}
                 return sources.start_reading(body)
             if route == ("GET", "sources/read"):  # ?token=: the categories, once read
                 return sources.reading(body.get("token"))
@@ -500,6 +500,46 @@ class Iptv(resource.Resource):
         return start_iptv(request, name, only_kind=b"kind" in request.args)
 
 
+class Stalker(resource.Resource):
+    """/stalker/<source>/<channel>: what the favourites lists hold for a Stalker portal's channel, for the receiver's own
+    player alone: sends it to a link asked for at that moment (stalker.py)."""
+    isLeaf = True
+
+    def render_GET(self, request: Request) -> object:
+        import threading
+        from . import auth
+        if auth.client_ip(request) != "127.0.0.1":
+            return _text(request, 403, "Refused")
+        name = "/".join(p.decode("utf-8", "replace") for p in request.postpath)
+        gone: list[bool] = []
+        request.notifyFinish().addErrback(lambda _: gone.append(True))
+
+        def done(url: str, why: str) -> None:
+            if gone:  # the player left
+                return
+            request.setHeader(b"Cache-Control", b"no-store")
+            if url:
+                request.setResponseCode(302)
+                request.setHeader(b"Location", url.encode("utf-8"))
+            else:
+                request.write(_text(request, 502, why))
+            request.finish()
+
+        def work() -> None:
+            from twisted.internet import reactor
+            from . import iptv, stalker
+            url = why = ""
+            try:
+                url = stalker.open_link(name)
+            except iptv.Refused as e:
+                why = str(e)
+            except Exception as e:
+                log("stalker: %s" % type(e).__name__)  # its message could hold the address
+            reactor.callFromThread(done, url, why)
+        threading.Thread(target=work, name="boxdeck-stalker", daemon=True).start()
+        return server.NOT_DONE_YET
+
+
 class TvPicture(resource.Resource):
     """/screen: a JPEG of what the TV shows (picture and menus), for the remote page."""
     isLeaf = True
@@ -545,7 +585,7 @@ def top_level() -> dict[bytes, Any]:
     """What goes at the top of the plugin's own port besides the page: the IPTV apps' addresses
     (not on OpenWebif's port 80: IPTV apps use port 8099 only)."""
     return {b"player_api.php": Xtream("api"), b"get.php": Xtream("m3u"), b"xmltv.php": Xtream("xmltv"),
-            b"live": Live()}
+            b"live": Live(), b"stalker": Stalker()}
 
 
 class StaticFile(resource.Resource):
@@ -629,8 +669,8 @@ class Root(resource.Resource):
 
 
 # Who may use what (auth.py has the rule): these check their own login (an IPTV profile's) or show
-# nothing private, so they stay open; everything else is the page and its API.
-OPEN_PATHS = {b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon", b"icons", b"i18n.js", b"lang"}
+# nothing private, so they stay open (stalker answers the receiver itself alone); everything else is the page and its API.
+OPEN_PATHS = {b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon", b"icons", b"i18n.js", b"lang", b"stalker"}
 PAGES = {b"", b"index.html", b"watch", b"remote"}  # sent to the login page; the rest answers 401
 
 

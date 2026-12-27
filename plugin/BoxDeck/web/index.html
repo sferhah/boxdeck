@@ -286,8 +286,8 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <section data-screen="sources">
     <h2>IPTV sources</h2>
     <p class="hint">Adds an IPTV provider's channels to the favourites lists, one list per category you choose: on the TV, on the Watch page and in the apps. The lists are read again every day. BoxDeck only ever changes the lists it made itself: what you edit in them is lost at the next reading.</p>
-    <table id="src-table"><thead><tr><th>Source</th><th>Categories</th><th class="num">Channels</th><th>Last read</th><th></th></tr></thead>
-      <tbody id="src-list"><tr><td colspan="5" class="msg">Loading…</td></tr></tbody></table>
+    <table id="src-table"><thead><tr><th>Source</th><th>Type</th><th>Categories</th><th class="num">Channels</th><th>Last read</th><th></th></tr></thead>
+      <tbody id="src-list"><tr><td colspan="6" class="msg">Loading…</td></tr></tbody></table>
     <div class="row"><button onclick="editSource(null)">Add a source</button></div>
     <div data-errors="sources"></div>
   </section>
@@ -295,13 +295,15 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <!-- shown while adding or editing a source -->
   <section data-screen="sources" id="src-form" class="off">
     <h2 id="src-form-title">New source</h2>
-    <div class="row seg" id="src-kinds" style="gap:0"><button class="secondary" data-kind="m3u" onclick="sourceKind('m3u')">Playlist (M3U)</button><button class="secondary" data-kind="xtream" onclick="sourceKind('xtream')">Xtream login</button></div>
+    <div class="row seg" id="src-kinds" style="gap:0"><button class="secondary" data-kind="m3u" onclick="sourceKind('m3u')">Playlist (M3U)</button><button class="secondary" data-kind="xtream" onclick="sourceKind('xtream')">Xtream login</button><button class="secondary" data-kind="stalker" onclick="sourceKind('stalker')">Stalker portal</button></div>
     <div class="row">
       <label><span id="src-url-label"></span> <input type="text" id="src-url" autocomplete="off" spellcheck="false" maxlength="2000" size="48"></label>
+      <label class="src-mac">MAC address <input type="text" id="src-mac" autocomplete="off" spellcheck="false" maxlength="30" size="18" placeholder="00:1A:79:…"></label>
       <label class="src-login">Username <input type="text" id="src-user" autocomplete="off" spellcheck="false" maxlength="200"></label>
       <label class="src-login">Password <input type="password" id="src-pass" autocomplete="new-password" maxlength="200"></label>
       <button class="secondary" id="src-read" onclick="readSource()">Read the categories</button>
     </div>
+    <p class="hint src-mac">The portal's address and the MAC address come from your provider. Most portals ask for no username or password: leave them empty then.</p>
     <p class="hint">The page never shows the address or the login again. Enigma2 needs them in its favourites files on the receiver, though.</p>
     <div id="src-chosen" class="off">
       <div class="row"><label>Name <input type="text" id="src-name" autocomplete="off" maxlength="40"></label></div>
@@ -1142,6 +1144,7 @@ function showSources(data) {
   document.getElementById('src-list').replaceChildren(...(src.list.length ? src.list.map(s => {
     const lists = s.groups.map(g => isolate(g || T`No category`));
     return el('tr', {}, el('td', {}, el('b', {}, isolate(s.name)), el('div', { class: 'msg' }, isolate(s.server))),
+      el('td', {}, { m3u: 'M3U', xtream: 'Xtream', stalker: 'Stalker' }[s.kind] || s.kind),
       el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : T`${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`,
         s.missing.length ? el('div', { class: 'warn' }, T`No longer at the provider: ${s.missing.map(g => isolate(g || T`No category`)).join(', ')}`) : ''),
       el('td', { class: 'num' }, fmtNumber(s.channels)),
@@ -1151,7 +1154,7 @@ function showSources(data) {
       el('td', { class: 'nowrap' }, el('button', Object.assign({ class: 'secondary', onclick: () => sourceAction('sources/refresh', s) }, s.busy ? { disabled: '' } : {}), T`Read again`), ' ',
         el('button', { class: 'secondary', onclick: () => editSource(s) }, T`Edit`), ' ',
         el('button', { class: 'danger', onclick: () => deleteSource(s) }, T`Delete`)));
-  }) : [el('tr', {}, el('td', { colspan: 5, class: 'msg' }, T`No source yet.`))]));
+  }) : [el('tr', {}, el('td', { colspan: 6, class: 'msg' }, T`No source yet.`))]));
 }
 // The lists that were there already: to download, after root's password, as an M3U file or as Enigma2's own (.tv, .radio)
 function showLists(lists) {
@@ -1187,7 +1190,8 @@ async function deleteSource(s) {
 function sourceKind(kind) {
   src.kind = kind;
   for (const b of document.querySelectorAll('#src-kinds button')) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
-  for (const l of document.querySelectorAll('.src-login')) l.classList.toggle('off', kind !== 'xtream');
+  for (const l of document.querySelectorAll('.src-login')) l.classList.toggle('off', kind === 'm3u');
+  for (const l of document.querySelectorAll('.src-mac')) l.classList.toggle('off', kind !== 'stalker');
   document.getElementById('src-url-label').textContent = kind === 'xtream' ? T`Server` : T`Address`;
 }
 function editSource(s) {
@@ -1196,9 +1200,9 @@ function editSource(s) {
   document.getElementById('src-form-title').textContent = s ? T`Edit source ${s.name}` : T`New source`;
   document.getElementById('src-kinds').classList.toggle('off', !!s);
   sourceKind(s ? s.kind : 'm3u');
-  for (const id of ['src-url', 'src-user', 'src-pass']) {
+  for (const id of ['src-url', 'src-user', 'src-pass', 'src-mac']) {
     const field = document.getElementById(id);
-    field.value = ''; field.placeholder = s ? T`unchanged` : '';
+    field.value = ''; field.placeholder = s ? T`unchanged` : id === 'src-mac' ? '00:1A:79:…' : '';
   }
   const form = document.getElementById('src-form');
   form.classList.remove('off');
@@ -1218,7 +1222,7 @@ async function readSource() {
   sourceMessage(T`Reading the provider's list: a big one can take a minute…`);
   const mine = src.token = {};  // closed or read again meanwhile: this answer is no longer wanted
   try {
-    const body = { kind: src.kind, url: value('src-url'), username: value('src-user'), password: value('src-pass') };
+    const body = { kind: src.kind, url: value('src-url'), username: value('src-user'), password: value('src-pass'), mac: src.kind === 'stalker' ? value('src-mac') : '' };
     if (src.editing) body.id = src.editing.id;
     const token = (await api('sources/read', body)).token;
     if (src.token !== mine) return;
@@ -1280,7 +1284,7 @@ async function saveSource() {
 function closeSource() {
   clearTimeout(src.poll);
   src.token = ''; src.editing = null;
-  document.getElementById('src-pass').value = '';
+  for (const id of ['src-pass', 'src-mac']) document.getElementById(id).value = '';
   document.getElementById('src-read').disabled = false;
   document.getElementById('src-save').disabled = true;
   document.getElementById('src-chosen').classList.add('off');

@@ -137,7 +137,7 @@ feature, not that it was tried on this receiver.
 | Channel scan | ✅ | ❌ |
 | Dish signal | ✅ now, and charts over days | ➖ now only |
 | Find and remove dead channels in favourites lists | ✅ | ❌ |
-| Add an IPTV provider's channels (M3U or Xtream), kept up to date | ✅ | ❌ |
+| Add an IPTV provider's channels (M3U, Xtream or Stalker portal), kept up to date | ✅ | ❌ |
 | Edit favourites lists (add, sort, rename) | ❌ | ✅ |
 | **Receiver** | | |
 | Switch the softcam, and see which one really runs | ✅ | ❌ |
@@ -310,7 +310,7 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST profiles/delete` | `{"username":"salon"}` |
 | `GET profiles/password` | A new random password (12 URL-safe characters) |
 | `GET sources` | The IPTV sources: name, server, categories, last reading. Never an address or a login |
-| `POST sources/read` | `{"kind":"m3u", "url":"…"}`, `{"kind":"xtream", "url":"http://server:port", "username":"…", "password":"…"}`, or `{"id":"…"}` for one kept (with what changes): starts reading its categories, gives a `token` |
+| `POST sources/read` | `{"kind":"m3u", "url":"…"}`, `{"kind":"xtream", "url":"http://server:port", "username":"…", "password":"…"}`, `{"kind":"stalker", "url":"http://server/c/", "mac":"00:1A:79:…"}` (and a username and password if the portal asks), or `{"id":"…"}` for one kept (with what changes): starts reading its categories, gives a `token` |
 | `GET sources/read?token=…` | The categories and their number of channels, once `busy` is false |
 | `POST sources` | `{"token":"…", "name":"…", "groups":["News"]}` (and `"guide_url"`, another TV guide's address, `""` for the provider's own) keeps the source and writes one favourites list per category |
 | `POST sources/download` | `{"file":"userbouquet.x.tv", "as":"m3u", "password":"…"}` (root's; `"as":"list"` for Enigma2's own file): a list that isn't a source's, in base64 (`data`) |
@@ -572,8 +572,8 @@ stream link, so it must not be a real password (the page offers a random one).
 ### IPTV sources
 
 The "IPTV sources" screen of the page brings the channels of an IPTV provider onto the receiver (`sources.py`; the
-"IPTV profiles" above go the other way). Give a playlist's address (M3U) or an Xtream login, press "Read the categories", tick those
-you want: each becomes a favourites list ("My provider | Sport"), on the TV, on the Watch page, in the app and in the profiles. Enigma2 shows
+"IPTV profiles" above go the other way). Give a playlist's address (M3U), an Xtream login, or a Stalker portal with the MAC address it knows, press
+"Read the categories", tick those you want: each becomes a favourites list ("My provider | Sport"), on the TV, on the Watch page, in the app and in the profiles. Enigma2 shows
 and plays them by itself: no other plugin is needed.
 
 - Only live channels: films and series are left out. At most 10,000 channels per source.
@@ -589,6 +589,14 @@ and plays them by itself: no other plugin is needed.
   isn't made again.
 - The address and the login are kept in `/etc/enigma2/boxdeck-sources.json`, readable by root only, and never sent back to
   the page. Enigma2 needs each channel's full address in the list's file, though, often with the login in it.
+- **Stalker portals** (Ministra; `stalker.py`): the provider knows the receiver by a MAC address (some want a username and a password
+  too). Such a portal gives no fixed address for a channel, only a link good for a moment. So the lists hold an address of BoxDeck's
+  own (`http://127.0.0.1:8099/stalker/…`), which answers the receiver alone: it asks the portal for a link each time the channel is
+  opened, and sends the player there. These channels therefore need BoxDeck running. The portal's guide is used (30 hours to four
+  days, by the number of channels). The MAC address is treated as a password: never shown again, never logged, and kept in
+  `boxdeck-sources.json`; the channels' portal codes are in `boxdeck-stalker-….json`, readable by root only. A portal keeps one session per
+  MAC address: another box or app with the same one ends BoxDeck's, which then starts a new one. Tried with a made-up
+  portal (`tools/stalker_portal.py`), not with a real one yet.
 
 Below, the same screen has the **IPTV lists already on the receiver** (from its image, a plugin or made by hand). Each can be
 downloaded, after root's password since an address can hold a login: as M3U, with the channels' own addresses, for an app that plays

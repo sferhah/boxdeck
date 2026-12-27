@@ -43,6 +43,7 @@ REDIRECTS = 6
 MAX_PLAYLIST = 4 * 1024 * 1024
 MAX_TOKENS = 5000  # addresses kept: hours of one stream's pieces, or a few streams at once
 KEEP = 5.0  # seconds an entry's playlist is good for (a live one changes all the time)
+LINK_KEEP = 30.0  # seconds without a player, after which a portal's link is forgotten
 MAX_STREAMS = 40  # requests served at once
 HLS_TYPE = "application/vnd.apple.mpegurl"
 # Programs of the receiver that give a satellite channel under a web address (stream server, softcam's
@@ -60,7 +61,7 @@ class Source(NamedTuple):
     """An entry's web address, with the headers it asks for."""
     url: str
     headers: tuple[tuple[str, str], ...]
-    ref: str = ""  # the service reference, when a plugin must turn the address into a web one
+    ref: str = ""  # the service reference, when a plugin must turn the address into a web one; or stalker.py ("stalker:...")
 
 
 class Refused(Exception):
@@ -93,6 +94,8 @@ def resolve(source: Source) -> str:
     a stream's own thread only."""
     if not source.ref:
         return source.url
+    if source.ref.startswith(stalker.PREFIX):
+        return stalker.open_link(source.ref[len(stalker.PREFIX):])
     from enigma import eServiceReference
     for plugin in resolvers():
         try:
@@ -127,6 +130,8 @@ def parse(ref: str) -> Source | None:
         return Source(url, (), ":".join(f[:11]))
     if u.scheme.lower() not in ("http", "https") or not host:
         return None
+    if stalker.name_in(url):  # target() completes it: the lists needn't be looked up for each entry here
+        return Source(url, (), stalker.PREFIX + stalker.name_in(url))
     if port in DISH_PORTS and (host in OWN_HOSTS or host.startswith("127.")):
         return None
     headers = []
@@ -434,6 +439,18 @@ def recall(source: Source) -> tuple[str, str] | None:
     return seen[1:] if seen and time.monotonic() - seen[0] <= KEEP else None
 
 
+_links: dict[Source, tuple[float, str]] = {}  # {a portal's channel in HLS: (when it was last read, its link)}
+
+
+def current(source: Source) -> str:
+    """The link a player is reading an HLS channel from: it asks for the playlist every few seconds, and the portal
+    shouldn't be asked for a new link each time. "" if there is none."""
+    with _lock:
+        for old in [s for s, (when, _) in _links.items() if time.monotonic() - when > LINK_KEEP]:
+            del _links[old]
+        return _links[source][1] if source in _links else ""
+
+
 def _content_type(answer: Answer) -> str:
     given = answer.header("Content-Type").split(";")[0].strip().lower()
     if answer.peek()[:1] == b"\x47" and not given.startswith("audio/"):
@@ -511,8 +528,7 @@ class Transfer(object):
         if seen:
             self._loop(self._whole, 200, HLS_TYPE, rewrite(seen[1], seen[0], self.source).encode("utf-8"))
             return
-        url = resolve(self.source) if self.url == self.source.url else self.url
-        self.answer, playlist = open_stream(url, self.source, self.range)
+        self.answer, playlist = self._open()
         if self.closed:
             return
         if self.only_kind:
@@ -542,6 +558,26 @@ class Transfer(object):
             self.room.acquire()
             self._loop(self._write, data)
         self._loop(self._end)
+
+    def _open(self) -> tuple[Answer, str | None]:
+        if self.url != self.source.url:
+            return open_stream(self.url, self.source, self.range)
+        link = current(self.source)
+        opened = None
+        if link:
+            try:
+                opened = open_stream(link, self.source, self.range)
+            except Refused:  # it has expired
+                pass
+        if opened is None:
+            link = resolve(self.source)
+            opened = open_stream(link, self.source, self.range)
+        if self.source.ref.startswith(stalker.PREFIX):
+            with _lock:
+                _links.pop(self.source, None)
+                if opened[1] is not None:
+                    _links[self.source] = (time.monotonic(), link)
+        return opened
 
     # back on the web server's loop
     def _begin(self, code: int, headers: list[tuple[str, str]]) -> None:
@@ -609,6 +645,8 @@ def target(name: str) -> tuple[str, Source] | None:
         return known
     found = entries().get(name)
     source = parse(found[0]) if found else None
+    if source and source.ref.startswith(stalker.PREFIX):
+        source = stalker.source_of(source.ref)
     return (source.url, source) if source else None
 
 
@@ -621,3 +659,6 @@ def serve(request: Request, name: str, only_kind: bool = False, hls_address: str
         return 503
     Transfer(request, what[0], what[1], only_kind, hls_address).start()
     return 0
+
+
+from . import stalker  # noqa: E402  (at the end: it is built on this module)

@@ -116,9 +116,13 @@ def _time(text: str | None) -> int:
         return 0
 
 
+def plain(text: object, most: int) -> str:
+    """On one line."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())[:most]
+
+
 def _text(e: ET.Element, tag: str, most: int) -> str:
-    text = "".join(c if c.isprintable() else " " for c in e.findtext(tag) or "")
-    return " ".join(text.split())[:most]
+    return plain(e.findtext(tag), most)
 
 
 def _elements(pieces: Iterator[bytes]) -> Iterator[ET.Element]:
@@ -172,10 +176,10 @@ def parse(pieces: Iterator[bytes], wanted: list[Wanted], now: float) -> dict[str
         event = (begin, max(0, stop - begin), _text(e, "title", TITLE), _text(e, "sub-title", TITLE), _text(e, "desc", TEXT), 0)
         for ref in refs:
             found.setdefault(ref, []).append(event)
-    return {ref: events for ref, events in ((r, _in_order(x, now)) for r, x in found.items()) if events}
+    return {ref: events for ref, events in ((r, in_order(x, now)) for r, x in found.items()) if events}
 
 
-def _in_order(events: list[Event], now: float) -> list[Event]:
+def in_order(events: list[Event], now: float) -> list[Event]:
     """By time, one at a time; one without an end lasts until the next."""
     out: list[Event] = []
     events = sorted(events, key=lambda e: e[0])

@@ -99,8 +99,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Films and series are out (decided 2026-12-26: Jellyfin does that). Their TV guide (`guide.py`, 2026-12-26): Enigma2 finds a channel's programmes by
   its DVB numbers only, so each imported channel gets made-up ones from its address (`guide.numbers()`): changing them loses the guide and the channel's id.
   To try it: `https://i.mjh.nz/au/all/raw-tv.m3u8` names its own guide; iptv-org's fr list with `https://xmltvfr.fr/xmltv/xmltv_tnt.xml`.
-  Stalker portals (asked for on 2026-12-27; the plugin doesn't read them yet): `tools/stalker_portal.py` is a made-up one, checked by
-  `tests/test_stalker_portal.py`. Its requests come from Kodi's client; its answers' finer points are from memory, not from a real portal.
+  Stalker portals (`stalker.py`, asked for on 2026-12-27): their links expire, so the lists hold `http://127.0.0.1:8099/stalker/<source>/<channel>`,
+  which answers the receiver alone and redirects to a new link. The MAC counts as a login: never sent back or logged. Never change
+  `stalker.own_address()`: the guide and the channels' ids come from it. To try it: `tools/stalker_portal.py`, a made-up portal checked by
+  `tests/test_stalker_portal.py`. Its requests come from Kodi's client; its answers' finer points are from memory: not tried on a real portal yet.
 - The app is named BoxDeck TV (2026-12-26; BoxDeck is the plugin). Its settings folder and application ID keep the old name on purpose.
 - The app (`app/`, 2026-12-24, Flutter; its README): the Watch page as a native app, since IPTV apps don't reconnect and hide
   errors. Windows first, then Android, iOS. Watching only. Two player libraries, fvp and media_kit; the user wants only fvp
