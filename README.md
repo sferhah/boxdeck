@@ -35,6 +35,12 @@ with backups, and can be opened safely from outside the home.
 The screenshots show the real pages with made-up channels, names and readings, and a drawing as the
 TV picture.
 
+## BoxDeck TV, the app for Windows
+
+[**Get BoxDeck TV from the Microsoft Store**](https://apps.microsoft.com/detail/9mtw3hd3dx8w) (free). It plays the
+receiver's channels on a Windows PC without a browser, and reconnects by itself when the stream stops. The receiver
+needs the BoxDeck plugin (see Install below), in its latest version. More about the app: [app/README.md](app/README.md).
+
 ## Install
 
 On the receiver, over SSH or telnet, as root:
