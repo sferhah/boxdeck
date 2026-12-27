@@ -326,13 +326,13 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <h2>IPTV lists already on the receiver</h2>
     <p class="hint">Made by the receiver's image, by a plugin or by hand. You can download a list as an M3U file for another app, or as Enigma2's own file.</p>
     <p class="hint">Lists whose channels hold a code instead of a web address aren't here: only a plugin of the receiver (WHERE_PLAYSERVICE) can turn the code into an address, each time the channel is played.</p>
-    <table><thead><tr><th>Favourites list</th><th class="num">Channels</th><th></th></tr></thead><tbody id="old-list"></tbody></table>
-    <div id="old-portals-part">
+    <table><thead><tr><th>Favourites list</th><th class="num">Channels</th><th></th></tr></thead><tbody id="old-list"><tr><td colspan="3" class="msg">Loading…</td></tr></tbody></table>
+    <div id="old-portals-part" hidden>
       <h3 class="part">Stalker portals</h3>
       <p class="hint" id="old-portals-hint"></p>
       <table><tbody id="old-portals"></tbody></table>
     </div>
-    <div id="old-logins-part">
+    <div id="old-logins-part" hidden>
       <h3 class="part">Xtream login</h3>
       <p class="hint" id="old-logins-hint"></p>
       <table><tbody id="old-logins"></tbody></table>
