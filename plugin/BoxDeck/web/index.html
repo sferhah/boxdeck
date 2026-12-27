@@ -150,6 +150,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .nowrap, #tuner-rows td:first-child { white-space:nowrap; }
   dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:20px 22px; width:min(560px, 92vw); }
   dialog::backdrop { background:rgba(0,0,0,.45); }
+  #src-form { width:min(820px, 94vw); } #src-actions { position:sticky; bottom:-20px; margin:8px 0 -20px; padding:12px 0 20px; background:var(--card); }  /* Save stays in sight */
   dialog h2 { font-size:18px; margin:0 0 12px; }
   #ask-text { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
   #ask-pass-part { margin-top:14px; }
@@ -292,8 +293,8 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <div data-errors="sources"></div>
   </section>
 
-  <!-- shown while adding or editing a source -->
-  <section data-screen="sources" id="src-form" class="off">
+  <!-- the window to add, edit or import a source -->
+  <dialog id="src-form" aria-labelledby="src-form-title">
     <h2 id="src-form-title">New source</h2>
     <div class="row seg" id="src-kinds" style="gap:0"><button class="secondary" data-kind="m3u" onclick="sourceKind('m3u')">Playlist (M3U)</button><button class="secondary" data-kind="xtream" onclick="sourceKind('xtream')">Xtream login</button><button class="secondary" data-kind="stalker" onclick="sourceKind('stalker')">Stalker portal</button></div>
     <div class="row">
@@ -313,14 +314,14 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <div class="row" id="src-guide-own-row"><label><input type="checkbox" id="src-guide-own"> Use the provider's own guide again</label></div>
       <h3 class="part">Categories</h3>
       <div class="row"><input type="search" id="src-search" placeholder="Search a category" aria-label="Search a category" oninput="sourceSearch()"><button class="secondary" onclick="sourceAll(true)">All</button><button class="secondary" onclick="sourceAll(false)">None</button><span class="msg" id="src-count"></span></div>
-      <div class="sats" id="src-groups" style="max-height:50vh; overflow:auto"></div>
+      <div class="sats" id="src-groups" style="max-height:35vh; overflow:auto"></div>
     </div>
-    <div class="row" style="margin-top:14px">
+    <div class="row" id="src-actions">
       <button id="src-save" onclick="saveSource()" disabled>Save</button>
       <button class="secondary" onclick="closeSource()">Cancel</button>
       <span id="src-msg" class="msg" role="status"></span>
     </div>
-  </section>
+  </dialog>
 
   <section data-screen="sources" id="old-card">
     <h2>IPTV lists already on the receiver</h2>
@@ -613,6 +614,7 @@ let currentScreen = 'tuners';
 function showScreen() {
   const name = location.hash.slice(1);
   currentScreen = Object.hasOwn(SCREENS, name) ? name : 'tuners';
+  document.getElementById('src-form').close();  // the browser's Back button, say
   for (const s of document.querySelectorAll('main section[data-screen]')) s.hidden = s.dataset.screen !== currentScreen;
   for (const a of document.querySelectorAll('#menu a[data-screen]'))
     if (a.dataset.screen === currentScreen) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -1245,9 +1247,8 @@ function editSource(s) {
     field.value = ''; field.placeholder = s ? T`unchanged` : id === 'src-mac' ? '00:1A:79:…' : '';
   }
   const form = document.getElementById('src-form');
-  form.classList.remove('off');
-  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (s) readSource(); else document.getElementById('src-url').focus({ preventScroll: true });
+  form.showModal();
+  if (s) readSource(); else document.getElementById('src-url').focus();
 }
 function sourceMessage(text, bad) {
   const m = document.getElementById('src-msg');
@@ -1319,6 +1320,7 @@ async function saveSource() {
     if (other || document.getElementById('src-guide-own').checked) body.guide_url = other;  // else it stays as it was
     const data = await api('sources', body);
     closeSource(); showSources(data); showError(null);
+    document.getElementById('src-table').scrollIntoView({ behavior: 'smooth', block: 'center' });  // an import starts lower on the page
     loadProfiles();  // the new lists can be chosen there
   } catch (e) { sourceMessage(e.message, true); btn.disabled = false; }
 }
@@ -1329,9 +1331,11 @@ function closeSource() {
   document.getElementById('src-read').disabled = false;
   document.getElementById('src-save').disabled = true;
   document.getElementById('src-chosen').classList.add('off');
-  document.getElementById('src-form').classList.add('off');
+  document.getElementById('src-form').close();
   sourceMessage('');
 }
+// Closed with Escape; the event comes late: the window may be open again
+document.getElementById('src-form').addEventListener('close', e => { if (!e.target.open) closeSource(); });
 
 // Softcam: the list of start scripts on the receiver, the active one selected. Switch runs as a job.
 let cam = { current: null, running: [], missing: [], shownJob: null, dialogJob: null, hiddenJob: null };
