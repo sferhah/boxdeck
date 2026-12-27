@@ -53,6 +53,8 @@ OWN_HOSTS = ("localhost", "0.0.0.0", "::1", "::")
 EXTENSIONS = (".m3u8", ".ts", ".m4s", ".mp4", ".m4a", ".m4v", ".aac", ".ac3", ".mp3", ".vtt", ".webvtt", ".key")
 # Never from an entry: they belong to the connection
 OWN_HEADERS = ("host", "range", "connection", "accept-encoding", "content-length", "transfer-encoding", "upgrade", "te")
+# A login (a Stalker portal's MAC address and token): not for another server that a redirect leads to
+SECRET_HEADERS = ("cookie", "authorization")
 # What may be sent on under its own type: another site's HTML must never run as BoxDeck's page
 SAFE_TYPE = re.compile(r"^(audio/[\w.+-]+|video/[\w.+-]+|text/vtt|application/(mp4|ogg|octet-stream))$")
 
@@ -311,6 +313,7 @@ class Answer(object):
 
 def fetch(url: str, source: Source, byte_range: str = "") -> Answer:
     """Asks for a stream (or a piece of it), following redirects. Refused if it can't be had."""
+    asked = _place(url)[0]
     for _ in range(REDIRECTS):
         u = urlsplit(url)
         host, port = _place(url)
@@ -320,7 +323,8 @@ def fetch(url: str, source: Source, byte_range: str = "") -> Answer:
             login = "%s:%s" % (unquote(u.username), unquote(u.password or ""))
             headers["authorization"] = "basic " + base64.b64encode(login.encode("utf-8")).decode()
         for name, value in source.headers:
-            headers[name.lower()] = value
+            if host == asked or name.lower() not in SECRET_HEADERS:
+                headers[name.lower()] = value
         if byte_range:
             headers["range"] = byte_range
         connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT)

@@ -1,4 +1,5 @@
 """stalker.py: a Stalker portal as an IPTV source; against tools/stalker_portal.py, the made-up portal."""
+import http.server
 import json
 import os
 import re
@@ -113,6 +114,41 @@ class Reading(Base):
         root = "http://127.0.0.1:%d" % self.portal.server_port
         for url in (root, root + "/c/", root + "/c/index.html", root + "/portal.php"):
             self.assertIsNone(self.groups(url=url)["error"], url)
+
+    def test_the_mac_does_not_follow_a_redirect_to_another_server(self):
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.headers["Host"].partition(":")[0], self.headers["Cookie"], self.headers["Authorization"], self.headers["User-Agent"]))
+                hop = self.path.partition("?")[0]
+                to = {"/other": "http://localhost:%d/end", "/same": "http://127.0.0.1:%d/end"}.get(hop)
+                self.send_response(302 if to else 200)
+                if to:
+                    self.send_header("Location", to % self.server.server_port)
+                self.send_header("Content-Length", "0" if to else "2")
+                self.end_headers()
+                self.wfile.write(b"" if to else b"{}")
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        t = threading.Thread(target=server.serve_forever, args=(0.02,))
+        t.start()
+        self.addCleanup(t.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        root = "http://127.0.0.1:%d" % server.server_port
+        p = stalker.Portal(root + "/c/", MAC)
+        with mock.patch.object(iptv, "_allowed", return_value=True):  # as if both were on the internet
+            for path, host, sent in (("/same", "127.0.0.1", True), ("/other", "localhost", False)):
+                seen.clear()
+                p._get(root + path, "secret", {"type": "itv"})
+                self.assertEqual([s[0] for s in seen], ["127.0.0.1", host])
+                self.assertIn(MAC, seen[0][1])
+                self.assertEqual(seen[1][1:3], seen[0][1:3] if sent else (None, None), path)
+                self.assertEqual(seen[1][3], stalker.AGENT)
 
     def test_the_login_some_ask_for(self):
         self.start(login="me:secret")
