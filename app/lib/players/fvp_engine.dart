@@ -13,7 +13,7 @@ class FvpEngine extends PlayerEngine {
   /// processor (FFmpeg, dav1d). The library alone would only use the processor.
   static List<String> decoders = switch (defaultTargetPlatform) {
     TargetPlatform.android => const ['AMediaCodec', 'FFmpeg', 'dav1d'],
-    TargetPlatform.windows => const ['D3D11', 'FFmpeg', 'dav1d'],
+    TargetPlatform.windows => const ['MFT:d3d=11', 'D3D11', 'FFmpeg', 'dav1d'],
     TargetPlatform.linux => const ['VAAPI', 'FFmpeg', 'dav1d'],
     _ => const ['FFmpeg', 'dav1d'],
   };
@@ -36,8 +36,9 @@ class FvpEngine extends PlayerEngine {
     bool current() => _player.value == p;
     p.volume = _volume;
     p.videoDecoders = decoders;
-    // a live stream: little is read before it starts, and up to 8 s are kept
-    p.setProperty('avformat.analyzeduration', '1000000');
+    // a live stream: little is read before it starts, and up to 8 s are kept. On Linux a bit more: a receiver's converted stream starts
+    // with sound alone, and VAAPI gives up if it is opened before the picture's size is known (MFT, first on Windows, doesn't)
+    p.setProperty('avformat.analyzeduration', defaultTargetPlatform == TargetPlatform.linux ? '3000000' : '1000000');
     p.setProperty('avformat.probesize', '1000000');
     p.setBufferRange(min: 500, max: 8000);
     p.onMediaStatus.listen((s) {
