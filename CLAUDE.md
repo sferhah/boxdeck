@@ -114,6 +114,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   German and Arabic for the user to check); Kabyle comes from the user (2026-12-26); a file whose `"name"` is empty waits, unused. Sides are always start and end
   (`EdgeInsetsDirectional`...), since Arabic mirrors everything.
   Still to do: the login (outside use), a way to publish it (a plugin release holds one file only).
+  For the next version (user, 2026-12-27; don't start before they say so): try media_kit (mpv) for 1080i channels in Original. It may correct
+  them on the graphics card, where fvp's filters failed (`app/README.md`, "Interlaced channels"; until then `--deinterlace`, off by default).
+  If it works, choose with the user: mpv for 1080i only, or for everything (simpler to maintain). It is left out of the Linux build today.
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
   asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver), in `tools/testserver-iis/` (the same in C#, 2026-12-26: the user hosts it in IIS
   for the stores' reviewers; its video must stay byte for byte the Python one's) and in `tests/test_protocol.py`, which checks all three. The app is in the Microsoft Store since 2026-12-27 (version 1.0.0): a change to the plugin or the protocol must keep that version working. No code for plugins that give no `api_version` (1.3.2 and older: it says to update).
