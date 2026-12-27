@@ -3,7 +3,7 @@
 The app of BoxDeck, the receiver's plugin, and of any server that answers as [docs/PROTOCOL.md](../docs/PROTOCOL.md) says. It watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
 
 **Windows:** [get it from the Microsoft Store](https://apps.microsoft.com/detail/9mtw3hd3dx8w) (free). A receiver needs the BoxDeck plugin.
-**Linux** (Intel or AMD, 64-bit): [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.0), with how to install it.
+**Linux** (Intel or AMD, 64-bit): [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.1), with how to install it.
 In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
