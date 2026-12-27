@@ -3,7 +3,7 @@
 The app of BoxDeck, the receiver's plugin, and of any server that answers as [docs/PROTOCOL.md](../docs/PROTOCOL.md) says. It watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
 
 **Windows:** [get it from the Microsoft Store](https://apps.microsoft.com/detail/9mtw3hd3dx8w) (free). A receiver needs the BoxDeck plugin.
-**Linux** (Intel or AMD, 64-bit): [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/tag/app-v1.0.0), with how to install it.
+**Linux** (Intel or AMD, 64-bit): [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.0), with how to install it.
 In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
@@ -85,7 +85,7 @@ Linux: `packaging/flatpak/build.sh`, run there in a copy of the repository, buil
 root (its first lines say what it needs). The media_kit player is left out there. X11 only, so through XWayland on a Wayland desktop.
 The file to publish, from what it built, in `~/boxdeck-build`: `flatpak build-export repo package/build`, then
 `flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV.flatpak io.github.sferhah.boxdeck`.
-It goes in a release of its own, `app-vX.Y.Z`, made with `gh release create ... --latest=false`: `install.sh` takes the plugin from the latest one.
+It goes in a release of its own, `apptv-vX.Y.Z`, made with `gh release create ... --latest=false`: `install.sh` takes the plugin from the latest one.
 
 Its page in the Store: `python tools/make_store_listing.py EXPORT.csv`, with the file of Partner Center's "Export listings". It fills it in with the texts of
 `packaging/microsoft-store/listing.json`, takes the screenshots (made-up channels, no receiver) and makes `dist/store-listing`, for "Import folder".

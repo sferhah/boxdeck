@@ -42,7 +42,7 @@ receiver needs the BoxDeck plugin (see Install below), in its latest version. Mo
 
 **Windows:** [get BoxDeck TV from the Microsoft Store](https://apps.microsoft.com/detail/9mtw3hd3dx8w).
 
-**Linux** (Intel or AMD, 64-bit): download [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/download/app-v1.0.0/BoxDeck-TV.flatpak),
+**Linux** (Intel or AMD, 64-bit): download [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/download/apptv-v1.0.0/BoxDeck-TV.flatpak),
 then, in the folder where it is:
 
 ```
@@ -50,7 +50,7 @@ flatpak install --user ./BoxDeck-TV.flatpak
 ```
 
 It doesn't update itself: download the new file for each version. Tested on one computer so far, with Zorin OS
-([known limits](https://github.com/sferhah/boxdeck/releases/tag/app-v1.0.0)).
+([known limits](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.0)).
 
 ## Install
 

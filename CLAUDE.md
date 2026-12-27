@@ -110,7 +110,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   arrows, OK and Back only. Tried in Google's TV emulator (32-bit ARM package, as many sticks), not on a real television yet.
   Linux (2026-12-27): built and installed as a Flatpak on the user's Zorin (`ssh zorin`, X11, no root) by `packaging/flatpak/build.sh`; tried there with
   `tools/testserver.py` and the receiver's channels. Its sound goes through OpenAL: the library's own PulseAudio output crackles (`FvpEngine.sound`). Flathub refuses manifests written with AI: the one there is for our own builds, never to be sent to them.
-  Published on 2026-12-27 as the GitHub release `app-v1.0.0`: always `--latest=false` for the app, or `install.sh` no longer finds the plugin (app/README.md, "Linux").
+  Published on 2026-12-27 as the GitHub release `apptv-v1.0.0`: always `--latest=false` for the app, or `install.sh` no longer finds the plugin (app/README.md, "Linux").
   Its texts (2026-12-26): `tr()` of `lib/i18n.dart`, files in `app/lang/`, checked by `tests/test_i18n.py`; `python tools/i18n.py --app`. Written by Claude (French,
   German and Arabic for the user to check); Kabyle comes from the user (2026-12-26); a file whose `"name"` is empty waits, unused. Sides are always start and end
   (`EdgeInsetsDirectional`...), since Arabic mirrors everything.
