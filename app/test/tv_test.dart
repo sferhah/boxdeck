@@ -392,6 +392,27 @@ void main() {
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('the first screen: Back asks before it leaves', (tester) async {
+    screen(tester);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(Logins(await SharedPreferences.getInstance()), onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pump();
+    bool mayLeave() => tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope)).canPop;
+    final question = find.text('Press Back again to leave');
+    expect((mayLeave(), question.evaluate().length), (false, 0));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect((mayLeave(), question.evaluate().length), (true, 1));
+    await press(tester, LogicalKeyboardKey.arrowDown); // staying after all
+    expect((mayLeave(), question.evaluate().length), (false, 0));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect((mayLeave(), question.evaluate().length), (true, 1));
+    await tester.pump(const Duration(seconds: 5)); // too late: asked again
+    expect((mayLeave(), question.evaluate().length), (false, 0));
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('the first screen: the arrows go through the fields, OK writes', (tester) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({});

@@ -7,6 +7,7 @@ import '../api.dart';
 import '../find.dart';
 import '../i18n.dart';
 import '../logins.dart';
+import 'press_back_again.dart';
 import 'theme.dart';
 import 'window.dart';
 
@@ -43,6 +44,10 @@ class _ConnectPageState extends State<ConnectPage> {
   TextEditingController? _writing;
   late bool _form = widget.logins.places.isEmpty;
 
+  /// On a television, Back was pressed: once more leaves the app.
+  bool _leaving = false;
+  Timer? _stay;
+
   /// The servers of this network; [_looking]: there may be more, null before it was looked for.
   final _found = <Uri>[];
   bool? _looking;
@@ -64,6 +69,7 @@ class _ConnectPageState extends State<ConnectPage> {
   @override
   void initState() {
     super.initState();
+    if (tv) HardwareKeyboard.instance.addHandler(_otherKey);
     final again = widget.again;
     if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
     if (_form && again == null) unawaited(_look());
@@ -73,6 +79,8 @@ class _ConnectPageState extends State<ConnectPage> {
   @override
   void dispose() {
     _soon?.cancel();
+    _stay?.cancel();
+    HardwareKeyboard.instance.removeHandler(_otherKey);
     for (final c in [_address, _user, _password, _passwordFocus, _firstFocus, _connectFocus, _eyeFocus, _moreFocus]) {
       c.dispose();
     }
@@ -437,8 +445,31 @@ class _ConnectPageState extends State<ConnectPage> {
         ),
       ]);
 
+  void _back() {
+    _stay?.cancel();
+    _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
+    setState(() => _leaving = true);
+  }
+
+  /// Any other key: staying.
+  bool _otherKey(KeyEvent e) {
+    if (_leaving && e is KeyDownEvent && e.logicalKey != LogicalKeyboardKey.goBack) {
+      _stay?.cancel();
+      setState(() => _leaving = false);
+    }
+    return false;
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => !tv
+      ? _page()
+      : PopScope(
+          canPop: _leaving,
+          onPopInvokedWithResult: (left, _) => left ? null : _back(),
+          child: Stack(fit: StackFit.expand, children: [_page(), if (_leaving) const PressBackAgain()]),
+        );
+
+  Widget _page() => Scaffold(
         body: DecoratedBox(
           decoration: const BoxDecoration(
               gradient: RadialGradient(center: Alignment(0, -.5), radius: 1.1, colors: [Color(0xFF17233A), Look.back])),

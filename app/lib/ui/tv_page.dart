@@ -11,6 +11,7 @@ import 'log_panel.dart';
 import 'logo.dart';
 import 'number.dart';
 import 'stage.dart';
+import 'press_back_again.dart';
 import 'theme.dart';
 import 'window.dart';
 
@@ -334,7 +335,7 @@ class _TvPageState extends State<TvPage> {
                   ),
                 _panel(),
                 TypedNumber(watch),
-                if (_leaving) _goodbye(),
+                if (_leaving) const PressBackAgain(),
               ]),
             ),
           ),
@@ -342,16 +343,6 @@ class _TvPageState extends State<TvPage> {
       );
 
   static const _panelWidth = 640.0;
-
-  Widget _goodbye() => Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 36),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
-          decoration: BoxDecoration(color: const Color(0xFFEDF0F4), borderRadius: BorderRadius.circular(30)),
-          child: Text(tr('Press Back again to leave'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF10151C))),
-        ),
-      );
 
   Widget _bar() => AnimatedOpacity(
         opacity: _info && _open == null ? 1 : 0,
