@@ -27,15 +27,19 @@ class ConnectPage extends StatefulWidget {
 
 class _ConnectPageState extends State<ConnectPage> {
   final _address = TextEditingController(), _user = TextEditingController(), _password = TextEditingController();
-  final _passwordFocus = FocusNode(), _question = GlobalKey();
+  final _userFocus = FocusNode(), _passwordFocus = FocusNode(), _question = GlobalKey();
 
   /// The first user, or the address: where a remote starts. (autofocus does nothing while the screen before still has the focus.)
-  final _firstFocus = FocusNode(), _connectFocus = FocusNode();
+  /// One each: a line that takes over a focus it didn't see coming isn't highlighted.
+  final _firstFocus = FocusNode(), _addressFocus = FocusNode(), _connectFocus = FocusNode();
 
   /// The buttons of the fields: to show the password, to choose among the servers found. With a remote they are beside the
   /// field, on its side only: up and down go through the fields.
   final _eyeFocus = FocusNode(skipTraversal: tv), _moreFocus = FocusNode(skipTraversal: tv);
   final _addressPlace = GlobalKey();
+
+  /// The buttons that forget, beside each of those known: on the right of their line only, so that nobody meets one on the way.
+  final _forgetFocus = <Place, FocusNode>{};
   bool _shown = false;
   String? _error;
   bool _busy = false;
@@ -43,6 +47,10 @@ class _ConnectPageState extends State<ConnectPage> {
   /// On a television: the field being written, with the keyboard on the screen. The arrows only go through the others.
   TextEditingController? _writing;
   late bool _form = widget.logins.places.isEmpty;
+
+  /// Whether those known are shown. On a television the form is a screen of its own, and Back comes back to them.
+  bool get _listed => !tv || !_form;
+  FocusNode get _start => _listed ? _firstFocus : _addressFocus;
 
   /// On a television, Back was pressed: once more leaves the app.
   bool _leaving = false;
@@ -71,7 +79,7 @@ class _ConnectPageState extends State<ConnectPage> {
     super.initState();
     if (tv) HardwareKeyboard.instance.addHandler(_otherKey);
     final again = widget.again;
-    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
+    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
     if (_form && again == null) unawaited(_look());
     if (again != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(again));
   }
@@ -81,7 +89,7 @@ class _ConnectPageState extends State<ConnectPage> {
     _soon?.cancel();
     _stay?.cancel();
     HardwareKeyboard.instance.removeHandler(_otherKey);
-    for (final c in [_address, _user, _password, _passwordFocus, _firstFocus, _connectFocus, _eyeFocus, _moreFocus]) {
+    for (final c in [_address, _user, _password, _userFocus, _passwordFocus, _firstFocus, _addressFocus, _connectFocus, _eyeFocus, _moreFocus, ..._forgetFocus.values]) {
       c.dispose();
     }
     super.dispose();
@@ -111,6 +119,7 @@ class _ConnectPageState extends State<ConnectPage> {
     if (!tv || _writing != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be pressed
       if (!mounted) return;
+      if (widget.logins.places.isNotEmpty) return _userFocus.requestFocus(); // who else?
       _connectFocus.requestFocus(); // often there is nothing else to say
       _showConnect();
     });
@@ -306,7 +315,45 @@ class _ConnectPageState extends State<ConnectPage> {
     }
   }
 
+  /// With a remote one press too many is soon made.
+  Future<bool> _sure(Place p) async {
+    Widget button(String text, bool answer, {bool first = false}) => Builder(
+        builder: (context) => FilledButton(
+              autofocus: first,
+              onPressed: () => Navigator.pop(context, answer),
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Look.chosen : Look.raised),
+                foregroundColor: const WidgetStatePropertyAll(Colors.white),
+                side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : null),
+                shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                minimumSize: const WidgetStatePropertyAll(Size.fromHeight(46)),
+              ),
+              child: Text(text, textAlign: TextAlign.center),
+            ));
+    return await showDialog<bool>(
+          context: context,
+          builder: (_) => Dialog(
+            backgroundColor: Look.back,
+            child: SizedBox(
+              width: 400,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(tr('Log out and forget {0}?', [p.user.isEmpty ? p.host : p.user]), textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 22),
+                  button(tr('Cancel'), false, first: true),
+                  const SizedBox(height: 8),
+                  button(tr('Log out and forget'), true),
+                ]),
+              ),
+            ),
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _forget(Place place) async {
+    if (tv && !await _sure(place) || !mounted) return;
     setState(() => _busy = true);
     await widget.logins.forget(place);
     if (!mounted) return;
@@ -315,6 +362,7 @@ class _ConnectPageState extends State<ConnectPage> {
       _form = _form || widget.logins.places.isEmpty;
     });
     if (_form) unawaited(_look());
+    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null); // the button is gone
   }
 
   Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus, Widget? button}) {
@@ -331,7 +379,7 @@ class _ConnectPageState extends State<ConnectPage> {
         child: _remote(text, TextField(
           controller: text,
           textDirection: text == _user ? null : TextDirection.ltr, // an address in an Arabic screen too
-          focusNode: focus ?? (tv && text == _address && widget.logins.places.isEmpty ? _firstFocus : null),
+          focusNode: focus ?? (tv && text == _address ? _addressFocus : null),
           readOnly: tv && _writing != text,
           autofocus: text == _address && !touch && !tv, // a phone's keyboard would hide the rest
           enabled: !_busy && (text == _address || _ready),
@@ -410,10 +458,22 @@ class _ConnectPageState extends State<ConnectPage> {
   Widget _known(Place p) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         // a remote's arrows don't find a button inside a line: beside it
-        child: tv ? Row(children: [Expanded(child: _line(p)), const SizedBox(width: 6), _forgetButton(p)]) : _line(p),
+        child: tv
+            ? Row(children: [
+                Expanded(
+                  child: CallbackShortcuts(
+                    bindings: {SingleActivator(rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight): () => _forgetFocus[p]?.requestFocus()},
+                    child: _line(p),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _forgetButton(p),
+              ])
+            : _line(p),
       );
 
   Widget _forgetButton(Place p) => IconButton(
+      focusNode: tv ? _forgetFocus.putIfAbsent(p, () => FocusNode(skipTraversal: true)) : null,
       onPressed: _busy ? null : () => _forget(p), tooltip: tr('Log out and forget'), icon: const Icon(Icons.close_rounded, size: 18), color: tv ? Look.muted : Look.faint);
 
   Widget _line(Place p) => Material(
@@ -444,7 +504,7 @@ class _ConnectPageState extends State<ConnectPage> {
       ]);
 
   Widget _who() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _field(_user, tr('User'), tr('Empty: everything')),
+        _field(_user, tr('User'), tr('Empty: everything'), focus: _userFocus),
         _field(_password, tr('Password'), tr('If the server asks for one'), secret: true, focus: _passwordFocus, button: _eye()),
         Text(tr('A user can only watch, and sees what was chosen for them. Without a user, everything is shown.'),
             textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
@@ -458,7 +518,35 @@ class _ConnectPageState extends State<ConnectPage> {
         ),
       ]);
 
+  /// "Another user or server".
+  void _another() {
+    setState(() => _form = true);
+    if (tv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
+      if (_found.isNotEmpty) return _take(_found.first);
+    }
+    unawaited(_look());
+  }
+
+  /// From the form to those known.
+  void _toKnown() {
+    _soon?.cancel();
+    _check++;
+    for (final c in [_address, _user, _password]) {
+      c.clear();
+    }
+    setState(() {
+      _form = _checking = _shown = false;
+      _error = _wrong = _certificate = null;
+      _answered = null;
+      _writing = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
+  }
+
   void _back() {
+    if (_busy && _form) return;
+    if (!_listed && widget.logins.places.isNotEmpty) return _toKnown();
     _stay?.cancel();
     _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
     setState(() => _leaving = true);
@@ -499,23 +587,19 @@ class _ConnectPageState extends State<ConnectPage> {
                   const VersionLine(align: TextAlign.center),
                   if (_form) ...[
                     const SizedBox(height: 8),
-                    Text(tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin'),
+                    Text(_listed || widget.logins.places.isEmpty ? tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin') : tr('Another user or server'),
                         textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 13.5, height: 1.4)),
                   ],
                   const SizedBox(height: 26),
-                  for (final p in widget.logins.places) _known(p),
+                  if (_listed)
+                    for (final p in widget.logins.places) _known(p),
                   if (!_form)
                     TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () {
-                                setState(() => _form = true);
-                                unawaited(_look());
-                              },
+                        onPressed: _busy ? null : _another,
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: Text(tr('Another user or server')))
                   else ...[
-                    if (widget.logins.places.isNotEmpty) const SizedBox(height: 14),
+                    if (_listed && widget.logins.places.isNotEmpty) const SizedBox(height: 14),
                     KeyedSubtree(
                         key: _addressPlace,
                         child: _field(_address, tr('Server'), tr('192.168.1.20, or https://… from outside'), button: _found.length > 1 ? _more() : null)),

@@ -9,6 +9,7 @@ import 'package:boxdeck_app/ui/tv_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
 import 'package:boxdeck_app/watch.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -444,6 +445,77 @@ void main() {
     expect((on(2), logins.did), (true, 'session '));
     await write(2, 'right');
     expect(logins.did, 'session login kids ');
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('the button that forgets someone is not on the way, and asks', (tester) async {
+    screen(tester);
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.21:8099/ kids']});
+    final logins = Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pump();
+    bool on(Finder what) => Focus.of(tester.element(what)).hasFocus;
+    final forget = find.byIcon(Icons.close_rounded), question = find.text('Log out and forget kids?');
+    await press(tester, LogicalKeyboardKey.arrowDown, 2);
+    expect(on(find.text('Another user or server')), true);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect((on(find.text('kids')), on(forget.last)), (true, false));
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(on(forget.last), true);
+    await press(tester, LogicalKeyboardKey.select);
+    expect((question.evaluate().length, on(find.text('Cancel'))), (1, true));
+    await press(tester, LogicalKeyboardKey.select);
+    expect((question.evaluate().length, logins.places.length, on(forget.last)), (0, 2, true));
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.binding.handlePopRoute(); // Back is no
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect((question.evaluate().length, logins.places.length, find.text('Press Back again to leave').evaluate().length), (0, 2, 0));
+    await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(logins.places.single.host, '192.168.1.20');
+    expect(on(find.text('192.168.1.20')), true);
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('another user: a screen of its own, from the address; Back returns to those known', (tester) async {
+    screen(tester);
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
+    final logins = Logins(await SharedPreferences.getInstance()), known = find.text('192.168.1.20'), another = find.text('Another user or server');
+    bool on(Finder what) => Focus.of(tester.element(what)).hasFocus;
+    for (final found in [false, true]) {
+      await tester.pumpWidget(MaterialApp(
+          theme: Look.theme(),
+          home: ConnectPage(logins, key: UniqueKey(), onConnected: (_) {}, find: (take, {required stop, known = const []}) async => found ? take(Uri.parse('http://192.168.1.30:8099/')) : null)));
+      await tester.pump();
+      for (var again = 0; again < 2; again++) {
+        await tester.pump(const Duration(milliseconds: 300));
+        expect((on(known), find.byType(EditableText).evaluate().length), (true, 0));
+        // and it shows (once a key was pressed: before, there may be no remote)
+        final ink = tester.allRenderObjects.where((o) => '${o.runtimeType}' == '_RenderInkFeatures');
+        final color = Theme.of(tester.element(known)).focusColor;
+        final drawn = (paints..something((call, what) => call == #drawRect && (what[1] as Paint).color.toARGB32() == color.toARGB32())) as Matcher;
+        if (again > 0) expect(ink.any((o) => drawn.matches(o, {})), true, reason: 'highlight, found: $found, $again');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.select);
+        expect((known.evaluate().length, another.evaluate().length), (0, 1));
+        // the server of this network is filled in: who is left to say
+        expect(on(find.byType(EditableText).at(found ? 1 : 0)), true, reason: 'found: $found, $again');
+        expect(tester.widget<EditableText>(find.byType(EditableText).first).controller.text, found ? '192.168.1.30' : '');
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Press Back again to leave'), findsNothing);
+      }
+    }
+    expect(on(known), true);
+    await tester.binding.handlePopRoute(); // there, it leaves
+    await tester.pump();
+    expect(find.text('Press Back again to leave'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
