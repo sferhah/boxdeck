@@ -3,8 +3,6 @@
 name: BoxDeck TV, Linux ARM
 on:
   workflow_dispatch:
-  push:
-    branches: [try-arm64]
 permissions:
   contents: read
 jobs:

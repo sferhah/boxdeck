@@ -53,6 +53,9 @@ flatpak install --user ./BoxDeck-TV.flatpak
 It doesn't update itself, but says at its start when there is a new version to download (from 1.0.1 on). Tested on one computer so far, with Zorin OS
 ([known limits](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.2)).
 
+**Raspberry Pi** (4 or 5, with a 64-bit system): the same, with [BoxDeck-TV-arm64.flatpak](https://github.com/sferhah/boxdeck/releases/download/apptv-v1.0.2/BoxDeck-TV-arm64.flatpak). It has only been tried on
+an ARM server so far, not on a real Raspberry Pi: please open an issue saying how it goes.
+
 ## Install
 
 On the receiver, over SSH or telnet, as root:

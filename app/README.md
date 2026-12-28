@@ -3,7 +3,7 @@
 The app of BoxDeck, the receiver's plugin, and of any server that answers as [docs/PROTOCOL.md](../docs/PROTOCOL.md) says. It watches the receiver's channels without a browser: the same as BoxDeck's Watch page, and it reconnects by itself.
 
 **Windows:** [get it from the Microsoft Store](https://apps.microsoft.com/detail/9mtw3hd3dx8w) (free). A receiver needs the BoxDeck plugin.
-**Linux** (Intel or AMD, 64-bit): [BoxDeck-TV.flatpak](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.2), with how to install it.
+**Linux** (Intel or AMD, 64-bit) and **Raspberry Pi** (4 or 5, 64-bit): [both files](https://github.com/sferhah/boxdeck/releases/tag/apptv-v1.0.2), with how to install them.
 In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 
 - `lib/relay.dart`: fetches the stream for the player, on this device only: one quality of an IPTV channel, why a
@@ -94,6 +94,10 @@ The file to publish, from what it built, in `~/boxdeck-build`: `flatpak build-ex
 `flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV.flatpak io.github.sferhah.boxdeck`.
 It goes in a release of its own, `apptv-vX.Y.Z`, made with `gh release create ... --latest=false`: `install.sh` takes the plugin from the latest one.
 The app finds a new version by that exact name and by the file's ending, `.flatpak`: keep both, and raise the version in `pubspec.yaml`, `lib/trace.dart` and the `.metainfo.xml` first.
+
+Raspberry Pi (ARM, 64-bit): Flutter builds it only on such a computer, so GitHub does, with `.github/workflows/app-linux-arm64.yml`: start it by hand
+(`gh workflow run app-linux-arm64.yml`), then take `BoxDeck-TV-arm64.flatpak` with `gh run download`. It also plays a made-up channel there, without a
+keyring, and gives two pictures of it: look at them, then add the file to the same release.
 
 Its page in the Store: `python tools/make_store_listing.py EXPORT.csv`, with the file of Partner Center's "Export listings". It fills it in with the texts of
 `packaging/microsoft-store/listing.json`, takes the screenshots (made-up channels, no receiver) and makes `dist/store-listing`, for "Import folder".
