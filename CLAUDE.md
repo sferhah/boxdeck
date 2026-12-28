@@ -123,7 +123,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   German and Arabic for the user to check); Kabyle comes from the user (2026-12-26); a file whose `"name"` is empty waits, unused. Sides are always start and end
   (`EdgeInsetsDirectional`...), since Arabic mirrors everything.
   Still to do: the login (outside use).
-  For the next version (user, 2026-12-27; don't start before they say so): try media_kit (mpv) for 1080i channels in Original. It may correct
+  Once the app is finished (user, 2026-12-28: finish it first, then try media_kit and offer it as an alternative; don't start before they say so): try media_kit (mpv) for 1080i channels in Original. It may correct
   them on the graphics card, where fvp's filters failed (`app/README.md`, "Interlaced channels"; until then `--deinterlace`, off by default).
   If it works, choose with the user: mpv for 1080i only, or for everything (simpler to maintain). It is left out of the Linux build today.
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
