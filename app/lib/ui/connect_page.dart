@@ -46,6 +46,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// On a television: the field being written, with the keyboard on the screen. The arrows only go through the others.
   TextEditingController? _writing;
+  _Opening? _opening;
   late bool _form = widget.logins.places.isEmpty;
 
   /// Whether those known are shown. On a television the form is a screen of its own, and Back comes back to them.
@@ -88,6 +89,7 @@ class _ConnectPageState extends State<ConnectPage> {
   void dispose() {
     _soon?.cancel();
     _stay?.cancel();
+    _opening?.cancel();
     HardwareKeyboard.instance.removeHandler(_otherKey);
     for (final c in [_address, _user, _password, _userFocus, _passwordFocus, _firstFocus, _addressFocus, _connectFocus, _eyeFocus, _moreFocus, ..._forgetFocus.values]) {
       c.dispose();
@@ -419,6 +421,7 @@ class _ConnectPageState extends State<ConnectPage> {
   Widget _written(BuildContext context, TextEditingController text, Widget field) {
     // A television's keyboard covers the lower half and doesn't say so (Google TV's gives no height): the field goes to the top.
     void write() {
+      _keepCursor(text);
       setState(() => _writing = text);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) Scrollable.ensureVisible(context, alignment: .1, duration: const Duration(milliseconds: 160));
@@ -445,15 +448,35 @@ class _ConnectPageState extends State<ConnectPage> {
           const SingleActivator(LogicalKeyboardKey.select): write,
           const SingleActivator(LogicalKeyboardKey.enter): write,
           const SingleActivator(LogicalKeyboardKey.gameButtonA): write,
+          for (final side in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight]) SingleActivator(side): () {}, // its cursor isn't shown
         } else ...{ // the keyboard takes OK for itself: it was put away with Back
-          const SingleActivator(LogicalKeyboardKey.select): _keyboardAgain,
-          const SingleActivator(LogicalKeyboardKey.gameButtonA): _keyboardAgain,
+          const SingleActivator(LogicalKeyboardKey.select): () => _keyboardAgain(text),
+          const SingleActivator(LogicalKeyboardKey.gameButtonA): () => _keyboardAgain(text),
         },
       }, child: field),
     );
   }
 
-  static void _keyboardAgain() => unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+  void _keyboardAgain(TextEditingController text) {
+    _keepCursor(text);
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+  }
+
+  /// Google TV's keyboard moves the cursor to the end each time it opens: back to where it was, to correct a letter.
+  void _keepCursor(TextEditingController text) {
+    _opening?.cancel();
+    final all = text.text, at = text.selection;
+    if (!at.isValid || !at.isCollapsed || at.end == all.length) return;
+    void moved() {
+      if (text.text == all && text.selection.isCollapsed && text.selection.end == at.end) return;
+      _opening?.cancel();
+      if (text.text != all || !text.selection.isCollapsed || text.selection.end != all.length) return; // by the user
+      scheduleMicrotask(() => mounted && text.text == all ? text.selection = at : null);
+    }
+
+    text.addListener(moved);
+    _opening = _Opening(text, moved);
+  }
 
   Widget _known(Place p) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -629,4 +652,19 @@ class _ConnectPageState extends State<ConnectPage> {
           )),
         ),
       );
+}
+
+/// The keyboard is opening over a field: what moves its cursor then is the keyboard, not the user.
+class _Opening {
+  _Opening(this.text, this.moved) {
+    _end = Timer(const Duration(seconds: 2), cancel);
+  }
+  final TextEditingController text;
+  final VoidCallback moved;
+  late final Timer _end;
+
+  void cancel() {
+    _end.cancel();
+    text.removeListener(moved);
+  }
 }

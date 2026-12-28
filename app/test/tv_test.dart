@@ -421,6 +421,40 @@ void main() {
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('the cursor stays where it was put when the keyboard opens again and moves it to the end', (tester) async {
+    screen(tester);
+    SharedPreferences.setMockInitialValues({});
+    final logins = _Asked(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pump();
+    final text = tester.widget<EditableText>(find.byType(EditableText).first).controller;
+    Future<void> toTheEnd() async { // what Google TV's keyboard does
+      tester.testTextInput.updateEditingValue(TextEditingValue(text: text.text, selection: TextSelection.collapsed(offset: text.text.length)));
+      await tester.pump();
+    }
+
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.enterText(find.byType(EditableText).first, 'a bcd');
+    tester.testTextInput.hide(); // Back
+    await press(tester, LogicalKeyboardKey.arrowLeft, 3);
+    expect(text.selection.end, 2);
+    await press(tester, LogicalKeyboardKey.select);
+    await toTheEnd();
+    expect(text.selection.end, 2);
+    await toTheEnd(); // the user, this time
+    expect(text.selection.end, 5);
+
+    tester.testTextInput.hide();
+    await press(tester, LogicalKeyboardKey.arrowLeft, 3);
+    await tester.testTextInput.receiveAction(TextInputAction.done); // it isn't an address: still there, not being written
+    await tester.pump(const Duration(milliseconds: 300));
+    await press(tester, LogicalKeyboardKey.arrowLeft); // the cursor isn't shown: it doesn't move
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 300));
+    await toTheEnd();
+    expect(text.selection.end, 2);
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   testWidgets('the first screen: the keyboard\'s OK goes to the next field, the password\'s connects', (tester) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({});
