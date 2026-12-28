@@ -393,6 +393,7 @@ class _ConnectPageState extends State<ConnectPage> {
           onSubmitted: (_) => tv ? _next(text) : _submit(),
           decoration: InputDecoration(
             labelText: label,
+            floatingLabelBehavior: tv ? FloatingLabelBehavior.always : null, // inside an empty field it looks typed
             hintText: hint,
             hintTextDirection: rtl ? TextDirection.rtl : null,
             hintStyle: const TextStyle(color: Look.faint),

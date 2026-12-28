@@ -474,6 +474,10 @@ void main() {
     await write(0, 'a b');
     expect((on(0), tester.testTextInput.isVisible), (true, false)); // to correct it
     await write(0, '192.168.1.20');
+    for (final (name, hint) in [('User', 'Empty: everything'), ('Password', 'If the server asks for one')]) { // seen to be empty
+      expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
+      expect(tester.widget<AnimatedOpacity>(find.ancestor(of: find.text(hint), matching: find.byType(AnimatedOpacity)).first).opacity, 1);
+    }
     expect((on(1), tester.testTextInput.isVisible, logins.did), (true, false, 'session '));
     await write(1, 'kids');
     expect((on(2), logins.did), (true, 'session '));
