@@ -280,7 +280,7 @@ def shots(window):
 
 # ---------------------------------------------------------------- the file
 
-LIMITS = {"short": 270, "description": 10000, "features": 200, "search": 40, "captions": 200}
+LIMITS = {"short": 270, "description": 10000, "features": 200, "search": 40, "captions": 200, "new": 1500}
 
 
 def fill(export):
@@ -289,9 +289,12 @@ def fill(export):
     with open(export, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.reader(f))
     pictures = sorted(n for n in os.listdir(OUT) if n.endswith(".png"))
+    for language in [n for n in texts if n not in rows[0]]:  # new since the export: a column more, which the Store takes
+        for row in rows:
+            row.append(language if row is rows[0] else "BoxDeck TV" if row[0] == "Title" else "")
     languages = rows[0][4:]
     assert set(languages) == set(texts), "not the same languages: %s" % (set(languages) ^ set(texts))
-    fields = {"Description": "description", "ShortDescription": "short", "Feature": "features", "SearchTerm": "search", "DesktopScreenshotCaption": "captions"}
+    fields = {"Description": "description", "ShortDescription": "short", "Feature": "features", "SearchTerm": "search", "DesktopScreenshotCaption": "captions", "ReleaseNotes": "new"}
     for language, text in texts.items():
         assert len(text["captions"]) == len(pictures), (language, "a caption for each picture")
         assert len(text["search"]) <= 7 and len({w for s in text["search"] for w in s.split()}) <= 21, (language, "too many search words")
