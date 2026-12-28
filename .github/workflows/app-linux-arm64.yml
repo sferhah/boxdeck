@@ -16,7 +16,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy flatpak xvfb imagemagick dbus-x11 openbox
+          sudo apt-get install -qy flatpak xvfb imagemagick dbus-x11 openbox gawk
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08 org.freedesktop.Sdk.Extension.llvm21//25.08
@@ -24,10 +24,15 @@ jobs:
         run: dbus-run-session -- bash packaging/flatpak/build.sh
       - name: File
         run: |
+          set -o pipefail
           cd ~/boxdeck-build
           flatpak build-export repo package/build
           flatpak build-bundle --arch=aarch64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV-arm64.flatpak io.github.sferhah.boxdeck
           file package/build/files/lib/boxdeck-tv/boxdeck-tv package/build/files/lib/boxdeck-tv/lib/*.so*
+          # A Raspberry Pi 5 has memory pages of 16 KB: a library made for 4 KB only doesn't load there
+          for f in package/build/files/lib/boxdeck-tv/boxdeck-tv package/build/files/lib/boxdeck-tv/lib/*.so*; do
+            readelf -lW "$f" | gawk -v f="$(basename "$f")" '/LOAD/ { print f, $NF; if (strtonum($NF) < 16384) bad = 1 } END { exit bad }'
+          done | sort -u
           sha256sum BoxDeck-TV-arm64.flatpak
       - name: Try it
         run: |
