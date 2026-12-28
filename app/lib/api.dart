@@ -270,21 +270,21 @@ class BoxDeckApi {
   }
 
   Future<List<ChannelList>> lists() async =>
-      [for (final b in (await get('api/lists'))['lists'] as List? ?? const []) ChannelList(b as Json)];
+      [for (final b in (await get('api/watch/lists'))['lists'] as List? ?? const []) ChannelList(b as Json)];
 
   Future<List<Entry>> channels(String list) async => [
-        for (final i in (await get('api/channels?list=${Uri.encodeQueryComponent(list)}'))['items'] as List? ?? const [])
+        for (final i in (await get('api/watch/channels?list=${Uri.encodeQueryComponent(list)}'))['items'] as List? ?? const [])
           Entry.of(i as Json)
       ];
 
   /// The broadcast as it is first: the server's list has only what it transcodes, for browsers.
   Future<List<Quality>> qualities() async {
-    final d = await get('api/qualities');
+    final d = await get('api/watch/qualities');
     return [if (d['original'] == true) Quality.original, for (final q in d['qualities'] as List? ?? const []) Quality(q as Json)];
   }
 
   Future<(Programme?, Programme?)> epg(String ref) async {
-    final d = await get('api/epg?ref=${Uri.encodeQueryComponent(ref)}');
+    final d = await get('api/watch/epg?ref=${Uri.encodeQueryComponent(ref)}');
     return (Programme.of(d['now']), Programme.of(d['next']));
   }
 

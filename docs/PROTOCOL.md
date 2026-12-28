@@ -1,8 +1,9 @@
-# The protocol of BoxDeck TV, version 1
+# The protocol of BoxDeck TV, version 2
 
 What a server must answer for the app [BoxDeck TV](../app/README.md) to watch its channels. It isn't tied to a kind of
 receiver: BoxDeck's plugin for Enigma2 is one server, and [tools/testserver.py](../tools/testserver.py) is another, a
-small one to read or to try an app with. The plugin's other calls (tuners, images, plugins...) aren't part of it.
+small one to read or to try an app with. Its part of the API is `api/session`, `api/login`,
+`api/logout` and what is under `api/watch/`: the plugin's other calls (tuners, images, plugins...) aren't in it.
 
 - HTTP, on port **8099** (the app looks for servers of the home network there), or HTTPS, on port 8443. For a name or
   address of the internet typed without a port, the app asks ports 8443 and 443 at once (`GET api/session`, without a login) and uses the
@@ -20,7 +21,7 @@ small one to read or to try an app with. The plugin's other calls (tuners, image
 
 ## The smallest server
 
-`GET api/session`, `api/qualities`, `api/lists`, `api/channels` and `/stream`. No login, `"capabilities": []`.
+`GET api/session`, `api/watch/qualities`, `api/watch/lists`, `api/watch/channels` and `/stream`. No login, `"capabilities": []`.
 
 ## Who asks
 
@@ -29,30 +30,31 @@ small one to read or to try an app with. The plugin's other calls (tuners, image
 Always answered, without a login. It is also how the app recognises a server: `login_needed` must be there.
 
 ```json
-{"logged_in": false, "login_needed": false, "api_version": 1, "api_version_min": 1, "capabilities": ["epg", "logos"]}
+{"logged_in": false, "login_needed": false, "api_version": 2, "api_version_min": 2, "capabilities": ["epg", "logos"]}
 ```
 
 - `login_needed`: this client must log in first.
 - `user`: the name of who is logged in, for a user who only watches (below).
 - `api_version`: the version of this protocol that the server speaks. It goes up when what is described here changes in a way that an
-  app or a server must know. BoxDeck 1.3.2 and older don't give it, and can't be used.
+  app or a server must know. Version 2 put the lists, channels, programmes and qualities under `api/watch/`. BoxDeck 1.6.0 speaks
+  version 1, and 1.3.2 and older don't give any: the app says that they must be updated.
 - `api_version_min` (optional): the oldest version an app may be made for to use this server. Without it, the same as `api_version`.
 - `capabilities`: what the server has beyond the smallest one. Anything new is a word more here, not a new version. This
   answer is open to anyone: it shouldn't name the server's software or its version.
 
 | Capability | What it adds |
 |---|---|
-| `epg` | `now` and `next` in `api/channels`, and `GET api/epg` |
+| `epg` | `now` and `next` in `api/watch/channels`, and `GET api/watch/epg` |
 | `iptv` | Channels that come from the web |
 | `log` | `GET api/watch/log` (not listed for a user who only watches) |
-| `logos` | `logo` in `api/channels` |
+| `logos` | `logo` in `api/watch/channels` |
 | `transcoding` | Qualities other than `raw` |
 | `users` | `POST api/login` with a `username` |
 
 The app asks this first. It has two numbers of its own: the version it was made for, and the oldest it accepts from a server. If its
 version is below `api_version_min`, it says that the app must be updated; if `api_version` is below the oldest it accepts, that the server must
 be. Either way it asks nothing more. So the newer of the two decides, since it is the one that knows the other. (The app's versions 1.0.0
-and 1.0.1 want exactly `api_version` 1.)
+and 1.0.1 want exactly `api_version` 1. `api/session` stays where it is, so that they can say it.)
 
 What isn't in `capabilities` isn't asked for, nor shown.
 
@@ -76,7 +78,7 @@ A user's request whose login has ended gets 401, even from where no password is 
 
 ## What there is to watch
 
-### `GET api/lists`
+### `GET api/watch/lists`
 
 The channel lists, in the order to show them.
 
@@ -90,7 +92,7 @@ The channel lists, in the order to show them.
 - `numbers` (*optional*): the first and the last `number` of its channels, if a number names one channel only, whatever the list.
   Somebody who types a number that isn't in the list shown gets the list that has it. `null` or none: only the list shown is looked at.
 
-### `GET api/channels?list=ID`
+### `GET api/watch/channels?list=ID`
 
 ```json
 {"items": [
@@ -105,7 +107,7 @@ The channel lists, in the order to show them.
 - `number` (*optional*): its number on the remote.
 - `icon` (*optional*): as for a list.
 - `badge` (*optional*): a word or two on where it comes from. Shown with the channel being watched, and in a list whose `icon` isn't the channel's.
-- `qualities` (*optional*): what can be chosen for it, `raw` or an `id` of `api/qualities`. None: nothing to choose.
+- `qualities` (*optional*): what can be chosen for it, `raw` or an `id` of `api/watch/qualities`. None: nothing to choose.
 - `stream`: what to open to watch it, see [Watching](#watching).
 - `kind` (*optional*): what `stream` gives, `ts` (MPEG-TS), `hls` or `file` (anything else a player may open). `null` when only asking can tell.
 - `logo` (*optional*): the address of its picture, a PNG: on this server, written as `stream` is, or a whole one (`https://...`). It is asked
@@ -114,11 +116,11 @@ The channel lists, in the order to show them.
 
 The app asks again every 2 minutes, for what is on now.
 
-### `GET api/epg?ref=REF`
+### `GET api/watch/epg?ref=REF`
 
 `{"now": {...}, "next": {...}}`, each as above or `null`. Asked once a minute for the channel being watched.
 
-### `GET api/qualities`
+### `GET api/watch/qualities`
 
 ```json
 {"qualities": [{"id": "hd", "label": "HD 720p"}], "original": true}

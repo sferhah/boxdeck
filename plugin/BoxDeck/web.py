@@ -24,10 +24,10 @@ MOUNT = b"boxdeck"  # the plugin's folder in OpenWebif (port 80): /boxdeck/
 OWN_PORT: Json = {"port": FALLBACK_PORT, "listening": False, "error": None}
 # The HTTPS port (from outside the home network), as register() left it, with the certificate's fingerprint
 TLS: Json = {"port": 8443, "listening": False, "error": None, "fingerprint": None}
-# For the app (GET session, which answers anyone: never the plugin's own version there). The number goes up when what
+# For the app, which uses session, login, logout and what is under watch/ (GET session, which answers anyone: never the plugin's own version there). The number goes up when what
 # is there changes; something new is a word more in the list. API_VERSION_MIN: the oldest an app may be made for.
-API_VERSION = 1
-API_VERSION_MIN = 1
+API_VERSION = 2
+API_VERSION_MIN = 2
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
 
@@ -271,18 +271,18 @@ class Api(resource.Resource):
         if route == ("GET", "bouquets"):
             from . import watch
             return watch.bouquets()
-        if route == ("GET", "lists"):  # the same for the app, in words any server can use (docs/PROTOCOL.md)
+        if route == ("GET", "watch/lists"):  # the same for the app, in words any server can use (docs/PROTOCOL.md)
             from . import viewers
             return viewers.lists(viewers.profile_of(request))
-        if route == ("GET", "channels"):
+        if route == ("GET", "watch/channels"):
             from . import viewers, watch
             viewer = viewers.profile_of(request)
             name = body["list"] if "list" in body else body["bouquet"]  # the app's word, the Watch page's
             return viewers.channels(viewer, name) if viewer else watch.channels(name)
-        if route == ("GET", "epg"):
+        if route == ("GET", "watch/epg"):
             from . import watch
             return watch.epg(body["ref"])
-        if path == "watch/settings":  # {"zap": "smart", "always" or "never"}
+        if path == "settings":  # {"zap": "smart", "always" or "never"}
             from . import auth
             if method == "POST":
                 if body.get("zap") not in auth.ZAP:
@@ -292,7 +292,7 @@ class Api(resource.Resource):
         if route == ("GET", "watch/log"):  # for the Watch page's log
             from . import watchlog
             return watchlog.report()
-        if route == ("GET", "qualities"):
+        if route == ("GET", "watch/qualities"):
             from . import viewers
             return viewers.qualities(viewers.profile_of(request))
         if route == ("POST", "detect"):
@@ -319,7 +319,7 @@ class Api(resource.Resource):
 
 class Stream(resource.Resource):
     """/stream?ref=SERVICE_REF&q=hd|sd|low|raw : relays the channel's stream (MPEG-TS),
-    transcoded, or as broadcast with q=raw. Whether the TV is switched to it: watch.py, POST /api/watch/settings."""
+    transcoded, or as broadcast with q=raw. Whether the TV is switched to it: watch.py, POST /api/settings."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> object:

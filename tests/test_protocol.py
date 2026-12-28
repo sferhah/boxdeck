@@ -32,17 +32,17 @@ class Shape:
 
     def check(self, ask, lists):
         s = ask("session", {})
-        self.assertEqual((type(s["logged_in"]), type(s["login_needed"]), s["api_version"], s["api_version_min"]), (bool, bool, 1, 1))
+        self.assertEqual((type(s["logged_in"]), type(s["login_needed"]), s["api_version"], s["api_version_min"]), (bool, bool, 2, 2))
         self.assertTrue(all(isinstance(c, str) for c in s["capabilities"]))
-        q = ask("qualities", {})
+        q = ask("watch/qualities", {})
         self.assertIsInstance(q["original"], bool)
         self.assertTrue(all(isinstance(x["id"], str) and isinstance(x["label"], str) for x in q["qualities"]))
-        found = ask("lists", {})["lists"]
+        found = ask("watch/lists", {})["lists"]
         self.assertEqual(len(found), lists)
         for b in found:
             self.assertEqual([type(b[k]) for k in ("id", "name", "channels")], [str, str, int])
             self.assertIn(b["icon"], ICONS)
-            items = ask("channels", {"list": b["id"]})["items"]
+            items = ask("watch/channels", {"list": b["id"]})["items"]
             self.assertEqual(b["numbers"], [f(i["number"] for i in items if i.get("available")) for f in (min, max)])
             for i in items:
                 self.assertIsInstance(i["name"], str)
@@ -59,7 +59,7 @@ class Shape:
                     self.assertRegex(i["stream"], r"^[a-z]+[/?][\w.~%=-]+$")  # relative, encoded, with nobody's address
                     self.assertIn(i["kind"], ("ts", "hls", "file", None))
                 self.programme(i.get("now"))
-                e = ask("epg", {"ref": i["ref"]})
+                e = ask("watch/epg", {"ref": i["ref"]})
                 self.programme(e["now"])
                 self.programme(e["next"])
 
@@ -101,7 +101,7 @@ class Plugin(Shape, unittest.TestCase):
         english = "Unknown favourites list: x"
         for languages, want in (("", english), ("fr-FR", french), ("en-GB, fr;q=0.9", english), ("xx, fr;q=0.8, de;q=0.5", french),
                                 ("de;q=0.5, fr;q=0.8", french), ("../../x, *;q=no", english), ("en;q=0, fr", french)):
-            self.assertEqual(json.loads(said(languages, web.Api(), args={"list": "x"}, postpath=["channels"]))["error"], want, languages)
+            self.assertEqual(json.loads(said(languages, web.Api(), args={"list": "x"}, postpath=["watch", "channels"]))["error"], want, languages)
         self.assertEqual(said("fr", web.Iptv(), postpath=["s1"]), "No such stream")  # not translated: as it is
 
     def test_a_refused_stream_says_why_in_that_language(self):
@@ -161,19 +161,19 @@ class Server(Shape, unittest.TestCase):
 
     def test_logins(self):
         self.start(password="right", users={"kids": "secret"})
-        self.assertEqual([self.get(p)[0] for p in ("api/session", "api/lists", "stream?ref=one", "logo/1.png")], [200, 401, 401, 200])
+        self.assertEqual([self.get(p)[0] for p in ("api/session", "api/watch/lists", "stream?ref=one", "logo/1.png")], [200, 401, 401, 200])
         self.assertEqual(self.get("api/login", post={"password": "wrong"})[0], 403)
         self.assertEqual(self.get("api/login", post={"username": "kids", "password": "right"})[0], 403)
         root = self.get("api/login", post={"password": "right"})[2]
         kids = self.get("api/login", post={"username": "kids", "password": "secret"})[2]
         self.assertNotEqual(root, kids)
-        self.assertEqual([len(json.loads(self.get("api/lists", c)[1])["lists"]) for c in (root, kids)], [3, 1])
+        self.assertEqual([len(json.loads(self.get("api/watch/lists", c)[1])["lists"]) for c in (root, kids)], [3, 1])
         s = json.loads(self.get("api/session", kids)[1])
         self.assertEqual((s["user"], s["logged_in"], "log" in s["capabilities"]), ("kids", True, False))
         self.assertEqual([self.get("api/watch/log", c)[0] for c in (root, kids)], [200, 401])
-        self.assertEqual(self.get("api/lists", kids.replace("user-", "all-"))[0], 401)
+        self.assertEqual(self.get("api/watch/lists", kids.replace("user-", "all-"))[0], 401)
         self.get("api/logout", root, post={})
-        self.assertEqual([self.get("api/lists", c)[0] for c in (root, kids)], [401, 200])
+        self.assertEqual([self.get("api/watch/lists", c)[0] for c in (root, kids)], [401, 200])
 
     def test_a_body_in_chunks(self):
         """As the app sends it."""
@@ -187,10 +187,10 @@ class Server(Shape, unittest.TestCase):
     def test_can_do_less(self):
         self.start(without=("epg", "iptv", "transcoding", "logos"))
         self.assertEqual(self.ask("session", {})["capabilities"], ["log", "users"])
-        self.assertEqual(self.ask("qualities", {}), {"qualities": [], "original": True})
-        self.assertEqual(len(self.ask("lists", {})["lists"]), 2)
-        self.assertNotIn("now", self.ask("channels", {"list": "works"})["items"][1])
-        self.assertEqual([self.get(p)[0] for p in ("api/epg?ref=one", "iptv/hls1?kind=1", "logo/1.png")], [400, 404, 404])
+        self.assertEqual(self.ask("watch/qualities", {}), {"qualities": [], "original": True})
+        self.assertEqual(len(self.ask("watch/lists", {})["lists"]), 2)
+        self.assertNotIn("now", self.ask("watch/channels", {"list": "works"})["items"][1])
+        self.assertEqual([self.get(p)[0] for p in ("api/watch/epg?ref=one", "iptv/hls1?kind=1", "logo/1.png")], [400, 404, 404])
 
     def packets(self, data):
         """{pid: the counts of its packets that carry something}."""
@@ -211,7 +211,7 @@ class Server(Shape, unittest.TestCase):
     def test_each_channel_is_where_it_says(self):
         self.start()
         for file in ("works", "iptv"):
-            for c in self.ask("channels", {"list": file})["items"][1:]:
+            for c in self.ask("watch/channels", {"list": file})["items"][1:]:
                 address = c["stream"]
                 if c["kind"] is None:
                     self.assertEqual(json.loads(self.get(address + "?kind=1")[1]), {"kind": "hls"})
@@ -295,7 +295,7 @@ class CSharpServer(Server):
         """But for the time of the programmes, which could change between the two."""
         self.start()
         mine = {}
-        for path in ("session", "lists", "qualities", "channels?list=works", "channels?list=fails", "channels?list=iptv"):
+        for path in ("session", "watch/lists", "watch/qualities", "watch/channels?list=works", "watch/channels?list=fails", "watch/channels?list=iptv"):
             mine[path] = json.loads(self.get("api/" + path)[1])
         Server.start(self)
         for path, answer in mine.items():
@@ -307,9 +307,9 @@ class CSharpServer(Server):
     def test_users_alone_ask_for_a_login(self):
         self.start(users={"review": "secret"})
         self.assertTrue(self.ask("session", {})["login_needed"])
-        self.assertEqual([self.get("api/lists")[0], self.get("api/login", post={"password": ""})[0]], [401, 403])
+        self.assertEqual([self.get("api/watch/lists")[0], self.get("api/login", post={"password": ""})[0]], [401, 403])
         cookie = self.get("api/login", post={"username": "review", "password": "secret"})[2]
-        self.assertEqual([b["id"] for b in json.loads(self.get("api/lists", cookie)[1])["lists"]], ["works"])
+        self.assertEqual([b["id"] for b in json.loads(self.get("api/watch/lists", cookie)[1])["lists"]], ["works"])
 
     def test_too_many_tries(self):
         self.start(users={"review": "secret"}, Tries=3)

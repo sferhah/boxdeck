@@ -14,8 +14,8 @@ class Abilities {
         versionMin = session['api_version_min'] as int? ?? session['api_version'] as int? ?? 0,
         _can = {...?(session['capabilities'] as List?)?.whereType<String>()};
 
-  /// The protocol this app speaks, and the oldest it accepts from a server. BoxDeck 1.3.2 and older, which say none, can't be watched with it.
-  static const spoken = 1, oldest = 1;
+  /// The protocol this app speaks, and the oldest it accepts from a server. 2: the addresses under api/watch/.
+  static const spoken = 2, oldest = 2;
 
   /// The protocol the server speaks, and the oldest it accepts from an app.
   final int version, versionMin;

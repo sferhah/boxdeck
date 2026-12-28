@@ -40,7 +40,7 @@ class LockedServer {
     var (status, body) = (200, <String, Object?>{});
     switch (r.uri.path) {
       case '/api/session':
-        body = {'logged_in': known, 'login_needed': true, 'api_version': 1, 'capabilities': [if (users) 'users'], if (kids) 'user': 'kids'};
+        body = {'logged_in': known, 'login_needed': true, 'api_version': 2, 'capabilities': [if (users) 'users'], if (kids) 'user': 'kids'};
       case '/api/login':
         final sent = jsonDecode(await utf8.decodeStream(r)) as Json;
         if (r.headers.contentType?.mimeType != 'application/json' || sent['password'] != 'right') {
@@ -54,11 +54,11 @@ class LockedServer {
         login = null;
       case _ when !known:
         (status, body) = (401, {'error': 'Log in first', 'login': true});
-      case '/api/qualities':
+      case '/api/watch/qualities':
         body = {'qualities': [{'id': 'hd', 'label': 'HD'}], 'original': !kids};
-      case '/api/lists':
+      case '/api/watch/lists':
         body = {'lists': [{'id': 'a.tv', 'name': 'News'}]};
-      case '/api/channels':
+      case '/api/watch/channels':
         body = {'items': [{'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true, 'stream': 'stream?ref=one', 'kind': 'ts'}]};
     }
     r.response.statusCode = status;

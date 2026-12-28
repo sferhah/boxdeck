@@ -298,13 +298,13 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST power` | `{"do":"restart"}` restarts the whole receiver; `"standby"`, `"wake"` |
 | `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |
 | `GET bouquets` | TV favourites lists that have at least one receivable channel. `numbers`: the first and last number of its channels, or null if each list is numbered from 1 |
-| `GET lists` | The same for the app: `id`, `name`, `channels`, `icon`, `numbers`; only their own for one who only watches. `GET channels?list=ID` then |
+| `GET watch/lists` | The same for the app: `id`, `name`, `channels`, `icon`, `numbers`; only their own for one who only watches. `GET watch/channels?list=ID` then |
 | (any error) | `{"error": "…"}`, in the first language of `Accept-Language` that BoxDeck has. Its own pages ask for English, and translate it into the one chosen there |
-| `GET channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (its address, `picon/…`, or null) |
-| `GET epg?ref=REF` | Name, now and next of one channel |
-| `GET`/`POST watch/settings` | `{"zap": "smart"}`, `"always"` or `"never"`: whether watching changes the TV's channel |
+| `GET watch/channels?bouquet=FILE` | Sections and channels of a list, with what's on now and next, and each one's logo (its address, `picon/…`, or null) |
+| `GET watch/epg?ref=REF` | Name, now and next of one channel |
+| `GET`/`POST settings` | `{"zap": "smart"}`, `"always"` or `"never"`: whether watching changes the TV's channel |
 | `GET watch/log` | What the receiver did for the last channels watched, and what it is: for the Watch page's log |
-| `GET qualities` | Transcoded qualities for the Watch page (`/stream` also takes `q=raw`) |
+| `GET watch/qualities` | Transcoded qualities for the Watch page (`/stream` also takes `q=raw`) |
 | `GET profiles` | The IPTV profiles, the lists and qualities to choose from, the server address for the apps |
 | `POST profiles` | `{"original":null, "username":"salon", "password":"…", "bouquets":["userbouquet.x.tv"], "qualities":["raw"]}` adds a profile (`original`: the username of one to change or rename). Returns all profiles |
 | `POST profiles/delete` | `{"username":"salon"}` |
@@ -319,7 +319,7 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 | `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
 | `POST login` | `{"password": "…"}` root's; sets the login cookie (30 days; a user's, a year after its last use). Open without a login |
-| `GET session` | `{"logged_in", "login_needed", "api_version", "capabilities"}` for this browser (and `user`, for one who only watches). Open without a login. `api_version` (1) goes up only when an app made for the one before would no longer work. `capabilities`, what an app can count on: `epg` (`GET epg`), `iptv` (`/iptv/`), `log` (`GET watch/log`, not for those who only watch), `logos` (`/picon/`), `transcoding` (qualities other than `raw`), `users` (`POST login` with a `username`). Without these two: BoxDeck 1.3.2 or older |
+| `GET session` | `{"logged_in", "login_needed", "api_version", "capabilities"}` for this browser (and `user`, for one who only watches). Open without a login. `api_version` (2) goes up only when an app made for the one before would no longer work. `capabilities`, what an app can count on: `epg` (`GET watch/epg`), `iptv` (`/iptv/`), `log` (`GET watch/log`, not for those who only watch), `logos` (`/picon/`), `transcoding` (qualities other than `raw`), `users` (`POST login` with a `username`). Without these two: BoxDeck 1.3.2 or older |
 | `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
 | `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |

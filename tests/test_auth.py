@@ -230,7 +230,7 @@ class Logins(Base):
 
     def test_session_endpoint(self):
         code, data, _ = self.api("GET", "session", client=OUTSIDE, secure=True)
-        api = {"api_version": 1, "api_version_min": 1, "capabilities": ["epg", "iptv", "log", "logos", "transcoding", "users"]}  # not the plugin's version
+        api = {"api_version": 2, "api_version_min": 2, "capabilities": ["epg", "iptv", "log", "logos", "transcoding", "users"]}  # not the plugin's version
         self.assertEqual((code, data), (200, dict(api, logged_in=False, login_needed=True)))
         self.assertEqual(self.api("GET", "session")[1], dict(api, logged_in=False, login_needed=False))
 

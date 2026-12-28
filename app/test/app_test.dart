@@ -31,7 +31,7 @@ class Server {
   int streams = 0;
 
   /// What /api/session says.
-  Map<String, Object?> session = {'logged_in': false, 'login_needed': false, 'api_version': 1, 'capabilities': ['epg', 'log', 'logos', 'transcoding']};
+  Map<String, Object?> session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': ['epg', 'log', 'logos', 'transcoding']};
   final asked = <String>[];
   Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
 
@@ -41,9 +41,9 @@ class Server {
       asked.add(r.uri.path);
       final json = switch (r.uri.path) {
         '/api/session' => session,
-        '/api/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
-        '/api/lists' => {'lists': [{'id': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
-        '/api/channels' => {
+        '/api/watch/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
+        '/api/watch/lists' => {'lists': [{'id': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
+        '/api/watch/channels' => {
             'items': [
               {'type': 'section', 'name': '-- Empty --'},
               {'type': 'section', 'name': '-- All --'},
@@ -52,7 +52,7 @@ class Server {
               {'type': 'channel', 'ref': '1:0:1:3:2:3:4:0:0:0:', 'name': 'Gone', 'available': false},
             ]
           },
-        '/api/epg' => {'now': null, 'next': null},
+        '/api/watch/epg' => {'now': null, 'next': null},
         _ => null,
       };
       if (json != null) {
@@ -255,7 +255,7 @@ void main() {
         type(none);
         await watch.goToNumber();
       }
-      expect((watch.list, watch.current?.name, box.asked.contains('/api/channels')), ('b.tv', 'Two', false));
+      expect((watch.list, watch.current?.name, box.asked.contains('/api/watch/channels')), ('b.tv', 'Two', false));
       type('1');
       final going = watch.goToNumber();
       watch.play(watch.playable.first); // chosen meanwhile: it stays
@@ -282,7 +282,7 @@ void main() {
       box.stream = send;
       await watch.start();
       watch.play(channel('One'));
-      await until(() => box.asked.contains('/api/epg'));
+      await until(() => box.asked.contains('/api/watch/epg'));
       expect(watch.choosesQuality, true);
       await watch.api.watchLog();
       expect(box.asked, contains('/api/watch/log'));
@@ -291,12 +291,12 @@ void main() {
     test('what a server can not do is not asked for', () async {
       box
         ..stream = send
-        ..session = {'logged_in': false, 'login_needed': false, 'api_version': 1, 'capabilities': <String>['new']};
+        ..session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': <String>['new']};
       await watch.start();
       watch.play(channel('One'));
       await until(() => watch.phase == Phase.playing);
       expect(await watch.api.watchLog(), [contains('none')]);
-      expect(box.asked, isNot(anyOf(contains('/api/epg'), contains('/api/watch/log'))));
+      expect(box.asked, isNot(anyOf(contains('/api/watch/epg'), contains('/api/watch/log'))));
       final kids = BoxDeckApi(box.base, user: 'kids');
       addTearDown(kids.close);
       await expectLater(kids.loginNeeded(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('no users'))));
@@ -305,20 +305,20 @@ void main() {
     test('a newer server that still accepts this app is watched', () async {
       box
         ..stream = send
-        ..session = {'logged_in': false, 'login_needed': false, 'api_version': 3, 'api_version_min': 1, 'capabilities': <String>[]};
+        ..session = {'logged_in': false, 'login_needed': false, 'api_version': 4, 'api_version_min': 1, 'capabilities': <String>[]};
       await watch.start();
       watch.play(channel('One'));
       await until(() => watch.phase == Phase.playing);
     });
 
     test('a newer server that wants a newer app: it says so, and asks nothing more', () async {
-      box.session = {'logged_in': false, 'login_needed': false, 'api_version': 3, 'api_version_min': 2};
+      box.session = {'logged_in': false, 'login_needed': false, 'api_version': 4, 'api_version_min': 3};
       await watch.start();
       expect(watch.trouble, contains('update the app'));
       expect(box.asked, ['/api/session']);
     });
 
-    for (final (name, version, says) in const [('new', 2, 'update the app'), ('old', null, 'too old for this app')]) {
+    for (final (name, version, says) in const [('new', 3, 'update the app'), ('old', 1, 'too old for this app'), ('old to say its version', null, 'too old for this app')]) {
       test('a server too $name for the app: it says so, and asks nothing more', () async {
         box.session = {'logged_in': false, 'login_needed': false, 'api_version': ?version};
         await watch.start();

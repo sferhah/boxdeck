@@ -356,7 +356,7 @@ async function loadBouquet(file) {
   localStorage.setItem('ts.bouquet', file);
   renderBouquets();
   try {
-    const d = await api('channels?bouquet=' + encodeURIComponent(file));
+    const d = await api('watch/channels?bouquet=' + encodeURIComponent(file));
     if (file !== listFile) return;  // another list was chosen meanwhile
     items = d.items; renderList();
     document.getElementById('list').scrollTop = 0;
@@ -375,7 +375,7 @@ function stopPlayer() {
 async function showEpg() {
   if (!current) return;
   try {
-    const d = await api('epg?ref=' + encodeURIComponent(current.ref));
+    const d = await api('watch/epg?ref=' + encodeURIComponent(current.ref));
     if (d.name && current.name === current.ref) { current.name = d.name; document.getElementById('ch-name').textContent = isolate(d.name); }
     document.getElementById('ch-now').textContent = d.now ? T`Now ${hm(d.now.begin)}–${hm(d.now.begin + d.now.duration)}  ${d.now.title}` : T`No programme information`;
     document.getElementById('ch-next').textContent = d.next ? T`Next ${hm(d.next.begin)}  ${d.next.title}` : '';
@@ -556,7 +556,7 @@ async function goNumber() {
   if (!it) for (const b of bouquets) {
     if (b.file === listFile || !b.numbers || n < b.numbers[0] || n > b.numbers[1]) continue;
     let d;
-    try { d = await api('channels?bouquet=' + encodeURIComponent(b.file)); } catch (e) { return; }
+    try { d = await api('watch/channels?bouquet=' + encodeURIComponent(b.file)); } catch (e) { return; }
     if (mine !== asked) return;  // something else was chosen meanwhile
     if (!(it = find(d.items))) continue;
     listFile = b.file; items = d.items;
@@ -585,13 +585,13 @@ document.addEventListener('keydown', e => {
   const n = ok[(i + (e.key === 'ArrowDown' ? 1 : -1) + ok.length) % ok.length];
   if (n) { e.preventDefault(); play(n); }
 });
-setInterval(() => { const f = listFile; if (f) api('channels?bouquet=' + encodeURIComponent(f)).then(d => { if (f === listFile) { items = d.items; renderList(); } }).catch(() => {}); }, 120000);
+setInterval(() => { const f = listFile; if (f) api('watch/channels?bouquet=' + encodeURIComponent(f)).then(d => { if (f === listFile) { items = d.items; renderList(); } }).catch(() => {}); }, 120000);
 
 translatePage();
 document.title = T`Watch` + ' — BoxDeck';
 (async () => {
   try {
-    const { qualities: qs, original: asBroadcast } = await api('qualities');
+    const { qualities: qs, original: asBroadcast } = await api('watch/qualities');
     const qsel = document.getElementById('quality');
     for (const q of qs) qsel.append(new Option(tr(q.label), q.id));
     if (asBroadcast) qsel.prepend(new Option(T`Original`, 'raw'));

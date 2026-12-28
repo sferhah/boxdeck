@@ -21,8 +21,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-API_VERSION = 1
-API_VERSION_MIN = 1  # the oldest an app may be made for
+API_VERSION = 2
+API_VERSION_MIN = 2  # the oldest an app may be made for
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 QUALITIES = [{"id": "hd", "label": "HD 720p"}, {"id": "low", "label": "Low 360p"}]  # the picture is the same
 AHEAD = 3  # seconds of stream sent at once, then as time passes
@@ -362,11 +362,11 @@ class Handler(BaseHTTPRequestHandler):
         if method != "GET":
             raise Refused(400, "No such endpoint")
         lists = server.lists(user)
-        if path == "lists":
+        if path == "watch/lists":
             return self._json({"lists": [{"id": k, "name": name, "channels": len(channels), "icon": "web" if k == "iptv" else "satellite",
                                              "numbers": [channels[0].number, channels[-1].number]}
                                             for k, (name, channels) in lists.items()]})
-        if path == "channels":
+        if path == "watch/channels":
             if query.get("list") not in lists:
                 raise Refused(400, "Unknown list")
             title, channels = lists[query["list"]]
@@ -379,10 +379,10 @@ class Handler(BaseHTTPRequestHandler):
                     item.update(now=programme(c), next=programme(c, 1))
                 items.append(item)
             return self._json({"items": items})
-        if path == "epg" and "epg" in server.can:
+        if path == "watch/epg" and "epg" in server.can:
             channel = CHANNELS.get(query.get("ref", ""))
             return self._json({"now": programme(channel) if channel else None, "next": programme(channel, 1) if channel else None})
-        if path == "qualities":
+        if path == "watch/qualities":
             return self._json({"qualities": QUALITIES if "transcoding" in server.can else [], "original": True})
         if path == "watch/log" and "log" in server.can:
             if user:

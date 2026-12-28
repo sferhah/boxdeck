@@ -442,7 +442,7 @@ class ZapSetting(unittest.TestCase):
         self.addCleanup(self.box.close)
 
     def ask(self, method, **body):
-        return web.Api().dispatch(core.controller(), method, "watch/settings", body)
+        return web.Api().dispatch(core.controller(), method, "settings", body)
 
     def test_smart_unless_chosen_and_kept(self):
         self.assertEqual(self.ask("GET"), {"zap": "smart"})

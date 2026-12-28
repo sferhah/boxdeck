@@ -1154,10 +1154,10 @@ async function copyAddress(id, btn) {
 // Whether watching a channel changes the TV's (watch.py)
 function showZap(d) { for (const r of document.getElementsByName('zap')) r.checked = r.value === d.zap; }
 async function loadZap() {
-  try { showZap(await api('watch/settings')); } catch (e) { showError(e); }
+  try { showZap(await api('settings')); } catch (e) { showError(e); }
 }
 async function saveZap(zap) {
-  try { showZap(await api('watch/settings', { zap })); } catch (e) { showError(e); loadZap(); }
+  try { showZap(await api('settings', { zap })); } catch (e) { showError(e); loadZap(); }
 }
 
 // IPTV sources (sources.py): a provider's channels as favourites lists. The address and the login only go to the

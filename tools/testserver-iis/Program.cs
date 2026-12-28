@@ -51,7 +51,7 @@ sealed class Refused(int code, string why) : Exception(why)
 
 sealed class Server
 {
-    const int ApiVersion = 1, ApiVersionMin = 1; // the second: the oldest an app may be made for
+    const int ApiVersion = 2, ApiVersionMin = 2; // the second: the oldest an app may be made for
     const int Ahead = 3; // seconds of stream sent at once, then as time passes
     const int Piece = 2; // seconds in a piece of an HLS stream
     const int MostBody = 1 << 16;
@@ -282,14 +282,14 @@ sealed class Server
         var answer = new JsonObject();
         switch (call)
         {
-            case "GET lists":
+            case "GET watch/lists":
                 answer["lists"] = new JsonArray([.. lists.Select(l => new JsonObject
                 {
                     ["id"] = l.Id, ["name"] = l.Name, ["channels"] = l.Channels.Length, ["icon"] = l.Id == "iptv" ? "web" : "satellite",
                     ["numbers"] = new JsonArray(l.Channels[0].Number, l.Channels[^1].Number),
                 })]);
                 break;
-            case "GET channels":
+            case "GET watch/channels":
                 var list = lists.FirstOrDefault(l => l.Id == context.Request.Query["list"]) ?? throw new Refused(400, "Unknown list");
                 var items = new JsonArray(new JsonObject { ["type"] = "section", ["name"] = list.Name });
                 foreach (var c in list.Channels)
@@ -306,12 +306,12 @@ sealed class Server
                 }
                 answer["items"] = items;
                 break;
-            case "GET epg" when _can.Contains("epg"):
+            case "GET watch/epg" when _can.Contains("epg"):
                 var channel = Channels.GetValueOrDefault(asked);
                 answer["now"] = channel is null ? null : Programme(channel);
                 answer["next"] = channel is null ? null : Programme(channel, 1);
                 break;
-            case "GET qualities":
+            case "GET watch/qualities":
                 answer["qualities"] = new JsonArray([.. qualities.Select(q => new JsonObject { ["id"] = q.Id, ["label"] = q.Label })]);
                 answer["original"] = true;
                 break;

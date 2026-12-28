@@ -21,7 +21,7 @@ from .core import Json, log
 SESSIONS = "/etc/enigma2/boxdeck-viewers.json"
 COOKIE = b"boxdeck_viewer"
 UNUSED_DAYS = 365  # a login ends after that long without being used
-MAY = {b"lists", b"channels", b"epg", b"qualities"}  # of the API, to read
+MAY = {b"lists", b"channels", b"epg", b"qualities"}  # under api/watch/, to read
 Request = Any
 
 
@@ -75,7 +75,7 @@ def profile_of(request: Request) -> xtream.Profile | None:
 def may(path: bytes, request: Request) -> bool:
     """What a viewer may use: path is the first part of the address, as for web.guard()."""
     if path == b"api":
-        return request.method == b"GET" and len(request.postpath) == 1 and request.postpath[0] in MAY
+        return request.method == b"GET" and len(request.postpath) == 2 and request.postpath[0] == b"watch" and request.postpath[1] in MAY
     return path in (b"stream", b"iptv")
 
 

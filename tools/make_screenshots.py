@@ -108,7 +108,7 @@ def port(orbital):
 def answer(path, query):
     """The API's answer to a GET, or None."""
     bouquets = [{"file": f, "name": n, "channels": c, "iptv": c if n == "Music" else 0} for f, n, c in LISTS]
-    if path == "epg":
+    if path == "watch/epg":
         items = [i for i in channels() if i.get("ref") == query.get("ref", [""])[0]]
         return {k: items[0][k] for k in ("name", "now", "next")} if items else {}
     return {
@@ -121,8 +121,8 @@ def answer(path, query):
         "satellites": {"satellites": [{"orbital": o, "name": n} for o, n in SATELLITES.items()]},
         "signal": signal(),
         "bouquets": {"bouquets": bouquets},
-        "channels": {"items": channels()},
-        "qualities": {"qualities": [{"id": "hd", "label": "HD 720p"}, {"id": "sd", "label": "SD 576p"}, {"id": "low", "label": "Low 360p"}]},
+        "watch/channels": {"items": channels()},
+        "watch/qualities": {"qualities": [{"id": "hd", "label": "HD 720p"}, {"id": "sd", "label": "SD 576p"}, {"id": "low", "label": "Low 360p"}]},
         "profiles": {"server": ADDRESS, "bouquets": bouquets, "qualities": ["raw", "hd", "sd", "low"], "profiles": [
             {"username": "livingroom", "password": "example-1", "bouquets": [b[0] for b in LISTS], "qualities": ["raw"]},
             {"username": "tablet", "password": "example-2", "bouquets": ["userbouquet.kids.tv", "userbouquet.films.tv"], "qualities": ["hd", "sd"]},
@@ -130,7 +130,7 @@ def answer(path, query):
         "sources": {"lists": [], "portals": [], "logins": [], "sources": [{"id": "0", "name": "My provider", "kind": "xtream", "server": "tv.example.org", "groups": ["News", "Music"], "channels": 84,
                                  "missing": [], "updated": NOW - 7200, "error": None, "busy": False,
                                  "guide": {"channels": 79, "error": None}, "own_guide": False, "guide_busy": False}]},
-        "watch/settings": {"zap": "smart"},
+        "settings": {"zap": "smart"},
         "softcam": {"current": "None", "softcams": ["None"], "running": [], "missing": []},
         "plugins": {"plugins": [], "backups": [], "backup_dir": "", "restart_needed": False},
     }.get(path)

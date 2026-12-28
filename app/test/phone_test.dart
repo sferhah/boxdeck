@@ -107,7 +107,7 @@ void main() {
 
     await again();
     expect(find.textContaining('Trying again'), findsOneWidget);
-    watch.api.abilities = Abilities({'api_version': 2});
+    watch.api.abilities = Abilities({'api_version': 3});
     await again();
     expect(find.textContaining('Trying again'), findsNothing);
     expect(find.text('Why'), findsWidgets);
