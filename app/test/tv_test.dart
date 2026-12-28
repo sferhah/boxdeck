@@ -478,9 +478,11 @@ void main() {
       expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
       expect(tester.widget<AnimatedOpacity>(find.ancestor(of: find.text(hint), matching: find.byType(AnimatedOpacity)).first).opacity, 1);
     }
-    expect((on(1), tester.testTextInput.isVisible, logins.did), (true, false, 'session '));
+    expect((on(1), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
     await write(1, 'kids');
-    expect((on(2), logins.did), (true, 'session '));
+    expect((on(2), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(EditableText).at(2)).bottom, lessThan(200)); // above the keyboard
     await write(2, 'right');
     expect(logins.did, 'session login kids ');
     await end(tester);

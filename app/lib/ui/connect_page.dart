@@ -245,7 +245,7 @@ class _ConnectPageState extends State<ConnectPage> {
     await _connect(place, _password.text);
   }
 
-  /// On a television, a field was written: the next one, and only the password connects. The address first has to answer.
+  /// On a television, a field was written: the next one is, and only the password connects. The address first has to answer.
   Future<void> _next(TextEditingController text) async {
     final here = FocusManager.instance.primaryFocus;
     setState(() => _writing = null);
@@ -253,7 +253,19 @@ class _ConnectPageState extends State<ConnectPage> {
     if (!_ready) await _ask();
     if (!mounted || !_ready) return;
     WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be used
-      if (mounted && here != null && here.hasPrimaryFocus) here.nextFocus();
+      if (!mounted || here == null || !here.hasPrimaryFocus) return;
+      final (next, focus) = text == _address ? (_user, _userFocus) : (_password, _passwordFocus);
+      focus.requestFocus();
+      _write(next, focus.context!);
+    });
+  }
+
+  /// Opens the keyboard. A television's covers the lower half and doesn't say so (Google TV's gives no height): the field goes to the top.
+  void _write(TextEditingController text, BuildContext field) {
+    _keepCursor(text);
+    setState(() => _writing = text);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (field.mounted) Scrollable.ensureVisible(field, alignment: .1, duration: const Duration(milliseconds: 160));
     });
   }
 
@@ -420,15 +432,7 @@ class _ConnectPageState extends State<ConnectPage> {
   }
 
   Widget _written(BuildContext context, TextEditingController text, Widget field) {
-    // A television's keyboard covers the lower half and doesn't say so (Google TV's gives no height): the field goes to the top.
-    void write() {
-      _keepCursor(text);
-      setState(() => _writing = text);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) Scrollable.ensureVisible(context, alignment: .1, duration: const Duration(milliseconds: 160));
-      });
-    }
-
+    void write() => _write(text, context);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
