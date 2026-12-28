@@ -16,7 +16,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy flatpak xvfb imagemagick dbus-x11 openbox gawk
+          sudo apt-get install -qy flatpak xvfb imagemagick dbus-x11 openbox gawk xdotool
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08 org.freedesktop.Sdk.Extension.llvm21//25.08
@@ -43,8 +43,9 @@ jobs:
           cat > try.sh <<'EOF'
           openbox & sleep 1
           timeout 40 flatpak run io.github.sferhah.boxdeck --server=127.0.0.1 --muted > out/app.log 2>&1 &
-          sleep 20; import -window root out/first.png
-          sleep 8; import -window root out/second.png
+          sleep 12; xdotool search --onlyvisible --name "BoxDeck TV" windowactivate --sync; xdotool key 1; xdotool key Return  # the first channel
+          sleep 9; import -window root out/first.png
+          sleep 5; import -window root out/second.png
           wait %2; echo "app ended with $? (124: still running when stopped)"
           EOF
           xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bash try.sh
