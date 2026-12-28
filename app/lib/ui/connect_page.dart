@@ -234,6 +234,18 @@ class _ConnectPageState extends State<ConnectPage> {
     await _connect(place, _password.text);
   }
 
+  /// On a television, a field was written: the next one, and only the password connects. The address first has to answer.
+  Future<void> _next(TextEditingController text) async {
+    final here = FocusManager.instance.primaryFocus;
+    setState(() => _writing = null);
+    if (text == _password) return _submit();
+    if (!_ready) await _ask();
+    if (!mounted || !_ready) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be used
+      if (mounted && here != null && here.hasPrimaryFocus) here.nextFocus();
+    });
+  }
+
   Future<void> _trust(String fingerprint) async {
     final place = _typed();
     if (place == null) return;
@@ -327,7 +339,8 @@ class _ConnectPageState extends State<ConnectPage> {
           enableSuggestions: false,
           autocorrect: false,
           onChanged: (_) => _edited(text),
-          onSubmitted: (_) => _submit(),
+          onEditingComplete: tv ? text.clearComposing : null, // the remote stays on the field
+          onSubmitted: (_) => tv ? _next(text) : _submit(),
           decoration: InputDecoration(
             labelText: label,
             hintText: hint,

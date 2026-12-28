@@ -43,6 +43,34 @@ class _Watch extends WatchController {
   }
 }
 
+/// Notes what the server is asked.
+class _Asked extends Logins {
+  _Asked(super.settings);
+  String did = '';
+  @override
+  BoxDeckApi api(Place place) => _AskedApi(this, place);
+  @override
+  Future<void> save(Place place, String token) async {}
+}
+
+class _AskedApi extends BoxDeckApi {
+  _AskedApi(this.log, Place place) : super(place.base, user: place.user);
+  final _Asked log;
+  @override
+  Future<Map<String, dynamic>> session() async {
+    log.did += 'session ';
+    return {};
+  }
+
+  @override
+  Future<bool> loginNeeded() async => true;
+  @override
+  Future<void> login(String password) async {
+    log.did += 'login $user ';
+    token = 'x';
+  }
+}
+
 List<Entry> _channels(int count) => [
       const Section('News'),
       for (var i = 1; i <= count; i++) Channel({'ref': '1:0:1:$i:2:3:4:0:0:0:', 'name': 'Channel $i', 'available': true, 'number': i, 'qualities': ['hd', 'sd']}),
@@ -389,6 +417,33 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
       }
     }
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('the first screen: the keyboard\'s OK goes to the next field, the password\'s connects', (tester) async {
+    screen(tester);
+    SharedPreferences.setMockInitialValues({});
+    final logins = _Asked(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pump();
+    bool on(int i) => tester.widgetList<EditableText>(find.byType(EditableText)).elementAt(i).focusNode.hasFocus;
+    Future<void> write(int i, String text) async {
+      await press(tester, LogicalKeyboardKey.select);
+      expect(tester.testTextInput.isVisible, true);
+      await tester.enterText(find.byType(EditableText).at(i), text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await write(0, 'a b');
+    expect((on(0), tester.testTextInput.isVisible), (true, false)); // to correct it
+    await write(0, '192.168.1.20');
+    expect((on(1), tester.testTextInput.isVisible, logins.did), (true, false, 'session '));
+    await write(1, 'kids');
+    expect((on(2), logins.did), (true, 'session '));
+    await write(2, 'right');
+    expect(logins.did, 'session login kids ');
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
