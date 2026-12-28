@@ -252,6 +252,11 @@ class PageScreens(unittest.TestCase):
         self.assertRegex(self.text, r'<a href="watch"[^>]* target="boxdeck-watch"')
         self.assertRegex(self.text, r'<a href="remote"[^>]* target="boxdeck-remote"')
 
+    def test_a_profiles_password_waits_for_its_eye(self):
+        self.assertIn("...hiddenPassword(p)", self.text)
+        self.assertNotIn("el('code', {}, p.password)", self.text)
+        self.assertIn("shown ? p.password : '••••••••'", self.text)
+
     def test_every_menu_link_has_a_screen_and_every_screen_a_link(self):
         linked = [s for s, _ in self.page.links]
         self.assertEqual(len(linked), len(set(linked)))

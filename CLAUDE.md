@@ -80,7 +80,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   `fmtNumber()`/`fmtSize()` for numbers and sizes, `LOCALE` for dates (never `toFixed` + a unit). In `plugin.py`: `_()`.
   After changing any text, run `python tools/i18n.py` and complete every language of `lang/`: a test fails otherwise
   (`$env:BOXDECK_WAITING='kab'` lets Kabyle wait, to try a change on the box; not for a release). Spanish, Italian,
-  Polish, Dutch, Turkish and Russian (asked for on 2026-12-24) are written by Claude, checked by nobody yet. French, German
+  Polish, Dutch, Turkish and Russian (asked for on 2026-12-24), Hungarian, Portuguese (Portugal's), Greek, Czech and Slovak
+  (2026-12-28) are written by Claude, checked by nobody yet. French, German
   and Arabic are written by Claude and checked by the user; Kabyle (`kab`) comes from the user (first version
   2026-12-24, made with Gemini), never from Claude: give them the new texts to translate.
   The menu lists the files of `lang/` whose `"name"` is filled in (`i18n.names()`, `/lang/list`): an unfinished one stays out.

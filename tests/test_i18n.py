@@ -52,7 +52,8 @@ class Catalogues(unittest.TestCase):
 
     def test_the_menu_offers_the_files_that_have_a_name(self):
         self.assertEqual(i18n.names(), {**i18n.names(), "de": "Deutsch", "fr": "Français", "kab": "Taqbaylit", "ar": "العربية", "es": "Español",
-                                          "it": "Italiano", "nl": "Nederlands", "pl": "Polski", "ru": "Русский", "tr": "Türkçe"})
+                                          "it": "Italiano", "nl": "Nederlands", "pl": "Polski", "ru": "Русский", "tr": "Türkçe",
+                                          "cs": "Čeština", "el": "Ελληνικά", "hu": "Magyar", "pt": "Português", "sk": "Slovenčina"})
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(i18n, "LANG_DIR", folder):
             for name, content in (("it", '\ufeff{"name": "Italiano", "page": {}, "box": {}}'), ("kab", '{"name": "", "page": {}, "box": {}}'),
                                   ("xx", "{broken"), ("yy", '{"name": "No texts"}'), ("zz", "[]")):

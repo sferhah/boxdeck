@@ -103,6 +103,8 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   button.copy { background:transparent; border-color:transparent; color:var(--accent); padding:4px 6px; line-height:0; }
   button.copy:hover { border-color:var(--accent); }
   button.copy svg { width:18px; height:18px; }
+  code.secret { display:inline-block; min-width:12ch; }
+  code.secret + button.copy { margin:-6px 0; vertical-align:middle; }  /* the row stays as high, its texts on one line */
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:8px 0; }
   [hidden] { display:none !important; }
   label { display:inline-flex; gap:6px; align-items:center; }
@@ -1020,7 +1022,7 @@ function signalChart(sat, xs, now) {
 // one profile at a time; Save sends it whole, the receiver checks it and answers with every profile.
 const QUALITY_LABELS = { raw: T`Original (as broadcast, best quality)`, hd: T`Transcoded HD 720p`, sd: T`Transcoded SD 576p`, low: T`Transcoded low 360p` };
 const QUALITY_SHORT = { raw: T`Original`, hd: 'HD', sd: 'SD', low: T`Low` };
-let xt = { profiles: [], bouquets: [], qualities: [], server: '', editing: undefined, open: new Set() };
+let xt = { profiles: [], bouquets: [], qualities: [], server: '', editing: undefined, open: new Set(), shown: new Set() };
 function copyButton(id) {
   const b = el('button', { class: 'copy', title: T`Copy`, 'aria-label': T`Copy` });
   b.onclick = () => copyAddress(id, b);
@@ -1042,7 +1044,7 @@ function renderProfiles() {
   tb.replaceChildren(...xt.profiles.flatMap((p, i) => {
     const lists = p.bouquets.map(f => isolate(names[f] || f));
     const open = xt.open.has(p.username);
-    const row = el('tr', {}, el('td', {}, el('b', {}, p.username)), el('td', {}, el('code', {}, p.password)),
+    const row = el('tr', {}, el('td', {}, el('b', {}, p.username)), el('td', { class: 'nowrap' }, ...hiddenPassword(p)),
       el('td', { title: lists.join('\n') }, lists.length <= 3 ? lists.join(', ') : T`${lists.slice(0, 3).join(', ')} and ${lists.length - 3} more`),
       el('td', {}, p.qualities.map(q => QUALITY_SHORT[q] || q).join(', ')),
       el('td', { class: 'nowrap' }, el('button', { class: 'secondary', onclick: () => editProfile(p) }, T`Edit`), ' ',
@@ -1057,6 +1059,20 @@ function renderProfiles() {
       line(T`Playlist`, 'xt-m3u-' + i, `${xt.server}/get.php?${auth}&type=m3u_plus&output=ts`),
       line(T`TV guide`, 'xt-epg-' + i, `${xt.server}/xmltv.php?${auth}`)))];
   }));
+}
+// A profile's password as dots (always as many: its length stays hidden too), and the eye that shows it
+function hiddenPassword(p) {
+  const text = el('code', { class: 'secret' }), eye = el('button', { class: 'copy' });
+  const draw = () => {
+    const shown = xt.shown.has(p.username);
+    text.textContent = shown ? p.password : '••••••••';
+    eye.innerHTML = shown ? EYE_OFF_ICON : EYE_ICON;
+    eye.title = shown ? T`Hide the password` : T`Show the password`;
+    eye.setAttribute('aria-label', eye.title);
+  };
+  eye.onclick = () => { if (!xt.shown.delete(p.username)) xt.shown.add(p.username); draw(); };
+  draw();
+  return [text, ' ', eye];
 }
 function toggleAddresses(name) { if (!xt.open.delete(name)) xt.open.add(name); renderProfiles(); }
 function editProfile(p) {
@@ -1111,6 +1127,8 @@ async function deleteProfile(p) {
   } catch (e) { showError(e, 'iptv'); }
 }
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const EYE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>';
 const DONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>';
 // navigator.clipboard only exists on HTTPS or localhost pages; this page is plain HTTP on the LAN,
 // so fall back to the older copy command, which still works there.
