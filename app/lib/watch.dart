@@ -16,7 +16,7 @@ import 'trace.dart';
 enum Phase { idle, tuning, playing, reconnecting, failed }
 
 class WatchController extends ChangeNotifier {
-  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5)})
+  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5)})
       : relay = StreamRelay(api) {
     engine.onEnded = _ended;
     relay.onRefused = (play, status, said) {
@@ -56,6 +56,12 @@ class WatchController extends ChangeNotifier {
   /// connection helps, waiting doesn't. Only for the first tries: the last one has all of [tooSlow], for a slow device.
   final Duration stuck;
   static const enough = 2000; // ms
+
+  /// The sound goes on and no new picture came for this long: what makes the pictures is stuck (some devices' own chips, with some
+  /// channels). The processor makes them from then on.
+  final Duration frozen;
+  int? _pictures;
+  final Stopwatch _sincePicture = Stopwatch();
 
   List<ChannelList> lists = [];
   List<Quality> qualities = [];
@@ -453,13 +459,22 @@ class WatchController extends ChangeNotifier {
       _lost(_notStarting, soon: true);
     }
     if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
+    final pictures = engine.pictures;
+    if (phase != Phase.playing || pictures == null || pictures != _pictures || _sinceMove.elapsed > const Duration(seconds: 1)) {
+      _pictures = pictures;
+      _sincePicture
+        ..reset()
+        ..start();
+    } else if (_sincePicture.elapsed > frozen && engine.leaveChip()) {
+      _lost(null);
+    }
   }
 
   /// The stream is gone. A channel that has played comes back by itself, however long it takes; one that never
   /// did is tried [tries] times, so it doesn't hold the tuner for nothing. [soon]: nothing to wait for before the next try.
-  void _lost(String why, {bool soon = false}) {
+  void _lost(String? why, {bool soon = false}) {
     if (!_sinceStart.isRunning) return;
-    trace('lost: $why; ${engine.state}');
+    trace('lost: ${why ?? 'the picture'}; ${engine.state}');
     _stopStream();
     final play = _play;
     reason = why;

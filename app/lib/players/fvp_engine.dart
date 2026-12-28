@@ -6,6 +6,7 @@ import 'package:fvp/mdk.dart' as mdk;
 
 import '../trace.dart';
 import 'engine.dart';
+import 'mdk_native.dart';
 
 /// fvp (libmdk). Each stream gets its own player: nothing late from the one before can reach it.
 class FvpEngine extends PlayerEngine {
@@ -26,8 +27,10 @@ class FvpEngine extends PlayerEngine {
   /// --deinterlace: it takes more than one processor core. README, "Interlaced channels", says what was tried.
   static bool deinterlace = false;
 
+  static const _processor = ['FFmpeg', 'dav1d'];
+
   /// What [deinterlace] needs: with MFT the teeth stay, and pictures left in the graphics card's memory come out black.
-  static const deinterlacingDecoders = ['FFmpeg', 'dav1d'];
+  static const deinterlacingDecoders = _processor;
 
   FvpEngine() {
     // the library's own words: which decoder, the graphics card, the sound device
@@ -39,6 +42,31 @@ class FvpEngine extends PlayerEngine {
   final ValueNotifier<mdk.Player?> _player = ValueNotifier(null);
   double _volume = 1;
 
+  static final _android = defaultTargetPlatform == TargetPlatform.android;
+  PictureCount? _count;
+
+  /// The kinds of picture this device's own chip got stuck on, until the app is closed: each time costs some seconds, and leaves a
+  /// player behind that can't be stopped.
+  final _stuckOn = <String>{};
+  bool _processorNext = false, _byProcessor = false;
+
+  static String? _kind(mdk.Player p) {
+    final v = p.mediaInfo.video?.firstOrNull?.codec;
+    return v == null || v.width <= 0 ? null : '${v.codec} ${v.width}x${v.height}';
+  }
+
+  @override
+  bool leaveChip() {
+    final p = _player.value;
+    if (p == null || _byProcessor) return false;
+    final kind = _kind(p);
+    if (kind != null) _stuckOn.add(kind);
+    trace('fvp ${p.hashCode}: stuck on $kind, the processor makes these pictures from now on');
+    return _processorNext = true;
+  }
+
+  bool _hasPictures = false;
+
   @override
   Future<void> open(String url) async {
     await stop();
@@ -47,7 +75,10 @@ class FvpEngine extends PlayerEngine {
     bool current() => _player.value == p;
     if (sound.isNotEmpty) p.audioBackends = sound;
     p.volume = _volume;
-    p.videoDecoders = decoders;
+    _byProcessor = _processorNext;
+    _processorNext = false;
+    p.videoDecoders = _byProcessor ? _processor : decoders;
+    if (_android) _count = PictureCount(p.nativeHandle);
     // a live stream: little is read before it starts, and up to 8 s are kept. On Linux a bit more: a receiver's converted stream starts
     // with sound alone, and VAAPI gives up if it is opened before the picture's size is known (MFT, first on Windows, doesn't)
     p.setProperty('avformat.analyzeduration', defaultTargetPlatform == TargetPlatform.linux ? '3000000' : '1000000');
@@ -65,6 +96,14 @@ class FvpEngine extends PlayerEngine {
     trace('fvp ${p.hashCode}: prepared, $result');
     if (!current()) return;
     if (result < 0) return onEnded?.call();
+    if (!_byProcessor && _stuckOn.isNotEmpty) {
+      final kind = _kind(p);
+      if (kind == null || _stuckOn.contains(kind)) { // before it plays: the chip isn't stuck yet
+        trace('fvp ${p.hashCode}: $kind, by the processor');
+        _byProcessor = true;
+        p.videoDecoders = _processor;
+      }
+    }
     // once its first picture is ready the library pauses, now and then after being told to play: nobody pauses here
     p.onStateChanged.listen((s) {
       if (!current() || s.newValue != mdk.PlaybackState.paused) return;
@@ -75,7 +114,9 @@ class FvpEngine extends PlayerEngine {
     unawaited(p.updateTexture());
     unawaited(p.textureSize.then((size) {
       trace('fvp ${p.hashCode}: picture ${size?.width}x${size?.height}');
-      if (current()) picture.value = size;
+      if (!current()) return;
+      picture.value = size;
+      _hasPictures = p.mediaInfo.video?.isNotEmpty ?? false;
     }));
   }
 
@@ -83,11 +124,25 @@ class FvpEngine extends PlayerEngine {
   Future<void> stop() async {
     final p = _player.value;
     if (p == null) return;
-    _player.value = null;
+    final count = _count;
+    _player.value = _count = null;
+    _hasPictures = false;
     picture.value = null;
-    p.state = mdk.PlaybackState.stopped;
+    if (!_android) {
+      p.state = mdk.PlaybackState.stopped;
+      return _dispose(p, count);
+    }
+    final stopped = stopElsewhere(p.nativeHandle).then((_) => _dispose(p, count));
+    // one that is stuck is left behind: the next channel doesn't wait for it
+    await stopped.timeout(_patience, onTimeout: () => trace('fvp ${p.hashCode}: does not stop, left behind'));
+  }
+
+  static const _patience = Duration(seconds: 2);
+
+  static Future<void> _dispose(mdk.Player p, PictureCount? count) async {
     trace('fvp ${p.hashCode}: stopped');
     await p.disposeAsync();
+    count?.close();
     trace('fvp ${p.hashCode}: disposed');
   }
 
@@ -97,10 +152,13 @@ class FvpEngine extends PlayerEngine {
     if (p == null) return 'no player';
     final m = p.mediaInfo;
     final size = picture.value;
-    return 'at ${p.position} ms, ${p.buffered()} ms ahead, ${p.state.name}, ${p.mediaStatus}, '
+    return 'at ${p.position} ms, ${p.buffered()} ms ahead, ${pictures ?? '?'} pictures, ${p.state.name}, ${p.mediaStatus}, '
         'video ${m.video?.map((v) => '${v.codec.codec} ${v.codec.width}x${v.codec.height}').join('+') ?? 'none'}, '
         'audio ${m.audio?.map((a) => a.codec.codec).join('+') ?? 'none'}, texture ${p.textureId.value}, picture ${size == null ? 'none' : '${size.width.round()}x${size.height.round()}'}';
   }
+
+  @override
+  int? get pictures => _hasPictures ? _count?.count : null;
 
   @override
   int get position => _player.value?.position ?? 0;

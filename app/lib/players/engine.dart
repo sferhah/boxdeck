@@ -23,6 +23,12 @@ abstract class PlayerEngine {
   /// How much is received and not played yet, in milliseconds.
   int get ahead => 0;
 
+  /// How many pictures it has decoded; null if it can't tell, or if there are none to show (a radio).
+  int? get pictures => null;
+
+  /// What makes the pictures is stuck: from the next [open] on, the processor makes those of this kind. False if it did already.
+  bool leaveChip() => false;
+
   /// How the player is doing, for the log.
   String get state => 'at $position ms';
 

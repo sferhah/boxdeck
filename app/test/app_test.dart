@@ -73,6 +73,9 @@ class FakeEngine extends PlayerEngine {
   /// How many of the next openings receive everything and never start.
   int stuck = 0;
   bool _stuck = false;
+
+  /// The sound goes on without the pictures, unless the processor makes them ([always]: even then).
+  bool frozen = false, always = false, processor = false;
   HttpClient? _client;
   int _position = 0;
 
@@ -104,6 +107,10 @@ class FakeEngine extends PlayerEngine {
 
   @override
   int get position => _stuck ? (_position > 0 ? 27 : 0) : _position;
+  @override
+  int? get pictures => frozen && (always || !processor) ? 20 : _position;
+  @override
+  bool leaveChip() => !processor && (processor = true);
   @override
   int get ahead => _stuck ? _position : 0;
   @override
@@ -205,7 +212,7 @@ void main() {
       box = Server();
       await box.start();
       engine = FakeEngine();
-      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100), stuck: const Duration(milliseconds: 500));
+      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100), stuck: const Duration(milliseconds: 500), frozen: const Duration(seconds: 1));
     });
     tearDown(() async {
       watch.dispose();
@@ -426,6 +433,29 @@ void main() {
       await until(() => box.streams == 3);
       await Future<void>.delayed(const Duration(seconds: 3));
       expect((box.streams, watch.phase), (3, Phase.tuning));
+    });
+
+    test('the picture stops and the sound goes on: started again, and the processor makes the pictures', () async {
+      box.stream = send;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      await Future<void>.delayed(const Duration(milliseconds: 1600)); // all is well: left alone
+      expect((engine.opened, engine.processor), (1, false));
+      engine.frozen = true;
+      await until(() => watch.phase == Phase.reconnecting);
+      await until(() => watch.phase == Phase.playing);
+      await Future<void>.delayed(const Duration(milliseconds: 1600));
+      expect((engine.opened, engine.processor, watch.phase), (2, true, Phase.playing));
+    });
+    test('a picture that stays stuck even then is left as it is: the sound is worth keeping', () async {
+      box.stream = send;
+      engine.frozen = engine.always = true;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => engine.opened == 2 && watch.phase == Phase.playing);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect((engine.opened, watch.phase), (2, Phase.playing));
     });
 
     test('in the background nothing is asked for; it comes back with the same channel', () async {
