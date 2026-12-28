@@ -233,14 +233,21 @@ void main() {
   testWidgets('back from the settings, the list one was on is still in view', (tester) async {
     await show(tester);
     watch.lists = [for (var i = 1; i <= 30; i++) ChannelList({'id': '$i.tv', 'name': 'List $i', 'channels': 3})];
-    for (final back in [LogicalKeyboardKey.escape, LogicalKeyboardKey.arrowRight]) {
+    for (final back in [LogicalKeyboardKey.escape, LogicalKeyboardKey.backspace, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft, null]) {
       await press(tester, LogicalKeyboardKey.select);
       await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.arrowDown, 20);
       await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.select);
       expect(find.text('List 21'), findsNothing);
-      await press(tester, back);
+      if (back == null) { // the remote's own
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump();
+      } else {
+        await press(tester, back);
+      }
+      expect((lit(tester), find.text('Press Back again to leave').evaluate().length), (false, 0), reason: '$back');
       expect(tester.getCenter(find.text('List 21')).dy, inInclusiveRange(100, 440), reason: '$back');
       await press(tester, LogicalKeyboardKey.contextMenu); // full screen
     }

@@ -256,8 +256,8 @@ class _TvPageState extends State<TvPage> {
       if (!again) watch.type(digit);
     } else if (watch.typed.isNotEmpty && _ok.contains(key)) {
       if (!again) unawaited(watch.goToNumber());
-    } else if (key == LogicalKeyboardKey.escape) {
-      _back(); // on a computer
+    } else if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.backspace) {
+      if (!again) _back(); // with a keyboard
     } else if (_ok.contains(key)) {
       if (again) return KeyEventResult.handled; // held down since the screen before
       if (_open != null) {
@@ -281,6 +281,8 @@ class _TvPageState extends State<TvPage> {
         _show(_Column.channels);
       } else if (_open == _Column.channels) {
         _show(watch.lists.isEmpty ? _Column.gear : _Column.lists);
+      } else if (_open == _Column.settings) {
+        _toLists();
       } else if (_open == _Column.lists && !again) {
         setState(() => _open = _Column.gear); // held down, it stays in the lists
       }

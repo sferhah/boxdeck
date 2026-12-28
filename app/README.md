@@ -42,7 +42,7 @@ It starts in the lists, over the last channel's picture:
 | 0 to 9 | The channel with that number, after a short pause or with OK; Back forgets it | The same |
 | Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |
 
-The quality, another user or server, and the log are in the settings: the button above the lists, left of them, then OK. Up and down in the
+The quality, another user or server, and the log are in the settings: the button above the lists, left of them, then OK; Back, left or right leaves them. Up and down in the
 lists never lead there, so nobody gets in by accident. On a computer or a phone they are under the lists.
 
 With BoxDeck, a user is one of its IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
