@@ -1,0 +1,52 @@
+# BoxDeck TV for ARM computers (Raspberry Pi), which can't be built on an Intel or AMD one. Started by hand; it publishes nothing:
+# it gives the file, and a picture of the app playing the made-up channels of tools/testserver.py.
+name: BoxDeck TV, Linux ARM
+on:
+  workflow_dispatch:
+  push:
+    branches: [try-arm64]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy flatpak xvfb imagemagick dbus-x11 openbox
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08 org.freedesktop.Sdk.Extension.llvm21//25.08
+      - name: Build
+        run: dbus-run-session -- bash packaging/flatpak/build.sh
+      - name: File
+        run: |
+          cd ~/boxdeck-build
+          flatpak build-export repo package/build
+          flatpak build-bundle --arch=aarch64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV-arm64.flatpak io.github.sferhah.boxdeck
+          file package/build/files/lib/boxdeck-tv/boxdeck-tv package/build/files/lib/boxdeck-tv/lib/*.so*
+          sha256sum BoxDeck-TV-arm64.flatpak
+      - name: Try it
+        run: |
+          mkdir -p out && cp ~/boxdeck-build/BoxDeck-TV-arm64.flatpak out/
+          flatpak uninstall --user -y --noninteractive io.github.sferhah.boxdeck
+          flatpak install --user -y --noninteractive out/BoxDeck-TV-arm64.flatpak
+          python3 tools/testserver.py > out/server.log 2>&1 &
+          cat > try.sh <<'EOF'
+          openbox & sleep 1
+          timeout 40 flatpak run io.github.sferhah.boxdeck --server=127.0.0.1 --muted > out/app.log 2>&1 &
+          sleep 20; import -window root out/first.png
+          sleep 8; import -window root out/second.png
+          wait %2; echo "app ended with $? (124: still running when stopped)"
+          EOF
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bash try.sh
+          cat out/app.log out/server.log
+          grep -q "GET /stream" out/server.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boxdeck-tv-arm64
+          path: out/
