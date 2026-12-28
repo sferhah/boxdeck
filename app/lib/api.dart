@@ -10,6 +10,7 @@ import 'package:crypto/crypto.dart';
 
 import 'i18n.dart';
 import 'models.dart';
+import 'trace.dart';
 
 /// What went wrong, in words for the person watching. status: the HTTP code, 0 if the server didn't answer.
 class ApiError implements Exception {
@@ -49,6 +50,11 @@ Uri? parseAddress(String typed) {
   return Uri(scheme: u.scheme, host: u.host, port: given ? u.port : usual, path: '$folder/');
 }
 
+/// Where the same server may be too: on the internet, its router may forward the web's own port (443) and not the usual one.
+/// Null for any other address: a port that was typed is the only one.
+Uri? otherAddress(Uri base) =>
+    base.isScheme('https') && base.port == 8443 && base.path == '/' && !isAtHome(base.host) ? base.replace(port: 443) : null;
+
 /// An address only a home network (or a VPN into it) has: a private one, or a local name. As the plugin's `auth.py`.
 bool isAtHome(String host) {
   final address = InternetAddress.tryParse(host);
@@ -69,7 +75,22 @@ String fingerprint(X509Certificate c) =>
 
 class BoxDeckApi {
   /// [user]: who only watches, '' for everything. [token]: their login, the cookies the server gave. [trusted]: the fingerprint of a certificate the person accepted.
-  BoxDeckApi(this.base, {this.user = '', this.token, this.trusted}) {
+  /// [other]: where the server may be too, [otherAddress] if it isn't given.
+  BoxDeckApi(Uri base, {this.user = '', this.token, this.trusted, Uri? other})
+      : _base = base,
+        _addresses = [base, ?other ?? otherAddress(base)] {
+    _checkCertificates();
+  }
+
+  /// To see who answers at this very address, without a login.
+  BoxDeckApi._at(Uri base, this.trusted)
+      : _base = base,
+        _addresses = [base],
+        user = '' {
+    _checkCertificates();
+  }
+
+  void _checkCertificates() {
     client.badCertificateCallback = (certificate, _, _) {
       final print = fingerprint(certificate);
       if (print == trusted) return true;
@@ -83,7 +104,12 @@ class BoxDeckApi {
         for (final (i, l) in PlatformDispatcher.instance.locales.take(9).indexed) i == 0 ? l.toLanguageTag() : '${l.toLanguageTag()};q=0.${10 - i}',
       ].join(', ');
 
-  final Uri base;
+  /// Where the server is: the one of its [_addresses] that answered last.
+  Uri get base => _base;
+  Uri _base;
+  final List<Uri> _addresses;
+  Future<void>? _finding;
+  List<BoxDeckApi> _asking = const [];
   final String user;
   String? token;
   final String? trusted;
@@ -99,13 +125,57 @@ class BoxDeckApi {
   /// A request to the server, with the login. Only to the server: a playlist's address could lead elsewhere, or to
   /// something else of the same site.
   Future<HttpClientRequest> open(String path, {String method = 'GET'}) async {
+    if (_addresses.length > 1) await (_finding ??= _find());
     final url = base.resolve(path);
     if (url.origin != base.origin || !url.path.startsWith(base.path)) throw ApiError('Not an address of the server: ${url.host}');
-    final request = await client.openUrl(method, url);
+    final HttpClientRequest request;
+    try {
+      request = await client.openUrl(method, url);
+    } on IOException {
+      _finding = null; // it may answer at its other address now
+      rethrow;
+    }
     final login = token, spoken = languages;
     if (spoken.isNotEmpty) request.headers.set(HttpHeaders.acceptLanguageHeader, spoken);
     if (login != null) request.headers.set(HttpHeaders.cookieHeader, login);
     return request;
+  }
+
+  /// Asks all its addresses at once, and keeps the first where a server for this app answers. Nothing of the login is sent
+  /// before that: something else may be at one of them.
+  Future<void> _find() async {
+    final asking = _asking = [for (final a in _addresses) BoxDeckApi._at(a, trusted)];
+    final errors = List<Object?>.filled(asking.length, null), found = Completer<Uri?>();
+    for (final (i, api) in asking.indexed) {
+      unawaited(api._recognise().then((_) {
+        if (!found.isCompleted) found.complete(api.base);
+      }, onError: (Object e) {
+        errors[i] = e;
+        if (!found.isCompleted && !errors.contains(null)) found.complete(null);
+      }));
+    }
+    try {
+      final base = await found.future;
+      if (base != null) {
+        _base = base;
+        trace('the server answers on port ${base.port}');
+        return;
+      }
+    } finally {
+      for (final api in asking) {
+        api.close();
+      }
+    }
+    _finding = null;
+    // The usual address says why. The other one may only ask about its certificate, and only the first time: once the
+    // server is known, that is something else than the server, which is just away.
+    final isNew = token == null && trusted == null;
+    throw errors.firstWhere((e) => isNew && e is ApiError && e.certificate != null, orElse: () => errors.first)!;
+  }
+
+  Future<void> _recognise() async {
+    final session = await get('api/session', timeout: const Duration(seconds: 8));
+    if (!session.containsKey('login_needed')) throw ApiError(tr('This address answers, but it is no server for BoxDeck TV'));
   }
 
   Future<Json> get(String path, {Duration timeout = const Duration(seconds: 15)}) async => (await _ask(path, timeout: timeout)).$1;
@@ -160,8 +230,10 @@ class BoxDeckApi {
     try {
       return await _answer(path, send).timeout(timeout);
     } on TimeoutException {
+      _finding = null;
       throw ApiError(tr('The server does not answer'));
     } on IOException {
+      _finding = null; // a connection kept from before may be the one that is lost
       final print = _refused;
       if (print != null) {
         throw ApiError(
@@ -236,5 +308,10 @@ class BoxDeckApi {
     }
   }
 
-  void close() => client.close(force: true);
+  void close() {
+    client.close(force: true);
+    for (final api in _asking) {
+      api.client.close(force: true);
+    }
+  }
 }

@@ -216,6 +216,83 @@ void main() {
     expect(impostor.asked, isEmpty);
   });
 
+  group('a server with two addresses', () {
+    late Uri closed;
+    setUp(() async {
+      final gone = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      closed = Uri.parse('http://127.0.0.1:${gone.port}/');
+      await gone.close(force: true);
+    });
+
+    test('is found at the one that answers, whichever it is', () async {
+      box = await LockedServer.plain();
+      for (final (usual, other) in [(closed, box.base('http')), (box.base('http'), closed)]) {
+        final api = BoxDeckApi(usual, other: other);
+        addTearDown(api.close);
+        expect(await api.loginNeeded(), true);
+        await api.login('right');
+        expect((await api.lists()).single.name, 'News');
+        expect(api.base, box.base('http'));
+      }
+    });
+
+    test('is found again when the one in use closes', () async {
+      box = await LockedServer.plain();
+      final first = box.base('http');
+      final api = BoxDeckApi(first, other: closed, token: 'all=secret-1');
+      addTearDown(api.close);
+      expect((await api.lists()).single.name, 'News');
+      expect(api.base, first);
+      await box.server.close(force: true);
+      box = LockedServer(await HttpServer.bind(InternetAddress.loopbackIPv4, closed.port));
+      await expectLater(api.lists(), refused((e) => e)); // it looks again at the next request
+      expect((await api.lists()).single.name, 'News');
+      expect(api.base, closed);
+    });
+
+    test('something else at one of them gets no login, and is not taken for the server', () async {
+      box = await LockedServer.plain();
+      final site = await HttpServer.bind(InternetAddress.loopbackIPv4, 0), cookies = <String?>[];
+      addTearDown(() => site.close(force: true));
+      site.listen((r) {
+        cookies.add(r.headers.value('cookie'));
+        r.response
+          ..write('{}')
+          ..close();
+      });
+      final there = Uri.parse('http://127.0.0.1:${site.port}/');
+      final api = BoxDeckApi(box.base('http'), other: there, token: 'all=secret-1');
+      addTearDown(api.close);
+      expect((await api.lists()).single.name, 'News');
+      expect(api.base, box.base('http'));
+
+      final away = BoxDeckApi(closed, other: there, token: 'all=secret-1');
+      addTearDown(away.close);
+      await expectLater(away.lists(), refused((e) => e.having((e) => e.message, 'message', contains('can\'t be reached'))));
+      expect(cookies, isNotEmpty);
+      expect(cookies.toSet(), {null});
+    });
+
+    test('a certificate of the other one is asked about only while the server is new', () async {
+      box = await LockedServer.secure('box');
+      String? print;
+      for (final token in [null, 'all=secret-1']) {
+        final api = BoxDeckApi(closed, other: box.base('https'), token: token);
+        addTearDown(api.close);
+        try {
+          await api.session();
+          fail('refused');
+        } on ApiError catch (e) {
+          expect(e.certificate, token == null ? isNotNull : isNull);
+          print ??= e.certificate;
+        }
+      }
+      final api = BoxDeckApi(closed, other: box.base('https'), trusted: print);
+      addTearDown(api.close);
+      expect(await api.loginNeeded(), true);
+    });
+  });
+
   test('the login is kept, not the password; a login that ended asks at once', () async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});

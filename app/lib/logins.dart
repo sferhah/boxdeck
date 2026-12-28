@@ -100,5 +100,6 @@ class TrustedCertificates extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context)
     ..badCertificateCallback = (certificate, host, port) =>
-        logins.certificate(Uri(scheme: 'https', host: host, port: port)) == fingerprint(certificate);
+        [port, if (port == 443) 8443] // accepted for the usual address, reached at the other (otherAddress)
+            .any((p) => logins.certificate(Uri(scheme: 'https', host: host, port: p)) == fingerprint(certificate));
 }
