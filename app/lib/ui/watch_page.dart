@@ -150,7 +150,10 @@ class _WatchPageState extends State<WatchPage> {
   Widget _watching() => Scaffold(
         key: _page,
         drawerEdgeDragWidth: 28,
-        onDrawerChanged: (open) => setState(() => _lists = open),
+        onDrawerChanged: (open) {
+          if (open) _search.unfocus(); // else it gets the focus back when they go, and a phone's keyboard opens
+          setState(() => _lists = open);
+        },
         drawer: _full || !touch
             ? null
             : Drawer(

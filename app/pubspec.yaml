@@ -42,6 +42,6 @@ msix_config:
   logo_path: windows/runner/resources/store_icon.png
   trim_logo: false
   capabilities: internetClient, privateNetworkClientServer
-  languages: en, fr, de, ar, es, it, nl, pl, ru, tr
+  languages: en, fr, de, ar, es, it, nl, pl, ru, tr, cs, el, hu, pt, sk
   output_path: ../dist
   output_name: BoxDeckTV

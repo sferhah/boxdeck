@@ -64,6 +64,36 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
+  testWidgets('the search was used: the keyboard doesn\'t come back when the lists go', (tester) async {
+    await show(tester, const Size(360, 780));
+    final keyboard = tester.testTextInput;
+    Future<void> tap(Finder what) async {
+      await tester.tap(what);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tap(find.byType(TextField));
+    expect(keyboard.isVisible, true);
+    keyboard.hide(); // the phone's back button: the search keeps the focus
+    await tap(find.text('News'));
+    expect(find.byType(ListsPanel), findsOneWidget);
+    expect(keyboard.isVisible, false);
+    await tap(find.text('Films'));
+    expect(find.byType(ListsPanel), findsNothing);
+    expect(keyboard.isVisible, false);
+    await tap(find.byType(TextField)); // still written in when asked
+    expect(keyboard.isVisible, true);
+    await tap(find.byIcon(Icons.menu_rounded)); // with the keyboard open, and no list chosen
+    expect(keyboard.isVisible, false);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ListsPanel), findsNothing);
+    expect(keyboard.isVisible, false);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
   testWidgets('a server too new for the app: nothing says that it tries again', (tester) async {
     final watch = await show(tester, const Size(360, 780));
     watch
