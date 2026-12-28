@@ -1,8 +1,12 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val uploadKey = File(System.getProperty("user.home"), "boxdeck-android-key/key.properties")
 
 android {
     namespace = "io.github.sferhah.boxdeck"
@@ -34,11 +38,20 @@ android {
         versionName = flutter.versionName
     }
 
+    // Google Play's upload key: outside the repository, which is public. Without it (anyone else's computer), the debug key.
+    if (uploadKey.isFile) {
+        val key = Properties().apply { uploadKey.inputStream().use { load(it) } }
+        signingConfigs.create("upload") {
+            storeFile = uploadKey.resolveSibling(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 }

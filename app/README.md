@@ -104,8 +104,16 @@ Its page in the Store: `python tools/make_store_listing.py EXPORT.csv`, with the
 
 Many television sticks are 32-bit (`android-arm`), even recent ones; phones are `android-arm64`.
 
-Android needs its SDK in a folder without spaces that can be written to (`flutter config --android-sdk FOLDER`). For now the
-package is signed with this computer's debug key: good for trying, not for publishing.
+Android needs its SDK in a folder without spaces that can be written to (`flutter config --android-sdk FOLDER`).
+
+Google Play takes one bundle for phones and televisions, `build/app/outputs/bundle/release/app-release.aab`:
+
+    flutter build appbundle --release --build-number=N
+
+No `--target-platform` here: the player libraries bring their Intel files anyway, so Google Play would offer Chromebooks an app without its own code.
+`N` must be higher at each upload, even for the same version (the first is 1). It is signed with the upload key of `boxdeck-android-key` in the
+user's home folder (`boxdeck-upload.jks`, and `key.properties` with its password): never in the repository, and to be backed up. Without that folder
+the debug key is used: good for trying, refused by Google Play.
 
 To find out why a channel is slow or stops, press the log button beside the app's name, then "Copy log":
 each step of the stream, the player library's own messages, the server's half, and the end of the last run if it crashed
