@@ -72,6 +72,16 @@ def profile_of(request: Request) -> xtream.Profile | None:
     return next((p for p in xtream.profiles() if _tag(p) == login["tag"]), None)
 
 
+def who(request: Request) -> str:
+    """Who watches, for the Receiver usage screen: a user's name, an IPTV app's, else the device's address."""
+    profile = profile_of(request)
+    if profile is not None:
+        return profile["username"]
+    if request.prepath[:1] == [b"live"] and len(request.postpath) == 3:  # /live/USERNAME/PASSWORD/STREAM_ID.ts
+        return str(request.postpath[0].decode("utf-8", "replace"))
+    return auth.client_ip(request)
+
+
 def may(path: bytes, request: Request) -> bool:
     """What a viewer may use: path is the first part of the address, as for web.guard()."""
     if path == b"api":

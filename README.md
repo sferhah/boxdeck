@@ -203,7 +203,7 @@ light or dark as the computer or phone is, or as chosen at the bottom of its men
 Its language works the same way (see [Languages](#languages)).
 
 The page has one screen per task, chosen from a menu on the left (behind the ☰ button on a phone):
-Tuners and channels (the tuner setup with dish detection, and the channel scan), Favourites lists,
+Tuners and channels (the tuner setup with dish detection, and the channel scan), Dish signal, Receiver usage, Favourites lists,
 IPTV sources, IPTV profiles, Softcam, Plugins, Images (on receivers that hold several), Security, and links to Watch
 channels and the Remote. The address names the screen
 (`/#plugins`), so a reload or a bookmark keeps it. A running job shows in the
@@ -319,6 +319,7 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST sources/download` | `{"file":"userbouquet.x.tv", "as":"m3u", "password":"…"}` (root's; `"as":"list"` for Enigma2's own file): a list that isn't a source's, in base64 (`data`) |
 | `POST sources/refresh`, `POST sources/delete` | `{"id":"…"}` reads it again now; removes it with its lists |
 | `GET signal?hours=24` | The dish signal log (1 to 336 hours): the satellites and their reference transponders, the readings, standby/probing state |
+| `GET usage` | What the receiver uses now (see [Receiver usage](#receiver-usage)). `processor` (`[busy, total]` of the whole, then of each core) and `network` (bytes) are counters: compare two readings, `time` seconds apart. What a receiver doesn't tell is null |
 | `POST signal/probe` | Measures every satellite now (with the TV on, live TV stops for a few seconds) |
 | `POST remote` | `{"key": "ok", "long": false}` presses a key of the Remote page (only the keys `remote.py` lists) |
 | `POST login` | `{"password": "…"}` root's; sets the login cookie (30 days; a user's, a year after its last use). Open without a login |
@@ -635,6 +636,18 @@ switch).
 - Saved in `/home/root/boxdeck-signal.jsonl` (one line per reading, written every 10 minutes,
   14 days kept).
 
+### Receiver usage
+
+The "Receiver usage" screen shows, every 2 seconds, the processor's use (the whole and each core), the memory, the
+temperature, the network and the disks, with a graph of the last 5 minutes. Below are the TV's channel and the streams BoxDeck
+is sending: the channel, who watches (a user's name, or the device's address), what the receiver converts it to, and the bitrate
+really sent. A dashed line on the graphs marks the moment a stream starts or ends: start one in another tab or in
+BoxDeck TV, and see what it costs. The receiver measures only while this screen is open.
+
+- What a receiver doesn't tell is left out. The graphics chip's use isn't shown: it draws the menus only, and the driver of the
+  receiver this was tried on always says 0. Nor is whether its video converter is taken by something else than BoxDeck.
+- Streams taken straight from the receiver (port 8001, OpenWebif) aren't in the list, but count in the figures.
+
 ### Languages
 
 English, Arabic (laid out from right to left), Czech, Dutch, French, German, Greek, Hungarian, Italian, Kabyle,
@@ -668,7 +681,7 @@ To translate in Excel, or to see the languages side by side:
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `sources.py` (an IPTV provider's channels as favourites lists), `signallog.py` (dish signal log), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `sources.py` (an IPTV provider's channels as favourites lists), `signallog.py` (dish signal log), `usage.py` (what the receiver uses now), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page), `lang/` (the translations), `i18n.py` and
   `web/i18n.js` (which use them, on the TV screen and in the pages).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the

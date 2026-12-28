@@ -140,6 +140,12 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   #menu .foot select { width:calc(100% - 20px); margin:0 10px 6px; font-size:13px; }
   .off { display:none !important; }
   select, input[type=search], input[type=text], input[type=password] { font:inherit; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  /* Receiver usage: one small chart per measure */
+  #use-charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap:18px 28px; }
+  .use-now { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .use-now b { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
+  #use-charts .sig-fig { margin:0; } #use-charts .sig-fig svg { height:120px; }
+  #use-disks .row b { min-width:90px; overflow-wrap:anywhere; }
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
   .bar > div { height:100%; background:var(--accent); width:0; transition:width .4s; }
   .msg { color:var(--muted); font-size:14px; min-height:1.4em; }
@@ -179,6 +185,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <div class="links">
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#signal" data-screen="signal">Dish signal</a>
+  <a href="#usage" data-screen="usage">Receiver usage</a>
   <a href="#favourites" data-screen="favourites">Favourites lists</a>
   <a href="#sources" data-screen="sources">IPTV sources</a>
   <a href="#iptv" data-screen="iptv">IPTV profiles</a>
@@ -276,6 +283,19 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     <h3 class="part">Summary</h3>
     <div id="sig-summary"></div>
     <details><summary>Every reading in this range</summary><div id="sig-table"></div></details>
+  </section>
+
+  <section data-screen="usage">
+    <h2>Receiver usage</h2>
+    <p class="hint">What the receiver is using now, every 2 seconds, over the last 5 minutes. Start a channel in another tab or in BoxDeck TV to see what it costs: a dashed line marks the moment a stream starts or ends. The receiver measures only while this screen is open.</p>
+    <div data-errors="usage"></div>
+    <div id="use-charts"><p class="msg">Loading…</p></div>
+    <h3 class="part">Disk</h3>
+    <div id="use-disks"></div>
+    <h3 class="part">Playing now</h3>
+    <p class="msg" id="use-tv"></p>
+    <div id="use-streams"></div>
+    <details id="use-all" ontoggle="renderReadings()"><summary>Every reading</summary><div id="use-table"></div></details>
   </section>
 
   <section data-screen="favourites">
@@ -609,7 +629,7 @@ function satName(p) { return state.sats[p] || posLabel(p); }
 
 // Screens: the address's #name chooses one (so a reload, a bookmark and Back keep it); every screen's
 // data is loaded at the start, as before, so switching is instant.
-const SCREENS = { tuners: T`Tuners and channels`, signal: T`Dish signal`, favourites: T`Favourites lists`,
+const SCREENS = { tuners: T`Tuners and channels`, signal: T`Dish signal`, usage: T`Receiver usage`, favourites: T`Favourites lists`,
                   sources: T`IPTV sources`, iptv: T`IPTV profiles`, softcam: T`Softcam`, plugins: T`Plugins`, images: T`Images`, security: T`Security` };
 const JOB_SCREEN = { detect: 'tuners', scan: 'tuners', softcam: 'softcam', plugins: 'plugins', images: 'images' };
 let currentScreen = 'tuners';
@@ -624,6 +644,7 @@ function showScreen() {
   document.title = SCREENS[currentScreen] + ' · BoxDeck';
   showJobCard();
   signalScreen(currentScreen === 'signal');
+  usageScreen(currentScreen === 'usage');
   if (currentScreen === 'security') loadImages();
   if (currentScreen === 'images') loadSystems();
   openMenu(false);
@@ -1016,6 +1037,141 @@ function signalChart(sat, xs, now) {
     el('div', { class: 'msg' }, T`Port ${sat.port} · measured in standby on ${sat.freq} MHz ${sat.pol} (${sat.channels} channels, network ${sat.onid}/${sat.tsid})`),
     legend, g, tip);
   return fig;
+}
+
+// Receiver usage (usage.py): read every 2 seconds while the screen is shown, also with another tab in front, where a channel
+// may be starting. The receiver gives counters; what was used comes from two readings.
+const USE = { on: 0, last: null, readings: [], events: [], charts: null };
+const USE_STEP = 2, USE_SPAN = 300;  // seconds
+const fmtPercent = v => fmtNumber(v / 100, 0, { style: 'percent' });
+const fmtDegrees = v => fmtNumber(v, 0, { style: 'unit', unit: 'celsius' });
+const fmtRate = bits => isolate(fmtNumber(bits / 1e6, 1, { style: 'unit', unit: 'megabit-per-second' }));
+const fmtBig = b => b < 1073741824 ? fmtSize(b) : isolate(LANG === 'kab' ? `${fmtNumber(b / 1073741824, 1)}\u00a0GB` : fmtNumber(b / 1073741824, 1, { style: 'unit', unit: 'gigabyte' }));
+const clock = t => new Date(t * 1000).toLocaleTimeString(LOCALE);
+async function usageScreen(on) {
+  const mine = ++USE.on;  // ends the loop of the time before
+  while (on && mine === USE.on) {
+    try { const d = await api('usage'); if (mine !== USE.on) return; addUsage(d); showError(null); }
+    catch (e) { if (mine !== USE.on) return; USE.last = null; showError(e, 'usage'); }
+    await new Promise(r => setTimeout(r, USE_STEP * 1000));
+  }
+}
+function addUsage(d) {
+  const t = Date.now() / 1000, before = USE.last && d.time > USE.last.time && d.time - USE.last.time < 90 ? USE.last : null;
+  const share = i => { const a = before && before.processor[i], b = d.processor[i]; return a && b && b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) * 100 : null; };
+  const rate = (a, b) => before && a != null && b >= a ? (b - a) * 8 / (d.time - before.time) : null;  // a counter that began again: nothing
+  const net = (before && before.network) || {}, now = d.network || {};
+  const x = { t, cpu: share(0), cores: d.processor.slice(1).map((_, i) => share(i + 1)), memory: d.memory && d.memory.total - d.memory.available,
+              degrees: d.temperature, received: rate(net.received, now.received), sent: rate(net.sent, now.sent) };
+  if (before) {
+    const had = new Map(before.streams.map(s => [s.id, s])), has = new Map(d.streams.map(s => [s.id, s]));
+    for (const s of d.streams) {
+      if (had.has(s.id)) s.rate = rate(had.get(s.id).sent, s.sent);
+      else USE.events.push({ t, text: T`Stream started: ${s.name || '—'}` });
+    }
+    for (const s of before.streams) if (!has.has(s.id)) USE.events.push({ t, text: T`Stream ended: ${s.name || '—'}` });
+  }
+  USE.last = d;
+  USE.readings = [...USE.readings.filter(r => r.t > t - USE_SPAN), x];
+  USE.events = USE.events.filter(e => e.t > t - USE_SPAN);
+  renderUsage(d, x);
+}
+function renderUsage(d, x) {
+  if (!USE.charts) {
+    const blue = 'var(--s1)', orange = 'var(--s2)';
+    USE.charts = [
+      d.processor.length && usageChart(T`Processor`, [{ of: 'cpu', color: blue }], fmtPercent, [10, 25, 50, 100]),
+      d.memory && usageChart(T`Memory`, [{ of: 'memory', color: blue }], fmtBig, [d.memory.total]),
+      d.temperature != null && usageChart(T`Temperature`, [{ of: 'degrees', color: blue }], fmtDegrees, [100, 150]),
+      d.network && usageChart(T`Network`, [{ of: 'sent', color: blue, name: T`Sent` }, { of: 'received', color: orange, name: T`Received` }], fmtRate,
+        [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2500].map(m => m * 1e6))];
+    document.getElementById('use-charts').replaceChildren(...USE.charts.filter(Boolean).map(c => c.box));
+  }
+  const say = v => v == null ? '…' : v;
+  const [cpu, memory, degrees, network] = USE.charts;
+  if (cpu) cpu.draw(say(x.cpu == null ? null : fmtPercent(x.cpu)), x.cores.length > 1 && x.cores[0] != null ? T`Each core: ${x.cores.map(c => c == null ? '—' : fmtPercent(c)).join(' · ')}` : '');
+  if (memory && d.memory) memory.draw(fmtBig(x.memory), T`of ${fmtBig(d.memory.total)}`);
+  if (degrees) degrees.draw(x.degrees == null ? '—' : fmtDegrees(x.degrees), '');
+  if (network) network.draw(x.sent == null ? '…' : fmtRate(x.sent), x.received == null ? '' : T`sent, and ${fmtRate(x.received)} received`);
+  document.getElementById('use-disks').replaceChildren(...d.disks.map(k => {
+    const part = k.used / (k.used + k.free) * 100;
+    return el('div', { class: 'row' }, el('b', {}, k.path === '/' ? T`Receiver` : isolate(k.path)),
+      el('div', { class: 'bar' }, el('div', { style: `width:${part.toFixed(1)}%` })),
+      el('span', {}, T`${fmtPercent(part)} used, ${fmtBig(k.free)} free`));
+  }));
+  const tv = d.television;
+  document.getElementById('use-tv').textContent = tv.standby ? T`The TV is in standby.` : tv.channel ? T`The TV shows ${tv.channel}.` : T`The TV shows no channel.`;
+  const kind = s => s.kind === 'iptv' ? T`IPTV, as its server sends it` : s.converted
+    ? T`Converted to ${s.converted.width + '×' + s.converted.height}, ${fmtRate(s.converted.bitrate)} asked for` : T`Original: not converted`;
+  const time = s => [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+  document.getElementById('use-streams').replaceChildren(d.streams.length
+    ? el('table', {}, el('thead', {}, el('tr', {}, [T`Channel`, T`Watched by`, T`Picture`, T`Sent now`, T`For`].map((h, i) => el('th', i > 2 ? { class: 'num' } : {}, h)))),
+      el('tbody', {}, d.streams.map(s => el('tr', {}, el('td', {}, isolate(s.name || '—')), el('td', {}, isolate(s.who)), el('td', {}, kind(s)),
+        el('td', { class: 'num nowrap' }, s.rate == null ? '…' : fmtRate(s.rate)), el('td', { class: 'num' }, time(s.seconds))))))
+    : el('p', { class: 'msg' }, T`BoxDeck is sending no stream.`));
+  renderReadings();
+}
+function renderReadings() {  // the charts' values, as a table
+  if (!document.getElementById('use-all').open) return;
+  const cell = (v, f) => el('td', { class: 'num' }, v == null ? '—' : f(v));
+  document.getElementById('use-table').replaceChildren(el('table', {},
+    el('thead', {}, el('tr', {}, [T`Time`, T`Processor`, T`Memory`, T`Temperature`, T`Sent`, T`Received`].map((h, i) => el('th', i ? { class: 'num' } : {}, h)))),
+    el('tbody', {}, [...USE.readings].reverse().map(r => el('tr', {}, el('td', { class: 'nowrap' }, clock(r.t)), cell(r.cpu, fmtPercent), cell(r.memory, fmtBig),
+      cell(r.degrees, fmtDegrees), cell(r.sent, fmtRate), cell(r.received, fmtRate))))));
+}
+// tops: the heights the scale may have; the lowest that holds every value is used
+function usageChart(title, series, fmt, tops) {
+  const H = 120, L = 62, R = 8, TOP = 8, B = 20;
+  const value = el('b'), detail = el('span', { class: 'msg' }), tip = el('div', { class: 'sig-tip', hidden: '' });
+  const g = svgEl('svg', { role: 'img', tabindex: '0', 'aria-label': T`${title} over the last 5 minutes; the table below has the values` });
+  const fig = el('div', { class: 'sig-fig' }, g, tip);
+  const legend = series.length > 1 ? el('div', { class: 'sig-legend' }, series.map(s => el('span', {}, el('span', { class: 'sig-key', style: `border-color:${s.color}` }), s.name))) : null;
+  let W = 400, t1 = 0, at = null;  // at: the time pointed at, kept while the chart moves on
+  const X = t => L + (1 - (t1 - t) / USE_SPAN) * (W - L - R);
+  const text = (x, y, anchor, s) => { const e = svgEl('text', { x, y, 'text-anchor': anchor, 'font-size': 11, fill: 'var(--muted)' }); e.textContent = s; return e; };
+  function paint() {
+    const xs = USE.readings;
+    W = Math.max(260, fig.clientWidth || 400);
+    t1 = xs.length ? xs[xs.length - 1].t : 0;
+    const high = Math.max(0, ...xs.flatMap(r => series.map(s => r[s.of] || 0))), top = tops.find(v => v >= high) || high;
+    const Y = v => TOP + (1 - v / top) * (H - TOP - B);
+    g.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    g.replaceChildren();
+    for (const v of [0, top / 2, top]) g.append(svgEl('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v ? 'var(--grid)' : 'var(--axis)', 'stroke-width': 1 }), text(L - 6, Y(v) + 4, 'end', fmt(v)));
+    for (const m of W < 420 ? [4, 2, 0] : [5, 4, 3, 2, 1, 0]) g.append(text(X(t1 - m * 60), H - 4, m === 5 ? 'start' : m ? 'middle' : 'end', hhmm(t1 - m * 60)));
+    for (const e of USE.events) g.append(svgEl('line', { x1: X(e.t), x2: X(e.t), y1: TOP, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    for (const s of series) {
+      let path = '', prev = null;
+      for (const r of xs) {
+        if (r[s.of] == null) { prev = null; continue; }
+        path += (prev && r.t - prev.t < 90 ? 'L' : 'M') + X(r.t).toFixed(1) + ' ' + Y(r[s.of]).toFixed(1); prev = r;  // a tab behind is read once a minute
+      }
+      if (path) g.append(svgEl('path', { d: path, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    }
+    const near = at == null ? null : xs.reduce((b, r) => !b || Math.abs(r.t - at) < Math.abs(b.t - at) ? r : b, null);
+    tip.hidden = !near;
+    if (!near) return;
+    g.append(svgEl('line', { x1: X(near.t), x2: X(near.t), y1: TOP, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1 }));
+    tip.replaceChildren(el('div', { class: 'msg' }, clock(near.t)),
+      ...series.map(s => el('div', {}, legend ? el('span', { class: 'sig-key', style: `border-color:${s.color}` }) : null, el('span', { class: 'v' }, near[s.of] == null ? '—' : fmt(near[s.of])), legend ? el('span', { class: 'msg' }, s.name) : null)),
+      ...USE.events.filter(e => Math.abs(e.t - near.t) < USE_STEP).map(e => el('div', {}, e.text)));
+    const left = X(near.t) * g.getBoundingClientRect().width / W;
+    tip.style.top = '4px';
+    tip.style.left = (left + 12 + tip.offsetWidth > fig.clientWidth ? Math.max(0, left - tip.offsetWidth - 12) : left + 12) + 'px';
+  }
+  const point = t => { at = t; paint(); };
+  g.addEventListener('pointermove', e => { const r = g.getBoundingClientRect(); point(t1 - (1 - ((e.clientX - r.left) / r.width * W - L) / (W - L - R)) * USE_SPAN); });
+  g.addEventListener('pointerleave', () => point(null));
+  g.addEventListener('blur', () => point(null));
+  g.addEventListener('focus', () => { if (at == null) point(t1); });
+  g.addEventListener('keydown', e => {
+    const times = USE.readings.map(r => r.t), i = times.reduce((b, t, n) => Math.abs(t - (at ?? t1)) < Math.abs(times[b] - (at ?? t1)) ? n : b, 0);
+    const to = { ArrowLeft: Math.max(0, i - 1), ArrowRight: Math.min(times.length - 1, i + 1), Home: 0, End: times.length - 1 }[e.key];
+    if (to === undefined || !times.length) return;
+    e.preventDefault(); point(times[to]);
+  });
+  return { box: el('div', {}, el('h3', { style: 'font-size:15px; margin:0' }, title), el('div', { class: 'use-now' }, value, detail), legend, fig),
+           draw(now, more) { value.textContent = now; detail.textContent = more; paint(); } };
 }
 
 // IPTV profiles: logins for IPTV apps' Xtream option (xtream.py on the receiver). The form edits

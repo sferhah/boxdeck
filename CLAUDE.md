@@ -74,6 +74,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   checked with opkg 0.4.4 (OpenPLi), 0.6.3 (EGAMI), 0.9.0 (teamBlue) and 0.10.0 (openATV). No "update everything".
   From a file (2026-12-24, `install_file()`, `ipk.py`, `uploads.py`): root's password always, since a package's scripts run
   as root; it may replace only its own package, backed up first.
+- Receiver usage screen (`usage.py`, 2026-12-29, README "Receiver usage"): the receiver sends counters, the page works out the use. Tried on
+  this box and not shown: the GPU (its driver says 0 % even with a menu moving) and whether an encoder is taken (no open file, no setting changes).
+  Its 30 texts wait for their translations in every language (the sheets were still out): until then the tests need
+  `BOXDECK_WAITING` with all the languages, and no release.
 - Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
   (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
   an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic),

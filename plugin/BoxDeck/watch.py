@@ -294,6 +294,7 @@ class Relay(object):
     def __init__(self, request: Request, ref: str, quality: str) -> None:
         self.request = request
         self.ref = ref
+        self.quality = quality
         self.began = time.time()
         self.sent = 0  # bytes, to the browser
         watchlog.step("asked for %s, %s" % (ref, quality))

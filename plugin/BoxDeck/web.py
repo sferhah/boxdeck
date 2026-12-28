@@ -226,6 +226,9 @@ class Api(resource.Resource):
                 return sources.download(body.get("file"), body.get("as"))
             if route == ("POST", "sources/delete"):  # {"id"}: with its lists
                 return sources.delete(body.get("id"))
+        if route == ("GET", "usage"):  # processor, memory, disk..., and the streams being sent
+            from . import usage
+            return usage.summary()
         if route == ("GET", "softcam"):
             from . import softcam
             return softcam.summary()

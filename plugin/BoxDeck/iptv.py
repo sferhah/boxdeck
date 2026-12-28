@@ -31,7 +31,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from . import core
 from .auth import is_local_name
-from .core import controller, log
+from .core import Json, controller, log
 
 PREFIX = "iptv:"
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
@@ -484,6 +484,45 @@ def _content_type(answer: Answer) -> str:
 # ---------------------------------------------------------------- answering
 
 
+class Watched(object):
+    """An entry somebody watches: over HLS it is one short request after another, counted together."""
+    def __init__(self, name: str, who: str) -> None:
+        self.name, self.who = name, who
+        self.began = self.last = time.monotonic()
+        self.sent = 0
+
+    def add(self, size: int) -> None:
+        self.last = time.monotonic()
+        self.sent += size
+
+
+WATCHED_KEEP = 20.0  # seconds without anything asked for or sent, after which nobody watches it any more
+_watched: dict[tuple[Source, str], Watched] = {}  # used on the web server's loop alone
+_names: dict[Source, str] = {}  # the entries played: their pieces' addresses don't say which one they are of
+
+
+def _watching(source: Source, request: Request) -> Watched:
+    from . import viewers
+    who = viewers.who(request)
+    _forget_gone()
+    found = _watched.setdefault((source, who), Watched(_names.get(source, "IPTV"), who))
+    found.add(0)
+    return found
+
+
+def _forget_gone() -> None:
+    now = time.monotonic()
+    for key in [k for k, w in _watched.items() if now - w.last > WATCHED_KEEP]:
+        del _watched[key]
+
+
+def watched() -> list[Json]:
+    """For the Receiver usage screen: never an address."""
+    _forget_gone()
+    return [{"id": "web%x" % id(w), "kind": "iptv", "name": w.name, "quality": None, "converted": None, "who": w.who,
+             "seconds": int(time.monotonic() - w.began), "sent": w.sent} for w in _watched.values()]
+
+
 class Transfer(object):
     """One request: a thread fetches, the web server's loop writes. Works as the request's producer too, which
     tells the thread to wait while the browser is slower than the stream."""
@@ -504,6 +543,7 @@ class Transfer(object):
 
     def start(self) -> None:
         Transfer.running.add(self)
+        self.watched = None if self.only_kind else _watching(self.source, self.request)
         threading.Thread(target=self._work, name="boxdeck-iptv", daemon=True).start()
 
     # the producer's side: the web server's loop calls these
@@ -615,6 +655,7 @@ class Transfer(object):
         self.producing = True
 
     producing = False
+    watched: Watched | None = None
 
     def _broken(self) -> None:
         if not self.producing:
@@ -633,6 +674,8 @@ class Transfer(object):
 
     def _write(self, data: bytes) -> None:
         self.request.write(data)
+        if self.watched:
+            self.watched.add(len(data))
         self.room.release()
 
     def _end(self) -> None:
@@ -648,6 +691,8 @@ class Transfer(object):
         self.request.setHeader(b"X-Content-Type-Options", b"nosniff")
         self.request.setHeader(b"Content-Length", str(len(body)).encode())
         self.request.write(body)
+        if self.watched:
+            self.watched.add(len(body))
         self._end()
 
     def _redirect(self) -> None:
@@ -678,6 +723,9 @@ def serve(request: Request, name: str, only_kind: bool = False, hls_address: str
         return 404
     if len(Transfer.running) >= MAX_STREAMS:
         return 503
+    entry = entries().get(name.split(".")[0])
+    if entry:
+        _names[what[1]] = entry[1]
     Transfer(request, what[0], what[1], only_kind, hls_address).start()
     return 0
 
