@@ -73,9 +73,16 @@ void main() {
         expect(find.text(appVersion), findsOneWidget);
         tv = true;
         await show(tester, TvPage(watch, Place(watch.api.base), onSwitch: () {}), const Size(1920, 1080), 2);
-        tv = false;
         expect(tester.takeException(), null, reason: '$code, television, $phase');
         expect(find.text(appVersion), findsOneWidget);
+        final toLists = rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+        for (final key in [toLists, toLists, LogicalKeyboardKey.enter]) {
+          await tester.sendKeyEvent(key);
+          await tester.pump();
+        }
+        tv = false;
+        expect(find.text(tr('Another user or server')), findsOneWidget, reason: code);
+        expect(tester.takeException(), null, reason: '$code, television, settings');
       }
     }
     await tester.pumpWidget(const SizedBox());
@@ -111,7 +118,7 @@ void main() {
     final watch = await controller()
       ..phase = Phase.playing;
     await show(tester, TvPage(watch, Place(watch.api.base), onSwitch: () {}), const Size(1920, 1080), 2);
-    double option() => tester.getTopRight(find.text(tr('Another user or server'))).dx;
+    double option() => tester.getTopRight(find.byIcon(Icons.live_tv_rounded)).dx;
     Future<void> press(LogicalKeyboardKey key) async {
       await tester.sendKeyEvent(key);
       await tester.pump(const Duration(milliseconds: 300));

@@ -36,17 +36,18 @@ It starts in the lists, over the last channel's picture:
 |---|---|---|
 | Up, down | Previous, next channel | Move |
 | OK | Shows the channels | Plays the channel, once more: full screen; opens the list |
-| Left | Shows the channels | From the channels to the lists |
+| Left | Shows the channels | From the channels to the lists, then to the settings' button |
 | Right | What is on now | From the lists to the channels; there, plays the channel in full screen |
 | CH+, CH- | Next, previous channel | A page up, down |
 | 0 to 9 | The channel with that number, after a short pause or with OK; Back forgets it | The same |
 | Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |
 
-The quality, another user or server, and the log are under the lists.
+The quality, another user or server, and the log are in the settings: the button above the lists, left of them, then OK. Up and down in the
+lists never lead there, so nobody gets in by accident. On a computer or a phone they are under the lists.
 
 With BoxDeck, a user is one of its IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
-shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with: the
-button under the lists changes between them. A user's login lasts as long as it is used (a year without ends it), root's 30 days; the password itself is never kept. Outside the home
+shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with, and the
+same place changes between them. A user's login lasts as long as it is used (a year without ends it), root's 30 days; the password itself is never kept. Outside the home
 network, type the receiver's internet name or address: no port is needed if the router forwards 8443 or 443, the app finds which. A certificate no known authority vouches for (BoxDeck's
 own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 

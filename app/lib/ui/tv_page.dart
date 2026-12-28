@@ -14,13 +14,15 @@ import 'stage.dart';
 import 'theme.dart';
 import 'window.dart';
 
-enum _Column { lists, channels }
+/// Where the remote is. The settings take the place of the lists and the channels; [gear], above the lists, opens them.
+enum _Column { settings, gear, lists, channels }
 
 /// On a television, with its remote only: the picture fills the screen, and the lists come over it.
 ///
 /// In the lists, where it starts: the arrows move, OK plays a channel, and once more puts the lists away; right does
 /// both at once; Back twice leaves the app.
 /// In a language written from right to left, all of it is mirrored, left and right too.
+/// The settings are out of the way of who only watches: left of the lists is their button, and OK opens them.
 /// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
 /// Everywhere, a channel's number plays it, after a moment or with OK; Back forgets the number.
 class TvPage extends StatefulWidget {
@@ -42,9 +44,9 @@ class _TvPageState extends State<TvPage> {
   /// The column the arrows move in; null: full screen.
   _Column? _open = _Column.channels;
 
-  /// The line chosen among the lists, then the options under them; and the channel, by its reference: the list is
-  /// read again now and then.
-  int _line = 0;
+  /// The line chosen among the lists, and among the settings; and the channel, by its reference: the list is read
+  /// again now and then.
+  int _line = 0, _option = 0;
   String? _channel;
 
   bool _info = false, _offered = false;
@@ -104,6 +106,8 @@ class _TvPageState extends State<TvPage> {
       _line = watch.lists.indexWhere((b) => b.id == watch.list).clamp(0, 1 << 30);
       _follow(jump: true);
     }
+    // no server, no lists: another one can still be chosen
+    if (watch.lists.isEmpty && watch.trouble != null && (_open == _Column.lists || _open == _Column.channels)) _open = _Column.gear;
     _shown = channel;
     _phase = watch.phase;
     AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
@@ -111,7 +115,7 @@ class _TvPageState extends State<TvPage> {
       _offered = true;
       // on the last channel; the first time there is none, and the lists are the way to one
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _open != null) _show(watch.current == null ? _Column.lists : _Column.channels, afresh: true);
+        if (mounted && _open != null && _open != _Column.settings) _show(watch.current == null ? _Column.lists : _Column.channels, afresh: true);
       });
     }
   }
@@ -133,6 +137,12 @@ class _TvPageState extends State<TvPage> {
         _follow(jump: true);
       });
 
+  /// From the settings or their button, to the list one was on.
+  void _toLists() {
+    setState(() => _open = watch.lists.isEmpty ? _Column.gear : _Column.lists);
+    _follow(jump: true); // they were not on the screen
+  }
+
   void _close() => setState(() {
         _open = null;
         _stop();
@@ -147,6 +157,7 @@ class _TvPageState extends State<TvPage> {
   void _back() {
     if (watch.typed.isNotEmpty) return watch.forgetNumber();
     if (_open == null) return _show(_Column.channels);
+    if (_open == _Column.settings || _open == _Column.gear && watch.lists.isNotEmpty) return _toLists();
     _stay?.cancel();
     _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
     setState(() => _leaving = true);
@@ -159,15 +170,20 @@ class _TvPageState extends State<TvPage> {
   }
 
   void _move(int step, {required bool again}) {
-    if (_open == _Column.lists) {
-      final count = watch.lists.length + _options.length, to = _line + step;
-      // held down, it stops at the end; pressed there once more, it goes round
-      _line = again || step.abs() > 1 ? to.clamp(0, count - 1) : to % count;
+    // held down, it stops at the end; pressed there once more, it goes round
+    int moved(int from, int count) => again || step.abs() > 1 ? (from + step).clamp(0, count - 1) : (from + step) % count;
+    if (_open == _Column.settings) {
+      _option = moved(_chosenOption, _options.length);
+    } else if (_open == _Column.gear) {
+      if (step > 0 && watch.lists.isNotEmpty) _open = _Column.lists;
+    } else if (_open == _Column.lists) {
+      if (watch.lists.isEmpty) return;
+      _line = moved(_line, watch.lists.length);
     } else {
       final channels = watch.shown.whereType<Channel>().toList();
       if (channels.isEmpty) return;
-      final at = channels.indexWhere((c) => c.ref == _channel), to = (at < 0 ? 0 : at) + step;
-      _channel = channels[again || step.abs() > 1 ? to.clamp(0, channels.length - 1) : to % channels.length].ref;
+      final at = channels.indexWhere((c) => c.ref == _channel);
+      _channel = channels[moved(at < 0 ? 0 : at, channels.length)].ref;
     }
     setState(() {});
     _follow(jump: again);
@@ -206,10 +222,16 @@ class _TvPageState extends State<TvPage> {
   }
 
   void _choose() {
+    if (_open == _Column.gear) {
+      return setState(() {
+        _option = 0;
+        _open = _Column.settings;
+      });
+    }
+    if (_open == _Column.settings) return _options[_chosenOption].run();
     if (_open == _Column.lists) {
-      final option = _line - watch.lists.length;
-      if (option >= _options.length) return setState(() => _line--); // the quality went away with the channel that had it
-      return option >= 0 ? _options[option].run() : unawaited(_openList(watch.lists[_line]));
+      if (_line < watch.lists.length) unawaited(_openList(watch.lists[_line]));
+      return;
     }
     final shown = watch.shown, at = _at(shown);
     if (at < 0) return;
@@ -219,6 +241,9 @@ class _TvPageState extends State<TvPage> {
     _channel = channel.ref;
     watch.play(channel);
   }
+
+  /// The quality goes away with the channel that had it.
+  int get _chosenOption => _option.clamp(0, _options.length - 1);
 
   static final _ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA};
 
@@ -252,10 +277,18 @@ class _TvPageState extends State<TvPage> {
       final step = key == LogicalKeyboardKey.pageDown ? 1 : -1;
       _open == null ? watch.zap(step) : _move(step * 7, again: again);
     } else if (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft)) {
-      if (_open != _Column.lists) _show(_open == null ? _Column.channels : _Column.lists);
+      if (_open == null) {
+        _show(_Column.channels);
+      } else if (_open == _Column.channels) {
+        _show(watch.lists.isEmpty ? _Column.gear : _Column.lists);
+      } else if (_open == _Column.lists && !again) {
+        setState(() => _open = _Column.gear); // held down, it stays in the lists
+      }
     } else if (key == (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
       if (_open == null) {
         setState(_say);
+      } else if (_open == _Column.settings || _open == _Column.gear) {
+        _toLists();
       } else if (_open == _Column.lists && _line < watch.lists.length) {
         unawaited(_openList(watch.lists[_line]));
       } else if (_open == _Column.channels && !again) {
@@ -339,10 +372,45 @@ class _TvPageState extends State<TvPage> {
         top: 0,
         bottom: 0,
         width: _panelWidth,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: _open == _Column.settings ? _settings() : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(width: 270, color: const Color(0xF50E1217), padding: const EdgeInsetsDirectional.fromSTEB(28, 24, 8, 20), child: _lists()),
           Expanded(child: Container(color: const Color(0xEB12161C), padding: const EdgeInsetsDirectional.fromSTEB(12, 24, 14, 0), child: _channels())),
         ]),
+      );
+
+  Widget _settings() => Container(
+        color: const Color(0xF50E1217),
+        padding: const EdgeInsetsDirectional.fromSTEB(28, 24, 28, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 18),
+            child: Row(children: [
+              const Icon(Icons.settings_rounded, color: Look.accent, size: 24),
+              const SizedBox(width: 12),
+              Expanded(child: Line(tr('Settings'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+            ]),
+          ),
+          for (final (i, o) in _options.indexed)
+            SizedBox(
+              height: 54,
+              child: _Row(
+                chosen: _chosenOption == i,
+                child: Row(children: [
+                  Icon(o.icon, size: 21, color: _chosenOption == i ? Colors.white : Look.muted),
+                  const SizedBox(width: 14),
+                  Expanded(child: Line(o.text(), style: const TextStyle(fontSize: 16.5))),
+                ]),
+              ),
+            ),
+        ]),
+      );
+
+  /// Beside the app's name, which gives way to its own while the remote is on it.
+  Widget _gear() => Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(color: _open == _Column.gear ? Look.chosen : null, borderRadius: BorderRadius.circular(9)),
+        child: Icon(Icons.settings_rounded, size: 20, color: _open == _Column.gear ? Colors.white : Look.muted),
       );
 
   Widget _lists() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -353,10 +421,11 @@ class _TvPageState extends State<TvPage> {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Line(widget.place.user.isEmpty ? 'BoxDeck TV' : widget.place.user, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                Line(_open == _Column.gear ? tr('Settings') : widget.place.user.isEmpty ? 'BoxDeck TV' : widget.place.user, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 const VersionLine(),
               ]),
             ),
+            _gear(),
           ]),
         ),
         Expanded(
@@ -379,19 +448,6 @@ class _TvPageState extends State<TvPage> {
             },
           ),
         ),
-        const Padding(padding: EdgeInsets.fromLTRB(8, 6, 8, 6), child: Divider(height: 1, color: Look.line)),
-        for (final (i, o) in _options.indexed)
-          SizedBox(
-            height: 38,
-            child: _Row(
-              chosen: _open == _Column.lists && _line == watch.lists.length + i,
-              child: Row(children: [
-                Icon(o.icon, size: 17, color: Look.muted),
-                const SizedBox(width: 10),
-                Expanded(child: Line(o.text(), style: const TextStyle(fontSize: 13.5))),
-              ]),
-            ),
-          ),
       ]);
 
   Widget _channels() {

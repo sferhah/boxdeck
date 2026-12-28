@@ -92,7 +92,7 @@ void main() {
     if (playing && full) await press(tester, LogicalKeyboardKey.arrowRight);
   }
 
-  bool open(WidgetTester tester) => tester.getTopLeft(find.text('Another user or server')).dx >= 0;
+  bool open(WidgetTester tester) => tester.getTopLeft(find.byIcon(Icons.settings_rounded)).dx >= 0;
 
   Future<void> end(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
@@ -103,7 +103,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.select);
     expect(watch.did, ['play Channel 2']);
-    expect(open(tester), true); // under the lists
+    expect(open(tester), true); // the lists stay
     await press(tester, LogicalKeyboardKey.select);
     expect(open(tester), false); // once more: full screen
     expect(watch.did, ['play Channel 2']);
@@ -183,27 +183,101 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('the options under the lists', (tester) async {
+  bool lit(WidgetTester tester) => tester.widget<Icon>(find.byIcon(Icons.settings_rounded)).color == Colors.white;
+  final option = find.text('Another user or server');
+
+  testWidgets('scrolling the lists never leads to the settings', (tester) async {
     await show(tester);
     await press(tester, LogicalKeyboardKey.arrowLeft, 2);
-    await press(tester, LogicalKeyboardKey.arrowDown, 2);
+    for (final (key, times) in [(LogicalKeyboardKey.arrowUp, 5), (LogicalKeyboardKey.arrowDown, 8), (LogicalKeyboardKey.channelDown, 3), (LogicalKeyboardKey.channelUp, 3)]) {
+      await press(tester, key, times);
+      expect((lit(tester), option.evaluate().length), (false, 0), reason: '$key');
+    }
+    await press(tester, LogicalKeyboardKey.arrowUp); // from the first list: the last one
+    await press(tester, LogicalKeyboardKey.select);
+    expect((watch.did.join(), left), ('open b.tv', 0));
+    await end(tester);
+  });
+
+  testWidgets('the settings: left of the lists, then OK', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.arrowLeft, 1);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft); // to the lists; held down: not further
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(lit(tester), false);
+    for (final back in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.escape]) {
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect((lit(tester), option.evaluate().length), (true, 0));
+      await press(tester, back);
+      expect((lit(tester), open(tester)), (false, true), reason: '$back');
+    }
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.select);
     expect(find.text('Quality: HD'), findsOneWidget);
+    expect(find.text('List a'), findsNothing);
     await press(tester, LogicalKeyboardKey.select);
     expect(find.text('Quality: SD'), findsOneWidget);
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.select);
     expect(left, 1);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect((option.evaluate().length, find.text('Press Back again to leave').evaluate().length), (0, 0));
+    await press(tester, LogicalKeyboardKey.arrowDown); // in the lists again
+    await press(tester, LogicalKeyboardKey.select);
+    expect(watch.did.last, 'open b.tv');
+    await end(tester);
+  });
+
+  testWidgets('back from the settings, the list one was on is still in view', (tester) async {
+    await show(tester);
+    watch.lists = [for (var i = 1; i <= 30; i++) ChannelList({'id': '$i.tv', 'name': 'List $i', 'channels': 3})];
+    for (final back in [LogicalKeyboardKey.escape, LogicalKeyboardKey.arrowRight]) {
+      await press(tester, LogicalKeyboardKey.select);
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.arrowDown, 20);
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.select);
+      expect(find.text('List 21'), findsNothing);
+      await press(tester, back);
+      expect(tester.getCenter(find.text('List 21')).dy, inInclusiveRange(100, 440), reason: '$back');
+      await press(tester, LogicalKeyboardKey.contextMenu); // full screen
+    }
     await end(tester);
   });
 
   testWidgets('one quality only: nothing to choose', (tester) async {
     await show(tester);
     watch.qualities = [Quality.original];
-    await press(tester, LogicalKeyboardKey.arrowLeft, 2);
+    await press(tester, LogicalKeyboardKey.arrowLeft, 3);
+    await press(tester, LogicalKeyboardKey.select);
     expect(find.textContaining('Quality:'), findsNothing);
-    await press(tester, LogicalKeyboardKey.arrowDown, 2); // the second list, then the first option
     await press(tester, LogicalKeyboardKey.select);
     expect(left, 1);
+    await end(tester);
+  });
+
+  testWidgets('the server can\'t be reached: another one can be chosen, or the app left', (tester) async {
+    await show(tester, playing: false);
+    watch
+      ..lists = []
+      ..entries = []
+      ..trouble = 'Not reached'
+      ..search(''); // tells the screen
+    await tester.pump();
+    expect(lit(tester), true);
+    for (final key in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft]) {
+      await press(tester, key);
+      expect(lit(tester), true, reason: '$key');
+    }
+    await press(tester, LogicalKeyboardKey.select);
+    expect(option, findsOneWidget);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect((lit(tester), option.evaluate().length), (true, 0));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Press Back again to leave'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await end(tester);
   });
 
