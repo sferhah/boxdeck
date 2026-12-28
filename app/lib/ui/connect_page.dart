@@ -344,7 +344,18 @@ class _ConnectPageState extends State<ConnectPage> {
   /// A field takes the arrows for itself: with a remote one would never leave it.
   Widget _remote(TextEditingController text, Widget field) {
     if (!tv) return field;
-    void write() => setState(() => _writing = text);
+    return Builder(builder: (context) => _written(context, text, field));
+  }
+
+  Widget _written(BuildContext context, TextEditingController text, Widget field) {
+    // A television's keyboard covers the lower half and doesn't say so (Google TV's gives no height): the field goes to the top.
+    void write() {
+      setState(() => _writing = text);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) Scrollable.ensureVisible(context, alignment: .1, duration: const Duration(milliseconds: 160));
+      });
+    }
+
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -365,10 +376,15 @@ class _ConnectPageState extends State<ConnectPage> {
           const SingleActivator(LogicalKeyboardKey.select): write,
           const SingleActivator(LogicalKeyboardKey.enter): write,
           const SingleActivator(LogicalKeyboardKey.gameButtonA): write,
+        } else ...{ // the keyboard takes OK for itself: it was put away with Back
+          const SingleActivator(LogicalKeyboardKey.select): _keyboardAgain,
+          const SingleActivator(LogicalKeyboardKey.gameButtonA): _keyboardAgain,
         },
       }, child: field),
     );
   }
+
+  static void _keyboardAgain() => unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
 
   Widget _known(Place p) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -428,7 +444,8 @@ class _ConnectPageState extends State<ConnectPage> {
               gradient: RadialGradient(center: Alignment(0, -.5), radius: 1.1, colors: [Color(0xFF17233A), Look.back])),
           child: SafeArea(child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
+              // room under the last field too, to bring it to the top
+              padding: EdgeInsets.fromLTRB(20, 30, 20, tv && _writing != null ? MediaQuery.sizeOf(context).height : 30),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -359,6 +359,39 @@ void main() {
     expect(Focus.of(tester.element(find.text('192.168.1.20'))).hasFocus, true);
   });
 
+  testWidgets('the field being written is above the keyboard, which doesn\'t say its height', (tester) async {
+    screen(tester);
+    for (final known in [<String>[], ['http://192.168.1.20:8099/', 'http://192.168.1.21:8099/ kids', 'http://192.168.1.22:8099/']]) {
+      SharedPreferences.setMockInitialValues({'places': known});
+      final logins = Logins(await SharedPreferences.getInstance());
+      await tester.pumpWidget(MaterialApp(
+          theme: Look.theme(),
+          home: ConnectPage(logins, key: UniqueKey(), onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/')))));
+      await tester.pump();
+      if (known.isNotEmpty) {
+        await press(tester, LogicalKeyboardKey.arrowDown, known.length);
+        await press(tester, LogicalKeyboardKey.select);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      for (var i = 0; i < 3; i++) {
+        final field = find.byType(EditableText).at(i);
+        tester.widget<EditableText>(field).focusNode.requestFocus();
+        await tester.pump();
+        await press(tester, LogicalKeyboardKey.select);
+        await tester.pump(const Duration(milliseconds: 300));
+        final at = tester.getRect(field);
+        expect((tester.testTextInput.isVisible, at.top > 20, at.bottom < 200), (true, true, true), reason: '$i of ${known.length}: $at');
+        tester.testTextInput.hide(); // Back
+        expect(tester.testTextInput.isVisible, false);
+        await press(tester, LogicalKeyboardKey.select);
+        expect(tester.testTextInput.isVisible, true);
+        await press(tester, LogicalKeyboardKey.arrowUp); // the page is as before
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('the first screen: the arrows go through the fields, OK writes', (tester) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({});
