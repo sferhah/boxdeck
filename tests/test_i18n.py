@@ -67,7 +67,7 @@ class Catalogues(unittest.TestCase):
             self.assertEqual(i18n.names(), {})
 
     def test_the_menus_order(self):
-        self.assertEqual(list(i18n.names()), ["de", "cs", "es", "fr", "it", "hu", "nl", "pl", "pt", "sk", "kab", "tr", "el", "ru", "ar"])
+        self.assertEqual(list(i18n.names()), ["cs", "de", "es", "fr", "it", "hu", "nl", "pl", "pt", "sk", "kab", "tr", "el", "ru", "ar"])
 
     def test_a_new_file_keeps_what_is_there(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(texts, "LANG_DIR", folder):

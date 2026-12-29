@@ -4,12 +4,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from typing import Any
 
 from .core import PLUGIN_DIR, log
 
 LANG_DIR = os.path.join(PLUGIN_DIR, "lang")
-AFTER = {"cs": "de"}  # in the menu, right after that one (the user's choice): by its letters alone, Č would come after Z
 _texts: dict[str, dict[str, str]] = {}  # per language, once read
 
 
@@ -40,10 +40,11 @@ def codes() -> list[str]:
 
 
 def names() -> dict[str, str]:
-    """The languages the pages' menu offers, by their own name. A file without a name isn't finished: left out."""
+    """The languages the pages' menu offers, by their own name, in alphabetical order whatever the accents (Č is a C).
+    A file without a name isn't finished: left out."""
     found = {lang: str(read(lang).get("name") or "").strip() for lang in codes()}
     return dict(sorted(((k, v) for k, v in found.items() if v),
-                       key=lambda x: ((found.get(AFTER.get(x[0], "")) or x[1]).casefold(), x[0] in AFTER)))
+                       key=lambda x: "".join(c for c in unicodedata.normalize("NFD", x[1].casefold()) if not unicodedata.combining(c))))
 
 
 def texts(lang: str) -> dict[str, str]:
