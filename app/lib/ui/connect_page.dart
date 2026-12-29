@@ -49,9 +49,9 @@ class _ConnectPageState extends State<ConnectPage> {
   _Opening? _opening;
   late bool _form = widget.logins.places.isEmpty;
 
-  /// Whether those known are shown. Where there is a Back the form is a screen of its own, and Back comes back to them.
-  bool get _listed => !hasBack || !_form;
-  FocusNode get _start => _listed ? _firstFocus : _addressFocus;
+  /// The form is a screen of its own. Whether there are some known to go back to: with Back, else with its arrow or Esc.
+  bool get _returns => _form && widget.logins.places.isNotEmpty;
+  FocusNode get _start => _form ? _addressFocus : _firstFocus;
 
   /// Back was pressed: once more leaves the app.
   bool _leaving = false;
@@ -78,7 +78,7 @@ class _ConnectPageState extends State<ConnectPage> {
   @override
   void initState() {
     super.initState();
-    if (hasBack) HardwareKeyboard.instance.addHandler(_otherKey);
+    HardwareKeyboard.instance.addHandler(_otherKey);
     final again = widget.again;
     if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
     if (_form && again == null) unawaited(_look());
@@ -555,7 +555,7 @@ class _ConnectPageState extends State<ConnectPage> {
   void _another() {
     setState(() => _form = true);
     if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null); // on a phone the keyboard would hide the rest
-    if (hasBack && _found.isNotEmpty) return _take(_found.first);
+    if (_found.isNotEmpty) return _take(_found.first);
     unawaited(_look());
   }
 
@@ -577,14 +577,18 @@ class _ConnectPageState extends State<ConnectPage> {
 
   void _back() {
     if (_busy && _form) return;
-    if (!_listed && widget.logins.places.isNotEmpty) return _toKnown();
+    if (_returns) return _toKnown();
     _stay?.cancel();
     _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
     setState(() => _leaving = true);
   }
 
-  /// Any other key: staying.
+  /// Any other key: staying. On a computer, Esc is Back, unless something open over the page takes it.
   bool _otherKey(KeyEvent e) {
+    if (!hasBack && _returns && !_busy && e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _toKnown();
+      return true;
+    }
     if (_leaving && e is KeyDownEvent && e.logicalKey != LogicalKeyboardKey.goBack) {
       _stay?.cancel();
       setState(() => _leaving = false);
@@ -612,25 +616,31 @@ class _ConnectPageState extends State<ConnectPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
+                  Stack(alignment: Alignment.center, children: [
+                    const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
+                    if (!hasBack && _returns)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: IconButton(
+                            onPressed: _busy ? null : _toKnown, tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back_rounded), color: Look.muted),
+                      ),
+                  ]),
                   const SizedBox(height: 16),
                   const Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
                   const VersionLine(align: TextAlign.center),
                   if (_form) ...[
                     const SizedBox(height: 8),
-                    Text(_listed || widget.logins.places.isEmpty ? tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin') : tr('Another user or server'),
+                    Text(_returns ? tr('Another user or server') : tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin'),
                         textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 13.5, height: 1.4)),
                   ],
                   const SizedBox(height: 26),
-                  if (_listed)
+                  if (!_form) ...[
                     for (final p in widget.logins.places) _known(p),
-                  if (!_form)
                     TextButton.icon(
                         onPressed: _busy ? null : _another,
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: Text(tr('Another user or server')))
-                  else ...[
-                    if (_listed && widget.logins.places.isNotEmpty) const SizedBox(height: 14),
+                        label: Text(tr('Another user or server'))),
+                  ] else ...[
                     KeyedSubtree(
                         key: _addressPlace,
                         child: _field(_address, tr('Server'), tr('192.168.1.20, or https://… from outside'), button: _found.length > 1 ? _more() : null)),

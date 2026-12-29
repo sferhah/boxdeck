@@ -6,6 +6,7 @@ import 'package:boxdeck_app/logins.dart';
 import 'package:boxdeck_app/models.dart' show Json;
 import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -279,6 +280,43 @@ void main() {
     }
     expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '192.168.1.20');
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows}));
+
+  testWidgets('on a computer another user has a screen of its own; its arrow and Esc return to those known', (tester) async {
+    SharedPreferences.setMockInitialValues({'places': ['http://box:8099']});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(
+        home: ConnectPage(logins, onConnected: (_) {}, find: (found, {required stop, known = const []}) async {
+      found(Uri.parse('http://192.168.1.20:8099/'));
+      found(Uri.parse('http://192.168.1.30:8099/'));
+    })));
+    final arrow = find.byIcon(Icons.arrow_back_rounded), known = find.text('box'), fields = find.byType(TextField);
+    for (final back in ['arrow', 'Esc', 'arrow']) {
+      expect((known.evaluate().length, fields.evaluate().length, arrow.evaluate().length), (1, 0, 0), reason: back);
+      await tester.tap(find.text('Another user or server'));
+      await tester.pumpAndSettle();
+      expect((known.evaluate().length, fields.evaluate().length, arrow.evaluate().length), (0, 3, 1), reason: back);
+      expect(tester.widget<TextField>(fields.first).controller!.text, '192.168.1.20');
+      if (back == 'Esc') {
+        await tester.tap(find.byTooltip('Found on this network'));
+        await tester.pumpAndSettle();
+        expect(find.text('192.168.1.30'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape); // the menu alone goes
+        await tester.pumpAndSettle();
+        expect((find.text('192.168.1.30').evaluate().length, fields.evaluate().length), (0, 3));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      } else {
+        await tester.tap(arrow);
+      }
+      await tester.pumpAndSettle();
+    }
+    expect(known, findsOneWidget);
+
+    SharedPreferences.setMockInitialValues({}); // nobody known: nowhere to return to
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(_Logins(await SharedPreferences.getInstance()), key: const Key('none'), onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect((fields.evaluate().length, arrow.evaluate().length), (3, 0));
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('those known are one click away', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://tv.example:8443': 'AA:BB', 'places': ['https://tv.example:8443 kids', 'http://box:8099']});
