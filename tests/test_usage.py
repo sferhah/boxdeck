@@ -86,7 +86,9 @@ class Playing(unittest.TestCase):
         self.web = "4097:0:1:0:0:0:0:0:0:0:http%3a//me%3asecret@tv.example.org/live.m3u8:Web TV"
         self.box.channel(self.france2, "FRANCE 2")
         self.box.favourites("userbouquet.a.tv", "A", [self.france2, self.web])
-        info = types.SimpleNamespace(getName=lambda service: "\x86FRANCE\x87 2")
+        self.name = "\x86FRANCE\x87 2"
+        usage._listed.clear()
+        info = types.SimpleNamespace(getName=lambda service: self.name)
         center = types.SimpleNamespace(getInstance=lambda: types.SimpleNamespace(info=lambda service: info))
         for patch in (mock.patch("enigma.eServiceCenter", center), mock.patch.object(usage.os, "statvfs", mock.Mock(side_effect=OSError), create=True)):
             patch.start()
@@ -98,6 +100,17 @@ class Playing(unittest.TestCase):
             nav = types.SimpleNamespace(getCurrentlyPlayingServiceOrGroup=lambda: playing and types.SimpleNamespace(toString=lambda: playing))
             with mock.patch.object(usage.controller().session, "nav", nav):
                 self.assertEqual(usage.television(), {"standby": False, "channel": name})
+
+    def test_a_channel_enigma2_finds_no_name_for(self):
+        self.name = ""
+        nameless = ref(0x9999)
+        self.box.channel(nameless, "")
+        self.box.lists.append(("userbouquet.b.tv", "B", ["#NAME B", "#SERVICE " + nameless, "#DESCRIPTION From the list"]))
+        self.box._write()
+        other_type = ref(0x245A, stype=1)  # as SD, though the channel list says HD
+        for _ in range(2):
+            self.assertEqual([usage.channel_name(r) for r in (other_type, nameless, ref(0x1234))], ["FRANCE 2", "From the list", None])
+            usage.controller()._load_services = mock.Mock(side_effect=AssertionError)  # not read again each time
 
     def test_a_stream_and_what_it_is_converted_to(self):
         for quality, expected in (("hd", {"bitrate": 2500000, "width": 1280, "height": 720}), ("raw", None)):

@@ -90,8 +90,26 @@ def network() -> Json | None:
     return {"received": received, "sent": sent} if found else None
 
 
+_listed: dict[str, str | None] = {}  # {service reference: its name}, for the channels Enigma2 finds no name for
+
+
+def _listed_name(ref: str) -> str | None:
+    """As the Watch page names it. Enigma2 finds nothing when a favourites list gives a channel another type than the channel
+    list does (HD for SD, say), or when it is broadcast without a name. Looked up once: it reads the files."""
+    if ref not in _listed:
+        if len(_listed) > 200:
+            _listed.clear()
+        ctl = controller()
+        key = ctl._classify(ref)[1]
+        name = ctl._load_services().get(key) if key is not None else None
+        for file in [] if name else ctl._bouquet_files():
+            name = name or next((desc for _, r, desc in ctl._parse_bouquet(file)[2] if r == ref and desc), None)
+        _listed[ref] = fix_mojibake(name).strip() or None if name else None
+    return _listed[ref]
+
+
 def channel_name(ref: str) -> str | None:
-    """Enigma2's own name for it: the channel list isn't read again each time. Never an address."""
+    """Enigma2's own name for it, which costs nothing to ask; else the lists'. Never an address."""
     from enigma import eServiceCenter, eServiceReference
     from . import iptv
     kind, _ = controller()._classify(ref)
@@ -103,7 +121,7 @@ def channel_name(ref: str) -> str | None:
         service = eServiceReference(ref)
         info = eServiceCenter.getInstance().info(service)
         name = info.getName(service) if info else ""
-        return fix_mojibake(re.sub("[\x86\x87]|\xc2[\x86\x87]", "", name)).strip() or None
+        return fix_mojibake(re.sub("[\x86\x87]|\xc2[\x86\x87]", "", name)).strip() or _listed_name(ref)
     except Exception as e:
         log("usage: no name for a channel: %r" % e)
         return None
