@@ -13,7 +13,7 @@ String language = 'en';
 Map<String, Object?> _texts = const {};
 
 /// Whether the screens go from right to left.
-bool get rtl => language == 'ar';
+bool get rtl => language == 'ar' || language == 'fa';
 
 /// For Flutter's own words (Copy, Paste) and the direction: it has no Kabyle.
 Locale get locale => Locale(language == 'kab' ? 'fr' : language);

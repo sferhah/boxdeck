@@ -13,11 +13,11 @@ const LANG = (() => {
 })();
 const RTL = ['ar', 'fa', 'he', 'ur'].includes(LANG);
 // How dates and numbers are written: the browser's own culture of that language if it has one (es-MX), else the
-// language's. Arabic with 24 hours and the digits 0-9; the second is for a language the browser doesn't know.
+// language's. Arabic and Persian with 24 hours and the digits 0-9; the second is for a language the browser doesn't know.
 const LOCALE = (() => {
   const own = (navigator.languages || [navigator.language]).filter(l => l && l.toLowerCase().split('-')[0] === LANG);
   const culture = (own.find(l => l.includes('-')) || (LANG === 'en' ? 'en-GB' : LANG)).split('-u-')[0];
-  return [LANG === 'ar' ? culture + '-u-hc-h23-nu-latn' : culture, LANG === 'kab' ? 'fr' : 'en-GB'];
+  return [LANG === 'ar' || LANG === 'fa' ? culture + '-u-hc-h23-nu-latn' : culture, LANG === 'kab' ? 'fr' : 'en-GB'];
 })();
 const fmtNumber = (n, digits, options) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...options }).format(n);
 let TEXTS = { page: {}, box: {} };
@@ -53,7 +53,7 @@ function tr(message, depth = 0) {
     const amount = (v, i) => /^\d+\.\d+$/.test(v) && new RegExp(`\\{${i}\\} ?(MB|%)`).test(key) ? fmtNumber(+v, v.split('.')[1].length) : tr(v, depth + 1);
     if (m) return before + fillIn(TEXTS.box[key], m.slice(1).map(amount)) + after;
   }
-  if (depth && body.includes(', ')) return before + body.split(', ').map(v => tr(v, depth + 1)).join(LANG === 'ar' ? '، ' : ', ') + after;
+  if (depth && body.includes(', ')) return before + body.split(', ').map(v => tr(v, depth + 1)).join(LANG === 'ar' || LANG === 'fa' ? '، ' : ', ') + after;
   return message;
 }
 function translatePage() {

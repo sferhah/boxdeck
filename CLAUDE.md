@@ -84,7 +84,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   After changing any text, run `python tools/i18n.py` and complete every language of `lang/`: a test fails otherwise
   (`$env:BOXDECK_WAITING='kab'` lets Kabyle wait, to try a change on the box; not for a release). Spanish, Italian,
   Polish, Dutch, Turkish and Russian (asked for on 2026-12-24), Hungarian, Portuguese (Portugal's), Greek, Czech and Slovak
-  (2026-12-28) are written by Claude, checked by nobody yet. French, German
+  (2026-12-28), Persian, Romanian and Ukrainian (2026-12-29) are written by Claude, checked by nobody yet. French, German
   and Arabic are written by Claude and checked by the user; Kabyle (`kab`) comes from the user (first version
   2026-12-24, made with Gemini), never from Claude: give them the new texts to translate.
   The menu lists the files of `lang/` whose `"name"` is filled in (`i18n.names()`, `/lang/list`): an unfinished one stays out.
@@ -126,7 +126,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   At each start the app looks for a newer version where its system's is published (`lib/updates.dart`, user's request 2026-12-27): never rename `apptv-vX.Y.Z` or `.flatpak`.
   Its texts (2026-12-26): `tr()` of `lib/i18n.dart`, files in `app/lang/`, checked by `tests/test_i18n.py`; `python tools/i18n.py --app`. Written by Claude (French,
   German and Arabic for the user to check); Kabyle comes from the user (2026-12-26); a file whose `"name"` is empty waits, unused. Sides are always start and end
-  (`EdgeInsetsDirectional`...), since Arabic mirrors everything.
+  (`EdgeInsetsDirectional`...), since Arabic and Persian mirror everything.
   Still to do: the login (outside use).
   Once the app is finished (user, 2026-12-28: finish it first, then try media_kit and offer it as an alternative; don't start before they say so): try media_kit (mpv) for 1080i channels in Original. It may correct
   them on the graphics card, where fvp's filters failed (`app/README.md`, "Interlaced channels"; until then `--deinterlace`, off by default).

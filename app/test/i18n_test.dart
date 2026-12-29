@@ -51,9 +51,11 @@ void main() {
     expect((await loadTexts(['xx', 'fr', 'de']), language, tr('Password')), (true, 'fr', 'Mot de passe'));
     expect((await loadTexts(['fr']), tr('Not translated {0}', [1])), (false, 'Not translated 1'));
     expect((await loadTexts(['en', 'fr']), language, tr('Password')), (true, 'en', 'Password'));
-    await loadTexts(['ar']);
-    expect(rtl, true);
-    expect(tr('Type the password of {0}', ['kids']), contains('\u2068kids\u2069'));
+    for (final code in ['ar', 'fa']) {
+      await loadTexts([code]);
+      expect((language, rtl), (code, true));
+      expect(tr('Type the password of {0}', ['kids']), contains('\u2068kids\u2069'));
+    }
   });
 
   testWidgets('every language has its room on a phone\'s first screen, a small window and a television', (tester) async {

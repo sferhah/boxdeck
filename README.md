@@ -158,7 +158,7 @@ feature, not that it was tried on this receiver.
 | Change root's password, add SSH keys | ✅ | ❌ |
 | **The page** | | |
 | Phones, light and dark | ✅ | ✅ |
-| Languages | ➖ 16: English, Arabic, Czech, Dutch, French, German, Greek, Hungarian, Italian, Kabyle, Polish, Portuguese, Russian, Slovak, Spanish, Turkish | ✅ many |
+| Languages | ➖ 19: English, Arabic, Czech, Dutch, French, German, Greek, Hungarian, Italian, Kabyle, Persian, Polish, Portuguese, Romanian, Russian, Slovak, Spanish, Turkish, Ukrainian | ✅ many |
 | Where it runs | ➖ tested on one receiver (see above) | ✅ comes with many images |
 
 Timers and editing favourites lists aren't planned here: OpenWebif already does them.
@@ -659,8 +659,8 @@ BoxDeck TV, and see what it costs. The receiver measures only while this screen 
 
 ### Languages
 
-English, Arabic (laid out from right to left), Czech, Dutch, French, German, Greek, Hungarian, Italian, Kabyle,
-Polish, Portuguese (Portugal's), Russian, Slovak, Spanish and Turkish. Only Arabic, French, German and
+English, Arabic, Czech, Dutch, French, German, Greek, Hungarian, Italian, Kabyle, Persian, Polish, Portuguese (Portugal's),
+Romanian, Russian, Slovak, Spanish, Turkish and Ukrainian (Arabic and Persian are laid out from right to left). Only Arabic, French, German and
 Kabyle were checked by a speaker; the others were made with AI: corrections are welcome. The pages follow the browser's
 language, or the one chosen at the bottom of the menu (kept in that browser); the TV screen follows the
 receiver's. Dates, numbers and file sizes are written the browser's own way for that language (its country
