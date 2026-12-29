@@ -45,6 +45,21 @@ bool FlutterWindow::OnCreate() {
       asked_ = std::move(result);
     }
   });
+  screen_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "boxdeck/screen",
+      &flutter::StandardMethodCodec::GetInstance());
+  screen_->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "awake") {
+      result->NotImplemented();
+      return;
+    }
+    const auto* on = std::get_if<bool>(call.arguments());
+    // Until the next call; Windows forgets it by itself when the app ends
+    SetThreadExecutionState(
+        on && *on ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+                  : ES_CONTINUOUS);
+    result->Success();
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -62,6 +77,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   asked_ = nullptr;
   store_ = nullptr;
+  screen_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

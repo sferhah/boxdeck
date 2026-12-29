@@ -32,7 +32,7 @@ down change the channel. A channel's number, typed at any time but in the search
 of its own: its buttons come over the picture with the mouse, and its top, or the lists' titles, move it. On a phone or a tablet, the second click is the full screen.
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back asks before it leaves the app. Another user or server has a screen of its own:
 Back returns from it, or its arrow and Esc on a computer. In the background the
-app stops the stream, so the receiver's tuner is free; it starts again when the app comes back.
+app stops the stream, so the receiver's tuner is free; it starts again when the app comes back. The screen stays on while a channel plays, and a computer doesn't go to sleep.
 
 On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote.
 It starts in the lists, over the last channel's picture:

@@ -93,9 +93,9 @@ abstract final class AppWindow {
         : _phone ? const [DeviceOrientation.portraitUp] : const []);
   }
 
-  /// The screen stays on while a channel plays.
+  /// The screen stays on, and a computer doesn't go to sleep, while a channel plays.
   static Future<void> setAwake(bool on) async {
-    if (on == _awake || defaultTargetPlatform != TargetPlatform.android) return;
+    if (on == _awake) return;
     _awake = on;
     try {
       await _screen.invokeMethod<void>('awake', on);

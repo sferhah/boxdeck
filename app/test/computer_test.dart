@@ -199,6 +199,25 @@ void main() {
     await end(tester);
   }, variant: windows);
 
+  testWidgets('the screen is kept on while a channel plays, and no longer', (tester) async {
+    final asked = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('boxdeck/screen'), (call) async {
+      asked.add((call.method, call.arguments));
+      return null;
+    });
+    await show(tester);
+    watch.play(watch.playable.first);
+    expect(asked, [('awake', true)]);
+    watch
+      ..phase = Phase.failed
+      ..search('');
+    expect(asked.last, ('awake', false));
+    watch.play(watch.playable.first);
+    expect(asked.last, ('awake', true));
+    await end(tester);
+    expect((asked.last, asked.length), (('awake', false), 4));
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
+
   for (final size in const [Size(940, 540), Size(1440, 860)]) {
     testWidgets('the controls and the log fit in ${size.width.round()}, beside the lists too', (tester) async {
       await show(tester, size);

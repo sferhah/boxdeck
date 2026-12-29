@@ -16,7 +16,7 @@ import 'trace.dart';
 enum Phase { idle, tuning, playing, reconnecting, failed }
 
 class WatchController extends ChangeNotifier {
-  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5)})
+  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5), this.unanswered = const Duration(seconds: 5)})
       : relay = StreamRelay(api) {
     engine.onEnded = _ended;
     relay.onRefused = (play, status, said) {
@@ -44,6 +44,9 @@ class WatchController extends ChangeNotifier {
 
   /// Between two tries of a channel that never played.
   final Duration retry;
+
+  /// Between two tries of the lists, or of a list's channels, that didn't come.
+  final Duration unanswered;
 
   /// The picture stopped for this long: the connection is made again.
   static const stalled = Duration(seconds: 6);
@@ -91,7 +94,7 @@ class WatchController extends ChangeNotifier {
   bool _hasPlayed = false, _closed = false, _away = false, _wanted = false;
   int _lastPosition = 0;
   final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start(), _sinceReady = Stopwatch();
-  Timer? _tick, _again, _epg, _refresh, _zap, _pause;
+  Timer? _tick, _again, _epg, _refresh, _zap, _pause, _listAgain;
 
   /// The channel's number being typed, as on a television's remote; empty: none.
   String typed = '';
@@ -128,10 +131,7 @@ class WatchController extends ChangeNotifier {
         loadingList = false;
         _changed();
       }
-      if (_closed || current != null) return;
-      final last = settings.getString(_own('channel'));
-      final channel = playable.where((c) => c.ref == last).firstOrNull;
-      if (channel != null) play(channel);
+      _playLast();
     } on Object catch (e) {
       if (_closed) return;
       final error = e is ParallelWaitError<dynamic, (AsyncError?, AsyncError?)> ? (e.errors.$1 ?? e.errors.$2)!.error : e;
@@ -140,8 +140,15 @@ class WatchController extends ChangeNotifier {
       _changed();
       if (error is ApiError && error.needsPerson) return _shutOut(error.message);
       if (!api.abilities.understood) return; // only an update helps
-      Timer(const Duration(seconds: 5), () => _closed ? null : unawaited(connect()));
+      Timer(unanswered, () => _closed ? null : unawaited(connect()));
     }
+  }
+
+  void _playLast() {
+    if (_closed || current != null) return;
+    final last = settings.getString(_own('channel'));
+    final channel = playable.where((c) => c.ref == last).firstOrNull;
+    if (channel != null) play(channel);
   }
 
   /// What can be chosen for the channel being watched; before there is one, all that the server has.
@@ -185,6 +192,7 @@ class WatchController extends ChangeNotifier {
 
   Future<void> openList(String file) async {
     forgetNumber();
+    _listAgain?.cancel();
     list = file;
     entries = [];
     query = '';
@@ -198,10 +206,19 @@ class WatchController extends ChangeNotifier {
       trouble = null;
     } on ApiError catch (e) {
       if (e.needsPerson) return _shutOut(e.message);
-      if (file == list) trouble = e.message;
+      if (file == list && !_closed) {
+        trouble = e.message;
+        _askListAgain();
+      }
     }
     if (file == list) loadingList = false;
     _changed();
+  }
+
+  /// The channels didn't come: asked for again soon, until they do. In the background it waits: [comeBack] asks.
+  void _askListAgain() {
+    _listAgain?.cancel();
+    _listAgain = Timer(unanswered, () => _away ? null : unawaited(_reload()));
   }
 
   Future<void> _reload() async {
@@ -210,12 +227,14 @@ class WatchController extends ChangeNotifier {
     try {
       final got = await api.channels(file);
       if (file != list || _closed) return;
+      final failed = trouble != null;
       entries = got;
       trouble = null;
       _changed();
+      if (failed) _playLast(); // it couldn't at the start
     } on ApiError catch (e) {
       if (e.needsPerson && phase != Phase.playing) _shutOut(e.message);
-      // the list on screen is still good
+      if (trouble != null && file == list && !_closed && !e.needsPerson) _askListAgain(); // else the list on screen is still good
     }
   }
 
@@ -521,7 +540,7 @@ class WatchController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    for (final t in [_tick, _again, _epg, _refresh, _zap, _pause]) {
+    for (final t in [_tick, _again, _epg, _refresh, _zap, _pause, _listAgain]) {
       t?.cancel();
     }
     relay.stop();

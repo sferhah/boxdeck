@@ -31,6 +31,9 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
+  // Keeps the screen on while a channel plays (lib/ui/window.dart).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> screen_;
+
   // Asks the Microsoft Store for a newer version (lib/updates.dart), one
   // question at a time.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> store_;

@@ -64,10 +64,12 @@ void main() {
     expect(watch.list, 'b.tv');
     expect(find.byType(ListsPanel), findsNothing);
     await tester.pumpWidget(const SizedBox());
+    watch.leave(); // it would ask for the list again, and again
+    await tester.pump(watch.unanswered);
   }, variant: android);
 
   testWidgets('the search was used: the keyboard doesn\'t come back when the lists go', (tester) async {
-    await show(tester, const Size(360, 780));
+    final watch = await show(tester, const Size(360, 780));
     final keyboard = tester.testTextInput;
     Future<void> tap(Finder what) async {
       await tester.tap(what);
@@ -94,6 +96,8 @@ void main() {
     expect(find.byType(ListsPanel), findsNothing);
     expect(keyboard.isVisible, false);
     await tester.pumpWidget(const SizedBox());
+    watch.leave(); // it would ask for the list again, and again
+    await tester.pump(watch.unanswered);
   }, variant: android);
 
   testWidgets('no channel yet: a spinner while they load, the sentence only after', (tester) async {

@@ -34,12 +34,18 @@ class Server {
   Map<String, Object?> session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': ['epg', 'log', 'logos', 'transcoding']};
   final asked = <String>[];
   bool empty = false; // no list at all
+  bool broken = false; // an error instead of the channels
   Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
 
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((r) async {
       asked.add(r.uri.path);
+      if (broken && r.uri.path == '/api/watch/channels') {
+        r.response.statusCode = 500;
+        await r.response.close();
+        return;
+      }
       final json = switch (r.uri.path) {
         '/api/session' => session,
         '/api/watch/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
@@ -213,7 +219,7 @@ void main() {
       box = Server();
       await box.start();
       engine = FakeEngine();
-      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100), stuck: const Duration(milliseconds: 500), frozen: const Duration(seconds: 1));
+      watch = WatchController(BoxDeckApi(box.base), engine, await SharedPreferences.getInstance(), retry: const Duration(milliseconds: 100), stuck: const Duration(milliseconds: 500), frozen: const Duration(seconds: 1), unanswered: const Duration(milliseconds: 200));
     });
     tearDown(() async {
       watch.dispose();
@@ -252,6 +258,31 @@ void main() {
       watch.loadingList = true;
       await watch.connect();
       expect((watch.loadingList, watch.trouble != null), (false, true));
+    });
+
+    test('channels that did not come are asked for again until they do, then the last one plays', () async {
+      box
+        ..stream = send
+        ..broken = true;
+      await watch.settings.setString('channel', '1:0:1:2:2:3:4:0:0:0:');
+      int asked() => box.asked.where((p) => p == '/api/watch/channels').length;
+      await watch.start();
+      expect((watch.loadingList, watch.trouble != null, watch.current), (false, true, null));
+      await until(() => asked() >= 3);
+      expect(watch.trouble, isNotNull);
+      watch.leave(); // in the background it waits
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final before = asked();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(asked(), before);
+      watch.comeBack();
+      await until(() => asked() >= before + 2);
+      box.broken = false;
+      await until(() => watch.current?.name == 'Two' && watch.phase == Phase.playing);
+      expect((watch.trouble, watch.playable.length), (null, 2));
+      final after = asked();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(asked(), after); // no longer
     });
 
     test('a number: of this list, else of the list that has it', () async {
