@@ -296,6 +296,10 @@ void main() {
       await tester.pumpAndSettle();
       expect((known.evaluate().length, fields.evaluate().length, arrow.evaluate().length), (0, 3, 1), reason: back);
       expect(tester.widget<TextField>(fields.first).controller!.text, '192.168.1.20');
+      for (final (name, hint) in [('User', 'Empty: everything'), ('Password', 'If the server asks for one')]) { // seen to be empty
+        expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
+        expect(tester.widget<AnimatedOpacity>(find.ancestor(of: find.text(hint), matching: find.byType(AnimatedOpacity)).first).opacity, 1);
+      }
       if (back == 'Esc') {
         await tester.tap(find.byTooltip('Found on this network'));
         await tester.pumpAndSettle();
