@@ -519,7 +519,7 @@ def _forget_gone() -> None:
 def watched() -> list[Json]:
     """For the Receiver usage screen: never an address."""
     _forget_gone()
-    return [{"id": "web%x" % id(w), "kind": "iptv", "name": w.name, "quality": None, "converted": None, "who": w.who,
+    return [{"id": "web%x" % id(w), "kind": "iptv", "name": w.name, "quality": None, "converted": None, "who": w.who, "tuner": None,
              "seconds": int(time.monotonic() - w.began), "sent": w.sent} for w in _watched.values()]
 
 

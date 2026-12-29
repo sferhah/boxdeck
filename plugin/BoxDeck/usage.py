@@ -10,12 +10,13 @@ import re
 import time
 from typing import Any
 
-from .core import Json, controller, fix_mojibake, log
+from .core import Json, controller, fix_mojibake, log, tuner_letter
 
 STAT, MEMINFO, NETWORK, MOUNTS = "/proc/stat", "/proc/meminfo", "/proc/net/dev", "/proc/mounts"
 # The first that answers. The last is in thousandths of a degree
 TEMPERATURES = ("/proc/stb/fp/temp_sensor_avs", "/proc/stb/fp/temp_sensor", "/proc/stb/sensors/temp0/value",
                 "/sys/class/thermal/thermal_zone0/temp")
+OPEN_FILES = "/proc/self/fd"
 DISK_FOLDERS = ("/media/", "/mnt/")
 NOT_CARDS = re.compile(r"^(lo|tun|tap|wg|ppp|br|veth|docker|sit|ip6|dummy|bond)")  # their traffic goes through a card as well
 
@@ -127,25 +128,78 @@ def channel_name(ref: str) -> str | None:
         return None
 
 
-def television() -> Json:
-    from .signallog import in_standby
-    ref: Any = None
+def _on_tv() -> tuple[str | None, str | None]:
+    """What the TV is on: its service reference, and its tuner's letter (None for IPTV)."""
     try:
-        ref = controller().session.nav.getCurrentlyPlayingServiceOrGroup()
+        nav = controller().session.nav
+        ref = nav.getCurrentlyPlayingServiceOrGroup()
+        if ref is None:
+            return None, None
+        service = nav.getCurrentService()
+        info = service and service.frontendInfo()
+        number = info.getFrontendData().get("tuner_number") if info else None
+        return str(ref.toString()), tuner_letter(number) if isinstance(number, int) and number >= 0 else None
     except Exception as e:
         log("usage: can't tell what the TV shows: %r" % e)
-    return {"standby": in_standby(), "channel": channel_name(ref.toString()) if ref is not None else None}
+        return None, None
+
+
+def television() -> Json:
+    from .signallog import in_standby
+    ref, tuner = _on_tv()
+    return {"standby": in_standby(), "channel": channel_name(ref) if ref else None, "tuner": tuner}
+
+
+def open_tuners() -> set[str]:
+    """The letters of the tuners in use: Enigma2, in whose process this runs, keeps them open. Empty if one can't be named."""
+    from Components.NimManager import nimmanager
+    letters: dict[int, str] = {}
+    for s in nimmanager.nim_slots:
+        number = getattr(s, "frontend_id", None)
+        letters[int(s.slot if number is None else number)] = tuner_letter(s.slot)
+    out = set()
+    try:
+        for name in os.listdir(OPEN_FILES):
+            try:
+                path = os.readlink(os.path.join(OPEN_FILES, name))
+            except OSError:  # closed meanwhile
+                continue
+            found = re.match(r"^/dev/dvb/adapter(\d+)/frontend(\d+)$", path)
+            if found:
+                if found[1] != "0" or int(found[2]) not in letters:
+                    return set()
+                out.add(letters[int(found[2])])
+    except OSError:
+        pass
+    return out
+
+
+def tuners_of(refs: list[str]) -> dict[str, str]:
+    """{service reference: its tuner's letter} for satellite streams. Enigma2 doesn't say it (its stream server's details are
+    empty, 2026-12-29), but channels of one frequency always share a tuner: the TV's, or the only other one in use. Left out
+    when it isn't certain."""
+    def frequency(ref: str) -> str:
+        return ":".join(ref.split(":")[4:7]).upper()
+    tv, tuner = _on_tv()
+    out = {r: tuner for r in refs if tv and tuner and frequency(r) == frequency(tv)}
+    others = [r for r in refs if r not in out]
+    if len({frequency(r) for r in others}) == 1:
+        left = open_tuners() - {tuner}
+        if len(left) == 1:
+            out.update(dict.fromkeys(others, left.pop()))
+    return out
 
 
 def streams() -> list[Json]:
     """Those BoxDeck is sending. sent: bytes so far; converted: what the receiver was asked to make of the channel, or None."""
     from . import iptv, viewers, watch
     out: list[Json] = []
+    tuners = tuners_of([r.ref for r in watch._open if r.flowing])
     for r in sorted(watch._open, key=lambda r: r.began):
         preset = watch.QUALITIES.get(r.quality)
         out.append({"id": "tv%x" % id(r), "kind": "satellite", "name": channel_name(r.ref), "quality": r.quality,
                     "converted": {k: v for k, v in preset.items() if k != "label"} if preset else None,
-                    "who": viewers.who(r.request), "seconds": int(time.time() - r.began), "sent": r.sent})
+                    "who": viewers.who(r.request), "tuner": tuners.get(r.ref), "seconds": int(time.time() - r.began), "sent": r.sent})
     return out + iptv.watched()
 
 

@@ -640,7 +640,7 @@ switch).
 
 The "Receiver usage" screen shows, every 2 seconds, the processor's use (the whole and each core), the memory, the
 temperature, the network and the disks, with a graph of the last 5 minutes. Below are the TV's channel and the streams BoxDeck
-is sending: the channel, who watches (a user's name, or the device's address), what the receiver converts it to, and the bitrate
+is sending: the channel, who watches (a user's name, or the device's address), the tuner it takes (when that is certain), what the receiver converts it to, and the bitrate
 really sent. A dashed line on the graphs marks the moment a stream starts or ends: start one in another tab or in
 BoxDeck TV, and see what it costs. The receiver measures only while this screen is open.
 

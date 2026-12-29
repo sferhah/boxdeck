@@ -97,9 +97,42 @@ class Playing(unittest.TestCase):
     def test_the_tvs_channel(self):
         for playing, name in ((self.france2, "FRANCE 2"), (self.web, "Web TV"), (self.web.rsplit(":", 1)[0], "IPTV"), (None, None),
                               ("4097:0:0:0:0:0:0:0:0:0:/media/films/private.mkv", None)):
-            nav = types.SimpleNamespace(getCurrentlyPlayingServiceOrGroup=lambda: playing and types.SimpleNamespace(toString=lambda: playing))
+            tuner = types.SimpleNamespace(getFrontendData=lambda: {"tuner_number": 1}) if playing == self.france2 else None
+            nav = types.SimpleNamespace(getCurrentlyPlayingServiceOrGroup=lambda: playing and types.SimpleNamespace(toString=lambda: playing),
+                                        getCurrentService=lambda: types.SimpleNamespace(frontendInfo=lambda: tuner))
             with mock.patch.object(usage.controller().session, "nav", nav):
-                self.assertEqual(usage.television(), {"standby": False, "channel": name})
+                self.assertEqual(usage.television(), {"standby": False, "channel": name, "tuner": "B" if tuner else None})
+
+    def on_tv(self, playing, tuner):
+        info = types.SimpleNamespace(getFrontendData=lambda: {"tuner_number": tuner})
+        nav = types.SimpleNamespace(getCurrentlyPlayingServiceOrGroup=lambda: playing and types.SimpleNamespace(toString=lambda: playing),
+                                    getCurrentService=lambda: types.SimpleNamespace(frontendInfo=lambda: info if tuner is not None else None))
+        return mock.patch.object(usage.controller().session, "nav", nav)
+
+    def test_the_streams_tuners(self):
+        beside, far, further = ref(7), ref(8, tsid=0x500), ref(9, tsid=0x600)
+        for tv, tuner, in_use, streams, expected in (
+                (self.france2, 0, "A", [self.france2, beside], {self.france2: "A", beside: "A"}),
+                (self.france2, 0, "AB", [beside, far], {beside: "A", far: "B"}),
+                (self.france2, 0, "A", [far], {}),  # its tuner isn't there: nothing is made up
+                (self.france2, 0, "ABC", [far], {}),  # which of the two?
+                (self.france2, 0, "ABC", [far, further], {}),
+                (self.web, None, "B", [far], {far: "B"}), (None, None, "", [far], {})):
+            with self.on_tv(tv, tuner), mock.patch.object(usage, "open_tuners", return_value=set(in_use)):
+                self.assertEqual(usage.tuners_of(streams), expected)
+
+    def test_the_tuners_in_use(self):
+        nims = types.SimpleNamespace(nim_slots=[types.SimpleNamespace(slot=0, frontend_id=0), types.SimpleNamespace(slot=1, frontend_id=2)])
+        for files, expected in ((["/dev/dvb/adapter0/frontend2", "/dev/dvb/adapter0/demux0", None], {"B"}), (["/dev/dvb/adapter0/frontend1"], set()),
+                                (["/dev/dvb/adapter0/frontend0", "/dev/dvb/adapter1/frontend0"], set()), ([], set())):
+            def readlink(path):
+                target = files[int(os.path.basename(path))]
+                if target is None:
+                    raise OSError("closed meanwhile")
+                return target
+            with mock.patch("Components.NimManager.nimmanager", nims), mock.patch.object(usage.os, "listdir", return_value=list(map(str, range(len(files))))), \
+                    mock.patch.object(usage.os, "readlink", readlink):
+                self.assertEqual(usage.open_tuners(), expected)
 
     def test_a_channel_enigma2_finds_no_name_for(self):
         self.name = ""
@@ -118,7 +151,7 @@ class Playing(unittest.TestCase):
             request = Request(client="192.168.52.31")
             with mock.patch.object(request, "notifyFinish", return_value=mock.Mock()):
                 relay = watch.Relay(request, self.france2, quality)
-            relay.sent = 5000
+            relay.sent, relay.flowing = 5000, True
             watch._open.add(relay)
             (found,) = usage.streams()
             self.assertEqual({k: found[k] for k in ("kind", "name", "quality", "converted", "who", "sent")},

@@ -76,6 +76,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   as root; it may replace only its own package, backed up first.
 - Receiver usage screen (`usage.py`, 2026-12-29, README "Receiver usage"): the receiver sends counters, the page works out the use. Tried on
   this box and not shown: the GPU (its driver says 0 % even with a menu moving) and whether an encoder is taken (no open file, no setting changes).
+  A stream's tuner is worked out (`tuners_of()`): `eStreamServer.getConnectedClientDetails()` answers `{}` here. Tried with tuner A alone.
 - Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
   (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
   an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic),

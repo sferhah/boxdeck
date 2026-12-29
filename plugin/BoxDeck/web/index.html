@@ -1101,12 +1101,14 @@ function renderUsage(d, x) {
   }));
   const tv = d.television;
   document.getElementById('use-tv').textContent = tv.standby ? T`The TV is in standby.` : tv.channel ? T`The TV shows ${tv.channel}.` : T`The TV shows no channel.`;
+  if (tv.tuner && !tv.standby) document.getElementById('use-tv').append(' · ' + T`Tuner ${tv.tuner}`);
+  const told = d.streams.some(s => s.tuner);  // it can't always be told
   const kind = s => s.kind === 'iptv' ? T`IPTV, as its server sends it` : s.converted
     ? T`Converted to ${s.converted.width + '×' + s.converted.height}, ${fmtRate(s.converted.bitrate)} asked for` : T`Original: not converted`;
   const time = s => [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
   document.getElementById('use-streams').replaceChildren(d.streams.length
-    ? el('table', {}, el('thead', {}, el('tr', {}, [T`Channel`, T`Watched by`, T`Picture`, T`Sent now`, T`For`].map((h, i) => el('th', i > 2 ? { class: 'num' } : {}, h)))),
-      el('tbody', {}, d.streams.map(s => el('tr', {}, el('td', {}, isolate(s.name || '—')), el('td', {}, isolate(s.who)), el('td', {}, kind(s)),
+    ? el('table', {}, el('thead', {}, el('tr', {}, [T`Channel`, T`Watched by`, told && T`Tuner`, T`Picture`, T`Sent now`, T`For`].filter(Boolean).map((h, i, all) => el('th', i > all.length - 3 ? { class: 'num' } : {}, h)))),
+      el('tbody', {}, d.streams.map(s => el('tr', {}, el('td', {}, isolate(s.name || '—')), el('td', {}, isolate(s.who)), told ? el('td', {}, s.tuner || '—') : null, el('td', {}, kind(s)),
         el('td', { class: 'num nowrap' }, s.rate == null ? '…' : fmtRate(s.rate)), el('td', { class: 'num' }, time(s.seconds))))))
     : el('p', { class: 'msg' }, T`BoxDeck is sending no stream.`));
   renderReadings();
