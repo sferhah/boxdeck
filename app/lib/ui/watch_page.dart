@@ -10,6 +10,7 @@ import '../watch.dart';
 import 'lists.dart';
 import 'log_panel.dart';
 import 'number.dart';
+import 'press_back_again.dart';
 import 'stage.dart';
 import 'theme.dart';
 import 'window.dart';
@@ -28,6 +29,10 @@ class _WatchPageState extends State<WatchPage> {
   final _search = FocusNode(), _stage = GlobalKey(), _page = GlobalKey<ScaffoldState>();
   final _channels = GlobalKey<ChannelsPanelState>();
   bool _full = false, _lists = false;
+
+  /// Android's Back was pressed with nothing left to close: once more leaves the app.
+  bool _leaving = false;
+  Timer? _stay;
 
   /// On a computer, as on a television: the lists are over the picture, which fills the window. Whether they are there.
   bool _over = true;
@@ -51,6 +56,7 @@ class _WatchPageState extends State<WatchPage> {
     HardwareKeyboard.instance.removeHandler(_key);
     FocusManager.instance.removeEarlyKeyEventHandler(_number);
     watch.removeListener(_changed);
+    _stay?.cancel();
     _search.dispose();
     AppWindow.setAwake(false);
     AppWindow.setTitle('BoxDeck TV');
@@ -142,10 +148,18 @@ class _WatchPageState extends State<WatchPage> {
   @override
   Widget build(BuildContext context) => PopScope(
         // a phone's back button. Android is told beforehand whether the app has a use for it: the open lists too
-        canPop: !_full && !_lists,
-        onPopInvokedWithResult: (left, _) => left ? null : _lists ? _page.currentState?.closeDrawer() : _setFull(false),
-        child: _watching(),
+        canPop: !_full && !_lists && (_leaving || !hasBack),
+        onPopInvokedWithResult: (left, _) => left ? null : _back(),
+        child: Stack(fit: StackFit.expand, children: [_watching(), if (_leaving && !_full && !_lists) const PressBackAgain()]),
       );
+
+  void _back() {
+    if (_lists) return _page.currentState?.closeDrawer();
+    if (_full) return unawaited(_setFull(false));
+    _stay?.cancel();
+    _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
+    setState(() => _leaving = true);
+  }
 
   Widget _watching() => Scaffold(
         key: _page,

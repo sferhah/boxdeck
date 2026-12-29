@@ -174,6 +174,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
+  testWidgets('watching: Back asks before it leaves, once nothing is left to close', (tester) async {
+    await show(tester, const Size(360, 780));
+    bool mayLeave() => tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope)).canPop;
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tester.tap(find.text('News'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await back(); // the lists go
+    expect((find.byType(ListsPanel).evaluate().length, mayLeave(), leave.evaluate().length), (0, false, 0));
+    await back();
+    expect((mayLeave(), leave.evaluate().length), (true, 1));
+    await tester.tap(find.text('News')); // staying: the lists again
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect((mayLeave(), leave.evaluate().length), (false, 0));
+    await back();
+    await tester.pump(const Duration(seconds: 5));
+    expect((find.byType(ListsPanel).evaluate().length, mayLeave(), leave.evaluate().length), (0, false, 0));
+    await back();
+    await tester.pump(const Duration(seconds: 5)); // too late: asked again
+    expect((mayLeave(), leave.evaluate().length), (false, 0));
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
   testWidgets('another user: a screen of its own, without the keyboard; Back returns to those known', (tester) async {
     SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
     await first(tester, Logins(await SharedPreferences.getInstance()), found: true);
