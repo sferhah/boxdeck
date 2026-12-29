@@ -67,6 +67,8 @@ class WatchController extends ChangeNotifier {
   List<Quality> qualities = [];
   List<Entry> entries = [];
   String list = '', query = '';
+
+  /// The channels are on their way: from the start, before the lists themselves are known.
   bool loadingList = false;
 
   /// Why the lists can't be shown; null when all is well.
@@ -99,6 +101,7 @@ class WatchController extends ChangeNotifier {
   static const pause = Duration(milliseconds: 1500);
 
   Future<void> start() async {
+    loadingList = true;
     await relay.start();
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _watch());
     _epg = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_loadEpg()));
@@ -119,7 +122,12 @@ class WatchController extends ChangeNotifier {
       trouble = null;
       if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = q.first.id;
       final saved = settings.getString(_own('list'));
-      if (b.isNotEmpty) await openList(b.any((x) => x.id == saved) ? saved! : b.first.id);
+      if (b.isNotEmpty) {
+        await openList(b.any((x) => x.id == saved) ? saved! : b.first.id);
+      } else {
+        loadingList = false;
+        _changed();
+      }
       if (_closed || current != null) return;
       final last = settings.getString(_own('channel'));
       final channel = playable.where((c) => c.ref == last).firstOrNull;
@@ -128,6 +136,7 @@ class WatchController extends ChangeNotifier {
       if (_closed) return;
       final error = e is ParallelWaitError<dynamic, (AsyncError?, AsyncError?)> ? (e.errors.$1 ?? e.errors.$2)!.error : e;
       trouble = '$error';
+      loadingList = false;
       _changed();
       if (error is ApiError && error.needsPerson) return _shutOut(error.message);
       if (!api.abilities.understood) return; // only an update helps

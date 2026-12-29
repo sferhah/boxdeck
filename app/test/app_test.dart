@@ -33,6 +33,7 @@ class Server {
   /// What /api/session says.
   Map<String, Object?> session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': ['epg', 'log', 'logos', 'transcoding']};
   final asked = <String>[];
+  bool empty = false; // no list at all
   Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
 
   Future<void> start() async {
@@ -42,7 +43,7 @@ class Server {
       final json = switch (r.uri.path) {
         '/api/session' => session,
         '/api/watch/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
-        '/api/watch/lists' => {'lists': [{'id': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
+        '/api/watch/lists' => {'lists': [if (!empty) {'id': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
         '/api/watch/channels' => {
             'items': [
               {'type': 'section', 'name': '-- Empty --'},
@@ -229,6 +230,28 @@ void main() {
       expect(watch.shown.map((e) => e.name), ['Two']);
       watch.search('1');
       expect(watch.shown.map((e) => e.name), ['One']);
+    });
+
+    test('until the channels are there they are loading, from the start; not once it failed, or there is no list', () async {
+      final seen = <(bool, bool)>[];
+      void look() => seen.add((watch.loadingList, watch.entries.isNotEmpty));
+      watch.addListener(look);
+      final started = watch.start();
+      look(); // the first picture of the page
+      await started;
+      expect(seen.first, (true, false));
+      expect(seen.last, (false, true));
+      expect(seen, isNot(contains((false, false))));
+
+      box.empty = true;
+      watch.loadingList = true;
+      await watch.connect();
+      expect((watch.loadingList, watch.trouble), (false, null));
+
+      await box.server.close(force: true);
+      watch.loadingList = true;
+      await watch.connect();
+      expect((watch.loadingList, watch.trouble != null), (false, true));
     });
 
     test('a number: of this list, else of the list that has it', () async {

@@ -96,6 +96,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
+  testWidgets('no channel yet: a spinner while they load, the sentence only after', (tester) async {
+    final watch = await show(tester, const Size(360, 780)), none = find.text('No channel of this list can be received');
+    final spinner = find.descendant(of: find.byType(ChannelsPanel), matching: find.byType(CircularProgressIndicator));
+    watch
+      ..lists = []
+      ..entries = []
+      ..loadingList = true
+      ..search('');
+    await tester.pump();
+    expect((spinner.evaluate().length, none.evaluate().length), (1, 0));
+    watch
+      ..loadingList = false
+      ..search('');
+    await tester.pump();
+    expect((spinner.evaluate().length, none.evaluate().length), (0, 1));
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
   testWidgets('a server too new for the app: nothing says that it tries again', (tester) async {
     final watch = await show(tester, const Size(360, 780));
     watch
