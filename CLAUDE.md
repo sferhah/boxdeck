@@ -125,6 +125,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Android TV / Google TV (2026-12-25): the same package, with its own screen (`ui/tv_page.dart`, `tv` in `ui/window.dart`); every action must work with
   arrows, OK and Back only. Tried in Google's TV emulator (32-bit ARM package, as many sticks), not on a real television yet.
   On Google Play since 2026-12-29 for phones and tablets; televisions prepared that day (app/README.md), to be opted in by the user in the Play Console, with Google's own review.
+  iPhone and iPad (2026-12-29, `app/ios/`, `io.github.sferhah.boxdeck.tv`): built on the user's Mac mini (`ssh macmini`); tried in the simulators only, with `tools/testserver.py`: no sound there, no
+  real iPhone, no login, no receiver's channels yet. Still to do: the local network question in every language (Kabyle from the user), signing.
   Linux (2026-12-27): built and installed as a Flatpak on the user's Zorin (`ssh zorin`, X11, no root) by `packaging/flatpak/build.sh`; tried there with
   `tools/testserver.py` and the receiver's channels. Its sound goes through OpenAL: the library's own PulseAudio output crackles (`FvpEngine.sound`). Flathub refuses manifests written with AI: the one there is for our own builds, never to be sent to them.
   Published on GitHub since 2026-12-27 (`apptv-v1.0.2` on 2026-12-28; the Microsoft Store has 1.0.3 since 2026-12-29; the Raspberry Pi's file, ARM 64-bit, is in the same release, built and tried on GitHub's ARM machine only: the user has no Raspberry Pi): always `--latest=false` for the app, or `install.sh` no longer finds the plugin (app/README.md, "Linux").

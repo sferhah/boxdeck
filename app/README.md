@@ -123,6 +123,17 @@ channels of `make_store_listing.serve()`, which the app finds at `10.0.2.2`. `ad
 twice as long as wide. Use taps only: after a key, Android draws a green line around the app. No transparency in the PNG files.
 Televisions have pictures of their own, taken in the TV emulator in the same way, at its 1920x1080, with the package for `android-arm` and the remote's keys.
 
+iPhone and iPad (iOS 15 or later): built on a Mac only, with Xcode and CocoaPods (`media_kit` has no Swift package yet).
+
+    flutter build ios --simulator --debug
+    xcrun simctl install DEVICE build/ios/iphonesimulator/Runner.app
+
+To try it in the simulator without a tap: `python3 tools/testserver.py` on the same Mac, then write the server, the list and the channel in the app's settings, while it is
+closed: `xcrun simctl spawn DEVICE defaults write "$(xcrun simctl get_app_container DEVICE io.github.sferhah.boxdeck.tv data)/Library/Preferences/io.github.sferhah.boxdeck.tv"
+flutter.places -array http://127.0.0.1:8099` (then `"flutter.list http://127.0.0.1:8099" -string works` and `"flutter.channel http://127.0.0.1:8099" -string one`). Its log is
+`Library/Application Support/log.txt` in that same folder. `ios/Runner/AppDelegate.swift` keeps the screen on, and lets the sound be heard when the phone is set to silent.
+iOS asks the person before the app may look for servers at home: the sentence is in `ios/Runner/Info.plist`, in English only so far.
+
 What Google asks of an app for televisions: [its list](https://developer.android.com/docs/quality-guidelines/tv-app-quality). For this app: play/pause works, nothing to
 press is on the borders, the screen may sleep when nothing plays, and the libraries take 16 KB pages.
 

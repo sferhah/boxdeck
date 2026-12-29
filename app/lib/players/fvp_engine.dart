@@ -16,6 +16,7 @@ class FvpEngine extends PlayerEngine {
     TargetPlatform.android => const ['AMediaCodec', 'FFmpeg', 'dav1d'],
     TargetPlatform.windows => const ['MFT:d3d=11', 'D3D11', 'FFmpeg', 'dav1d'],
     TargetPlatform.linux => const ['VAAPI', 'FFmpeg', 'dav1d'],
+    TargetPlatform.iOS => const ['VT', 'FFmpeg', 'dav1d'],
     _ => const ['FFmpeg', 'dav1d'],
   };
 

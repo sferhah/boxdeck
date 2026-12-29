@@ -6,6 +6,7 @@
   and a web app manifest.
 - app/android/: the Android app's (the Watch icon), in two layers the phone cuts to its own shape, and whole for
   Android 7; and the banner (320x180) a television's home screen shows.
+- app/ios/: the iPhone and iPad app's (1024x1024, full square without transparency: Apple refuses it, and rounds the corners itself).
 - app/windows/runner/resources/store_icon.png: what the Microsoft Store package's pictures are made from (1024x1024).
 The PNGs are rendered by headless Microsoft Edge (no imaging library needed)."""
 import json
@@ -114,6 +115,13 @@ def android() -> None:
             f.write(head + text)
 
 
+def ios() -> None:
+    path = os.path.join(HERE, "..", "app", "ios", "Runner", "Assets.xcassets", "AppIcon.appiconset", "icon.png")
+    render(svg("watch", rounded=False).replace("<svg ", '<svg width="1024" height="1024" ', 1), 1024, 1024, path)
+    with open(path, "rb") as f:
+        assert f.read(26)[25] == 2, "it has transparency"
+
+
 def windows() -> None:
     render(svg("watch", rounded=True).replace("<svg ", '<svg width="1024" height="1024" ', 1), 1024, 1024,
            os.path.join(HERE, "..", "app", "windows", "runner", "resources", "store_icon.png"))
@@ -121,6 +129,7 @@ def windows() -> None:
 
 def main() -> None:
     android()
+    ios()
     windows()
     os.makedirs(ICONS, exist_ok=True)
     for name, (title, start) in NAMES.items():
