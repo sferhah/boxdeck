@@ -115,6 +115,11 @@ No `--target-platform` here: the player libraries bring their Intel files anyway
 user's home folder (`boxdeck-upload.jks`, and `key.properties` with its password): never in the repository, and to be backed up. Without that folder
 the debug key is used: good for trying, refused by Google Play.
 
+Its page there: `python tools/make_play_listing.py` makes the icon, the banner and the texts of `packaging/google-play/listing.json` in `dist/google-play`.
+The screenshots come from the phone emulator (`-read-only`, so that nothing stays on it), with the release package for `android-x64` and the made-up
+channels of `make_store_listing.serve()`, which the app finds at `10.0.2.2`. `adb shell wm size 1080x1920` first: Google refuses pictures more than
+twice as long as wide. Use taps only: after a key, Android draws a green line around the app. No transparency in the PNG files.
+
 To find out why a channel is slow or stops, press the log button beside the app's name, then "Copy log":
 each step of the stream, the player library's own messages, the server's half, and the end of the last run if it crashed
 (kept in `log.txt`, in the app's data folder). To try things: `--server=ADDRESS` (or `"--server=ADDRESS USER"`) (for this start only) and `--muted`.
