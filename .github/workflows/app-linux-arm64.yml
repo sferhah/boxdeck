@@ -25,7 +25,7 @@ jobs:
           set -o pipefail
           cd ~/boxdeck-build
           flatpak build-export repo package/build
-          flatpak build-bundle --arch=aarch64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV-arm64.flatpak io.github.sferhah.boxdeck
+          flatpak build-bundle --arch=aarch64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV-arm64.flatpak io.github.sferhah.boxdeck.tv
           file package/build/files/lib/boxdeck-tv/boxdeck-tv package/build/files/lib/boxdeck-tv/lib/*.so*
           # A Raspberry Pi 5 has memory pages of 16 KB: a library made for 4 KB only doesn't load there
           for f in package/build/files/lib/boxdeck-tv/boxdeck-tv package/build/files/lib/boxdeck-tv/lib/*.so*; do
@@ -35,12 +35,12 @@ jobs:
       - name: Try it
         run: |
           mkdir -p out && cp ~/boxdeck-build/BoxDeck-TV-arm64.flatpak out/
-          flatpak uninstall --user -y --noninteractive io.github.sferhah.boxdeck
+          flatpak uninstall --user -y --noninteractive io.github.sferhah.boxdeck.tv
           flatpak install --user -y --noninteractive out/BoxDeck-TV-arm64.flatpak
           python3 tools/testserver.py > out/server.log 2>&1 &
           cat > try.sh <<'EOF'
           openbox & sleep 1
-          timeout 40 flatpak run io.github.sferhah.boxdeck --server=127.0.0.1 --muted > out/app.log 2>&1 &
+          timeout 40 flatpak run io.github.sferhah.boxdeck.tv --server=127.0.0.1 --muted > out/app.log 2>&1 &
           sleep 12; xdotool search --onlyvisible --name "BoxDeck TV" windowactivate --sync; xdotool key 1; xdotool key Return  # the first channel
           sleep 9; import -window root out/first.png
           sleep 5; import -window root out/second.png

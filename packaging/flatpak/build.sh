@@ -8,7 +8,7 @@ FLUTTER=3.50.4
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$(dirname "$here")")
 work=$HOME/boxdeck-build
-id=io.github.sferhah.boxdeck
+id=io.github.sferhah.boxdeck.tv
 case $(uname -m) in x86_64) kind=x64 ;; aarch64) kind=arm64 ;; *) echo "Not for $(uname -m)"; exit 1 ;; esac
 mkdir -p "$work"
 if [ ! -x "$work/flutter/bin/flutter" ] && [ $kind = arm64 ]; then  # no archive is published for it: it fetches its own tools

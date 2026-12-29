@@ -1,5 +1,5 @@
 # BoxDeck TV as a Flatpak, from the app already built by build.sh (not the way Flathub wants it: that is from source).
-app-id: io.github.sferhah.boxdeck
+app-id: io.github.sferhah.boxdeck.tv
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
@@ -20,9 +20,9 @@ modules:
       - mkdir -p /app/lib/boxdeck-tv /app/bin
       - cp -a bundle/. /app/lib/boxdeck-tv/
       - ln -s /app/lib/boxdeck-tv/boxdeck-tv /app/bin/boxdeck-tv
-      - install -Dm644 io.github.sferhah.boxdeck.desktop -t /app/share/applications
-      - install -Dm644 io.github.sferhah.boxdeck.metainfo.xml -t /app/share/metainfo
-      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/io.github.sferhah.boxdeck.svg
+      - install -Dm644 io.github.sferhah.boxdeck.tv.desktop -t /app/share/applications
+      - install -Dm644 io.github.sferhah.boxdeck.tv.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/io.github.sferhah.boxdeck.tv.svg
     sources:
       - type: dir
         path: stage

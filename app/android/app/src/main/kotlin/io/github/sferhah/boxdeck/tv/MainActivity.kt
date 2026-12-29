@@ -1,4 +1,4 @@
-package io.github.sferhah.boxdeck
+package io.github.sferhah.boxdeck.tv
 
 import android.app.UiModeManager
 import android.content.Context

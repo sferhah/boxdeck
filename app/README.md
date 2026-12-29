@@ -93,7 +93,7 @@ to the Store needs a higher number, in `pubspec.yaml` and `lib/trace.dart`.
 Linux: `packaging/flatpak/build.sh`, run there in a copy of the repository, builds the app in Flatpak's SDK and installs it for that user, without
 root (its first lines say what it needs). The media_kit player is left out there. X11 only, so through XWayland on a Wayland desktop.
 The file to publish, from what it built, in `~/boxdeck-build`: `flatpak build-export repo package/build`, then
-`flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV.flatpak io.github.sferhah.boxdeck`.
+`flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo BoxDeck-TV.flatpak io.github.sferhah.boxdeck.tv`.
 It goes in a release of its own, `apptv-vX.Y.Z`, made with `gh release create ... --latest=false`: `install.sh` takes the plugin from the latest one.
 The app finds a new version by that exact name and by the file's ending, `.flatpak`: keep both, and raise the version in `pubspec.yaml`, `lib/trace.dart` and the `.metainfo.xml` first.
 

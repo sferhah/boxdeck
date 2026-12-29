@@ -9,7 +9,7 @@ plugins {
 val uploadKey = File(System.getProperty("user.home"), "boxdeck-android-key/key.properties")
 
 android {
-    namespace = "io.github.sferhah.boxdeck"
+    namespace = "io.github.sferhah.boxdeck.tv"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.sferhah.boxdeck"
+        applicationId = "io.github.sferhah.boxdeck.tv"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
