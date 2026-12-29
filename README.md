@@ -442,7 +442,7 @@ asks for the root password; deleting a system also asks for its name.
 
 ### Remote
 
-`http://RECEIVER:8099/remote` (the "◎ Remote" link on the setup page, in its own
+`http://RECEIVER:8099/remote` (the "Remote" link on the setup page, in its own
 tab): a remote control, with what the TV shows beside it (picture and menus), refreshed after each
 key and every 4 s while the tab is visible. Holding a button gives its long press; the PC keyboard
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
@@ -457,7 +457,7 @@ works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
 
 ### Watch in the browser
 
-`http://RECEIVER:8099/watch` (or the "▶ Watch channels" link on the setup page, which opens it in its own tab and goes back
+`http://RECEIVER:8099/watch` (or the "Watch channels" link on the setup page, which opens it in its own tab and goes back
 to that tab on the next click):
 three columns: the favourites lists, the chosen list's channels, then the player. Click a list,
 then a channel, and it plays in the page. It works on a phone too (the player on top, the lists as a

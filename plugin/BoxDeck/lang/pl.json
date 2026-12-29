@@ -585,8 +585,7 @@
   "{0}, port {1}": "{0}, port {1}",
   "{0}/{1} transponders": "Transpondery: {0}/{1}",
   "{0}: the plugin works only through OpenWebif's port (this address) until that program stops using it and the TV interface restarts. IPTV apps don't work meanwhile (their addresses are on port {1} only).": "{0}: wtyczka działa tylko przez port OpenWebif (ten adres), dopóki tamten program nie zwolni portu i interfejs TV nie uruchomi się ponownie. Do tego czasu aplikacje IPTV nie działają (ich adresy są tylko na porcie {1}).",
-  "▶ Watch channels": "▶ Oglądaj kanały",
-  "◎ Remote": "◎ Pilot"
+  "Watch channels": "Oglądaj kanały"
  },
  "box": {
   "(its start script keeps running: the softcam runs inside it)": "(jego skrypt startowy nadal działa: softcam działa w nim)",
