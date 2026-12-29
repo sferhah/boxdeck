@@ -176,6 +176,30 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .wait::before { content:''; width:30px; height:30px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin 0.9s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { ol.steps li.now::before, .wait::before { animation:none; border-top-color:var(--accent); } }
+  /* Favourites lists: the lists beside the chosen one's channels; on a phone, one or the other */
+  #fav-panes { display:grid; grid-template-columns:minmax(220px, 320px) minmax(0, 1fr); gap:14px; margin-top:12px; }
+  .fav-pane { height:calc(100vh - 215px); min-height:480px; min-width:0; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; }
+  .fav-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
+  .fav-tools button, #fav-list-tools button { padding:5px 10px; font-size:14px; }
+  #fav-list-tools { display:flex; flex-wrap:wrap; gap:6px; margin-inline-start:auto; }
+  #fav-name { overflow-wrap:anywhere; } #fav-find { flex:1; min-width:110px; } #fav-source { margin:10px; }
+  #fav-ticked { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .fav-scroll { flex:1; min-height:0; overflow-y:auto; position:relative; }
+  .fav-row { display:flex; align-items:center; gap:8px; padding:0 10px 0 0; border-bottom:1px solid var(--line); min-height:38px; cursor:pointer; }
+  [dir=rtl] .fav-row { padding:0 0 0 10px; }
+  .fav-row:hover { background:var(--bg); }
+  .fav-row.on { background:color-mix(in srgb, var(--accent) 15%, transparent); }
+  .fav-row .name { flex:1; min-width:0; overflow-wrap:anywhere; padding:5px 0; }
+  .fav-row .name button { all:unset; cursor:pointer; } .fav-row .name button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .fav-row .side { color:var(--muted); font-size:13px; text-align:end; } .fav-row .nr { color:var(--muted); font-size:13px; min-width:3ch; text-align:end; font-variant-numeric:tabular-nums; }
+  .fav-row.title .name { font-weight:600; color:var(--accent); } .fav-row.hid .name { color:var(--muted); }
+  .fav-grip { flex:none; width:30px; align-self:stretch; display:grid; place-items:center; color:var(--muted); cursor:grab; touch-action:none; user-select:none; }
+  .fav-row.moving { opacity:.4; } .fav-row.before { box-shadow:inset 0 3px 0 var(--accent); } .fav-row.after { box-shadow:inset 0 -3px 0 var(--accent); } .fav-row.into { box-shadow:inset 0 0 0 2px var(--accent); }
+  #fav-back { display:none; }
+  @media (max-width: 800px) {
+    #fav-panes { grid-template-columns:minmax(0, 1fr); } #fav-panes.open #fav-left, #fav-panes:not(.open) #fav-right { display:none; } #fav-back { display:block; }
+    .fav-pane { height:calc(100dvh - 80px); } #fav-right:has(#fav-ticked:not([hidden])) #fav-list-tools { display:none; }
+  }
 </style>
 </head>
 <body>
@@ -301,11 +325,67 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
 
   <section data-screen="favourites">
     <h2>Favourites lists</h2>
-    <p class="hint">Checks which entries of each favourites list still exist in the channel list. Dead entries are channels that are no longer broadcast where the list expects them.</p>
-    <div class="row"><button class="secondary" onclick="loadFavourites()">Check favourites</button></div>
+    <p class="hint">Nothing changes on the receiver until you press Save. The lists are backed up before each save.</p>
+    <div class="row" id="fav-bar">
+      <div class="seg"><button class="secondary" data-fav-kind="tv" onclick="favKind('tv')">TV</button><button class="secondary" data-fav-kind="radio" onclick="favKind('radio')">Radio</button></div>
+      <button id="fav-save" onclick="favSave()" disabled>Save</button>
+      <button class="secondary" id="fav-undo" onclick="favUndo()" disabled>Undo</button>
+      <button class="secondary" id="fav-redo" onclick="favRedo()" disabled>Redo</button>
+      <button class="secondary" id="fav-discard" onclick="favDiscard()" disabled>Discard changes</button>
+      <button class="secondary" id="fav-backups-open" onclick="favBackups()">Backups</button>
+      <span class="msg" id="fav-msg" role="status"></span>
+    </div>
     <div data-errors="favourites"></div>
-    <div id="fav-result"></div>
+    <div id="fav-panes">
+      <div class="fav-pane" id="fav-left">
+        <div class="fav-tools"><button class="secondary" onclick="favNewList()">New list</button></div>
+        <div class="fav-scroll" id="fav-lists"></div>
+      </div>
+      <div class="fav-pane" id="fav-right">
+        <div class="fav-tools">
+          <button class="secondary" id="fav-back" onclick="favOpen(null)">All lists</button>
+          <b id="fav-name"></b>
+          <span id="fav-list-tools"><button class="secondary" id="fav-up" onclick="favMoveList(-1)" title="Move the list up" aria-label="Move the list up">↑</button><button class="secondary" id="fav-down" onclick="favMoveList(1)" title="Move the list down" aria-label="Move the list down">↓</button>
+          <button class="secondary fav-own" onclick="favRenameList()">Rename</button><button class="secondary" onclick="favDuplicate()">Duplicate</button><button class="secondary" id="fav-hide" onclick="favHide()"></button><button class="danger fav-own" onclick="favDeleteList()">Delete</button></span>
+        </div>
+        <p class="hint" id="fav-source" hidden>This list comes from an IPTV source, which writes it again every day. You can place it, hide it and copy its channels to your lists. Its categories are chosen on the IPTV sources screen.</p>
+        <div class="fav-tools" id="fav-item-tools">
+          <label><input type="checkbox" id="fav-all" onchange="favTickAll(this.checked)" aria-label="All"></label>
+          <input type="search" id="fav-find" placeholder="Search in this list" aria-label="Search in this list" oninput="favFind(this.value)">
+          <select id="fav-sort" class="fav-own" aria-label="Sort…" onchange="favSort(this.value); this.value = ''"><option value="">Sort…</option><option value="name">From A to Z</option><option value="provider">By provider</option><option value="satellite">By satellite</option></select>
+          <button class="secondary fav-own" onclick="favAddTitle()">Add a title</button>
+          <button class="danger fav-own" id="fav-dead" onclick="favRemoveDead()"></button>
+          <button class="danger fav-own" id="fav-twice" onclick="favRemoveTwice()"></button>
+        </div>
+        <div class="fav-tools" id="fav-ticked" hidden>
+          <span id="fav-count"></span>
+          <button class="secondary fav-own" onclick="favPlaceTicked(false)">Move</button><button class="secondary" onclick="favPlaceTicked(true)">Copy</button>
+          <button class="secondary fav-own" id="fav-rename" onclick="favRename()">Rename</button><button class="danger fav-own" onclick="favRemove()">Remove</button>
+          <button class="secondary" onclick="favTickAll(false)">Untick</button>
+        </div>
+        <div class="fav-scroll" id="fav-items"></div>
+      </div>
+    </div>
   </section>
+
+  <!-- a name to type, or where to move or copy channels -->
+  <dialog id="fav-ask" aria-labelledby="fav-ask-title">
+    <form method="dialog">
+      <h2 id="fav-ask-title"></h2>
+      <div class="row" id="fav-ask-name-row"><label>Name <input type="text" id="fav-ask-name" autocomplete="off" maxlength="100" size="36"></label></div>
+      <div class="row" id="fav-ask-list-row"><label>List <select id="fav-ask-list"></select></label></div>
+      <div class="row" id="fav-ask-at-row"><label>Position (empty: at the end) <input type="text" inputmode="numeric" id="fav-ask-at" autocomplete="off" pattern="[0-9]*" size="5"></label></div>
+      <div class="row" style="justify-content:flex-end; margin:18px 0 0"><button type="button" class="secondary" onclick="this.closest('dialog').close()">Cancel</button><button id="fav-ask-yes" value="yes"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="fav-backups" aria-labelledby="fav-backups-title">
+    <h2 id="fav-backups-title">Backups of the favourites lists</h2>
+    <p class="hint">One is made before each save and each return to a backup; the last 30 are kept. The lists of IPTV sources aren't changed by a return.</p>
+    <div class="row"><select id="fav-backup" aria-label="Backups" onchange="favBackup()"></select></div>
+    <div id="fav-backup-lists" style="max-height:45vh; overflow:auto"></div>
+    <div class="row" style="justify-content:flex-end; margin:18px 0 0"><button class="danger" id="fav-backup-all" onclick="favRestore(null)">Bring everything back</button><button class="secondary" onclick="this.closest('dialog').close()">Close</button></div>
+  </dialog>
 
   <section data-screen="sources">
     <h2>IPTV sources</h2>
@@ -655,6 +735,7 @@ function showScreen() {
   usageScreen(currentScreen === 'usage');
   if (currentScreen === 'security') loadImages();
   if (currentScreen === 'images') loadSystems();
+  if (currentScreen === 'favourites') favLoad();
   openMenu(false);
   window.scrollTo(0, 0);
 }
@@ -883,32 +964,351 @@ async function startScan() {
 }
 async function cancelJob() { try { await api('cancel', {}); } catch (e) { showError(e, state.job && state.job.kind); } }
 
-async function loadFavourites() {
-  const box = document.getElementById('fav-result');
-  box.replaceChildren(el('span', { class: 'msg' }, T`Checking…`));
-  try {
-    const f = await api('favourites');
-    const rows = f.bouquets.map(b => {
-      const dead = b.dead ? el('details', {}, el('summary', {}, T`${b.dead} dead`),
-        el('pre', {}, b.dead_entries.map(d => (d.name ? d.name + '  ' : '') + d.ref).join('\n'))) : el('span', { class: 'ok' }, '0');
-      const btn = b.dead ? el('button', { class: 'danger', onclick: () => cleanFav(b, btn) }, T`Remove dead`) : '';
-      const other = b.elsewhere ? el('span', { class: 'msg', title: T`Channels on satellites this receiver is not set up for` },
-        Object.entries(b.elsewhere_satellites).map(([s, n]) => T`${n} on ${s}`).join(', ')) : '';
-      return el('tr', {}, el('td', {}, isolate(b.name), el('div', { class: 'msg' }, b.file)),
-        el('td', { class: 'num' }, b.playable), el('td', {}, dead), el('td', {}, other), el('td', { class: 'num' }, b.iptv || ''), el('td', {}, btn));
-    });
-    const sorted = rows.map((r, i) => [f.bouquets[i], r]).sort((a, b) => (b[0].playable + b[0].dead > 0) - (a[0].playable + a[0].dead > 0)).map(x => x[1]);
-    box.replaceChildren(el('p', { class: 'hint' }, T`${f.services_in_db} channels in the channel list. Satellites received: ${f.satellites_received.join(', ') || T`none`}. ` +
-        T`"Dead" entries are on these satellites but no longer broadcast; entries for other satellites are left alone.`),
-      el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, T`Favourites list`), el('th', { class: 'num' }, T`Playable`), el('th', {}, T`Dead`), el('th', {}, T`Other satellites`), el('th', { class: 'num' }, 'IPTV'), el('th', {}, ''))),
-        el('tbody', {}, sorted)));
-  } catch (e) { box.replaceChildren(); showError(e, 'favourites'); }
+// Favourites lists. Everything is changed here first: FAV.lists is what the page shows, each change makes a new array (the
+// lists and entries it doesn't touch stay the same objects), so undoing is taking the one before. Save sends the whole.
+const FAV = { kind: 'tv', version: '', base: [], lists: null, past: [], future: [], open: null, ticked: new Set(), last: null, shown: 0,
+              find: '', entries: new Map(), versions: {}, made: 0, busy: false };
+const FAV_ROWS = 300;  // drawn at a time: a list can have thousands
+const favEl = id => document.getElementById('fav-' + id);
+const favList = id => FAV.lists.find(l => l.id === id);
+const favItems = l => l && (l.items || FAV.entries.get(l.file) || null);
+const favCounts = e => e.type === 'channel' || e.type === 'iptv';
+const favDirty = () => FAV.past.length > 0;
+const favTwice = items => { const seen = new Set(); return items.filter(e => e.id && (seen.has(e.id) || !seen.add(e.id))); };
+
+function favTake(answer) {
+  Object.assign(FAV, { version: answer.version, entries: new Map(), versions: {}, past: [], future: [], last: null });
+  FAV.ticked.clear();
+  FAV.base = FAV.lists = answer.lists.map(l => ({ ...l, id: l.file, items: null }));
 }
-async function cleanFav(b, btn) {
-  if (!await askFirst(T`Remove ${b.dead} dead entries from "${b.name}"? A backup of the list is kept on the receiver.`, T`Remove dead`, true)) return;
-  btn.disabled = true;
-  try { await api('favourites/clean', { files: [b.file] }); showError(null); loadFavourites(); }
-  catch (e) { btn.disabled = false; showError(e, 'favourites'); }
+async function favLoad() {
+  if (favDirty() || FAV.busy) return;
+  try { favTake(await api('lists?kind=' + FAV.kind)); await favOpen(FAV.lists.some(l => l.id === FAV.open) ? FAV.open : null); }
+  catch (e) { showError(e, 'favourites'); }
+}
+function favKind(kind) { if (!favDirty() && kind !== FAV.kind) { FAV.kind = kind; FAV.open = null; favLoad(); } }
+// The entries of a list, read when first needed; false if they can't be
+async function favRead(l) {
+  if (favItems(l)) return true;
+  try {
+    const d = await api('lists/open?file=' + encodeURIComponent(l.file));
+    FAV.versions[l.file] = d.version;
+    FAV.entries.set(l.file, d.entries.map((e, i) => ({ ...e, from: [l.file, i] })));
+    return true;
+  } catch (e) { showError(e, 'favourites'); return false; }
+}
+async function favOpen(id) {
+  FAV.open = id; FAV.ticked.clear(); FAV.last = null; FAV.shown = FAV_ROWS; FAV.find = favEl('find').value = '';
+  favDraw();
+  favEl('items').scrollTop = 0;
+  if (id && !favItems(favList(id)) && await favRead(favList(id)) && FAV.open === id) favDraw();
+}
+
+function favChange(lists) {
+  FAV.past.push({ lists: FAV.lists, open: FAV.open }); FAV.future = [];
+  FAV.lists = lists;
+  favDraw();
+}
+// Changes one list: more holds what is new in it
+const favSet = (id, more) => favChange(FAV.lists.map(l => l.id === id ? { ...l, ...more } : l));
+function favStep(from, to) {
+  if (!from.length || FAV.busy) return;
+  to.push({ lists: FAV.lists, open: FAV.open });
+  const s = from.pop();
+  FAV.lists = s.lists;
+  FAV.ticked.clear(); FAV.last = null;
+  if (FAV.open !== s.open) favOpen(s.open); else favDraw();
+}
+const favUndo = () => favStep(FAV.past, FAV.future), favRedo = () => favStep(FAV.future, FAV.past);
+
+async function favSave() {
+  const was = new Map(FAV.base.map(l => [l.file, l])), used = {}, at = FAV.lists.findIndex(l => l.id === FAV.open);
+  const lists = FAV.lists.map(l => {
+    const out = { hidden: l.hidden }, old = was.get(l.file);
+    if (old) out.file = l.file;
+    if (!old || old.name !== l.name) out.name = l.name;
+    if (l.items && old) used[l.file] = FAV.versions[l.file];
+    if (l.items) out.entries = l.items.map(e => {
+      if (!e.from) return e.name;
+      used[e.from[0]] = FAV.versions[e.from[0]];
+      return e.renamed ? [...e.from, e.name] : e.from;
+    });
+    return out;
+  });
+  const kept = new Set(FAV.lists.map(l => l.file));
+  FAV.busy = true; favDraw(T`Saving…`);
+  try {
+    favTake(await api('lists/save', { kind: FAV.kind, version: FAV.version, versions: used, lists, deleted: FAV.base.map(l => l.file).filter(f => !kept.has(f)) }));
+    showError(null);
+    await favOpen(at < 0 ? null : FAV.lists[at].id);
+    favEl('msg').textContent = T`Saved.`;
+    loadProfiles();
+  } catch (e) { showError(e, 'favourites'); }
+  FAV.busy = false; favDraw(favEl('msg').textContent === T`Saving…` ? '' : favEl('msg').textContent);
+}
+async function favDiscard() {
+  if (!await askFirst(T`Discard every change made since the last save?`, T`Discard changes`, true)) return;
+  FAV.past = []; showError(null); favLoad();
+}
+
+// ---- drawing
+function favGrip(start) { return el('span', { class: 'fav-grip', 'aria-hidden': 'true', onpointerdown: start, onclick: e => e.stopPropagation() }, '⠿'); }
+function favDraw(message) {
+  if (!FAV.lists) return;
+  const open = favList(FAV.open), dirty = favDirty();
+  if (!open) FAV.open = null;
+  favEl('panes').classList.toggle('open', !!open);
+  for (const b of document.querySelectorAll('[data-fav-kind]')) {
+    b.setAttribute('aria-pressed', b.dataset.favKind === FAV.kind);
+    b.disabled = dirty; b.title = dirty ? T`Save or discard your changes first` : '';
+  }
+  favEl('save').disabled = favEl('discard').disabled = !dirty || FAV.busy;
+  favEl('undo').disabled = !dirty || FAV.busy; favEl('redo').disabled = !FAV.future.length || FAV.busy;
+  favEl('backups-open').disabled = dirty; favEl('backups-open').title = dirty ? T`Save or discard your changes first` : '';
+  favEl('msg').textContent = message !== undefined ? message : dirty ? T`Not saved yet` : '';
+  favEl('panes').inert = FAV.busy;
+  favDrawLists(); favDrawItems();
+}
+function favDrawLists() {
+  const box = favEl('lists'), top = box.scrollTop;
+  box.replaceChildren(...FAV.lists.map((l, i) => {
+    const items = favItems(l), channels = items ? items.filter(favCounts).length : l.channels, dead = items ? items.filter(e => e.missing === 'dead').length : l.dead;
+    return el('div', { class: 'fav-row' + (l.id === FAV.open ? ' on' : '') + (l.hidden ? ' hid' : ''), 'data-i': i, onclick: () => favOpen(l.id) },
+      favGrip(e => favDrag(e, 'lists', i)), el('div', { class: 'name' }, el('button', {}, isolate(l.name)),
+        l.hidden || l.source ? el('div', { class: 'side', style: 'text-align:start' }, [l.source ? T`IPTV source` : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).join(' · ')) : null),
+      el('div', { class: 'side' }, fmtNumber(channels), dead ? el('div', { class: 'warn' }, T`${fmtNumber(dead)} dead`) : null));
+  }));
+  box.scrollTop = top;
+}
+const favSeen = items => { const f = FAV.find.trim().toLocaleLowerCase(LOCALE); return f ? items.filter(e => e.name.toLocaleLowerCase(LOCALE).includes(f)) : items; };
+function favDrawItems() {
+  const l = favList(FAV.open), items = favItems(l), box = favEl('items'), top = box.scrollTop;
+  favEl('list-tools').hidden = favEl('item-tools').hidden = !l;
+  favEl('source').hidden = !l || !l.source;
+  for (const b of document.querySelectorAll('.fav-own')) b.classList.toggle('off', !!l && l.source);
+  favEl('name').textContent = l ? isolate(l.name) : '';
+  favEl('ticked').hidden = !FAV.ticked.size;
+  if (!l) return box.replaceChildren(el('p', { class: 'hint', style: 'padding:12px' }, T`Choose a list.`));
+  favEl('hide').textContent = l.hidden ? T`Show on the TV` : T`Hide on the TV`;
+  const at = FAV.lists.indexOf(l);
+  favEl('up').disabled = !at; favEl('down').disabled = at === FAV.lists.length - 1;
+  if (!items) return box.replaceChildren(el('p', { class: 'hint', style: 'padding:12px' }, T`Loading…`));
+  const dead = items.filter(e => e.missing === 'dead').length, twice = favTwice(items), seen = favSeen(items);
+  favEl('dead').hidden = !dead; favEl('dead').textContent = T`Remove dead (${fmtNumber(dead)})`;
+  favEl('twice').hidden = !twice.length; favEl('twice').textContent = T`Remove duplicates (${fmtNumber(twice.length)})`;
+  favEl('count').textContent = T`Ticked: ${fmtNumber(FAV.ticked.size)}`;
+  favEl('rename').hidden = FAV.ticked.size !== 1;
+  favEl('all').checked = seen.length > 0 && seen.every(e => FAV.ticked.has(e));
+  const numbers = new Map(), again = new Set(twice);
+  for (const e of items) if (favCounts(e)) numbers.set(e, numbers.size + 1);
+  box.replaceChildren(...seen.slice(0, FAV.shown).map(e => {
+    const side = [e.missing === 'dead' ? el('span', { class: 'warn', title: T`No longer broadcast on this satellite` }, T`dead`) : null,
+      e.missing === 'elsewhere' ? el('span', { title: T`This receiver is not set up for this satellite` }, T`not received`) : null,
+      again.has(e) ? T`duplicate` : null, e.type === 'iptv' ? 'IPTV' : null, e.type === 'list' ? T`List` : null, e.satellite ? isolate(e.satellite) : null, e.provider ? isolate(e.provider) : null].filter(Boolean);
+    return el('div', { class: 'fav-row' + (FAV.ticked.has(e) ? ' on' : '') + (e.type === 'title' ? ' title' : ''), 'data-i': items.indexOf(e), onclick: ev => favTick(e, ev) },
+      favGrip(ev => favDrag(ev, 'items', e)), el('input', { type: 'checkbox', 'aria-label': e.name || '—', ...(FAV.ticked.has(e) ? { checked: '' } : {}) }),
+      el('span', { class: 'nr' }, numbers.has(e) ? fmtNumber(numbers.get(e)) : ''), el('div', { class: 'name' }, isolate(e.name || '—')),
+      el('div', { class: 'side' }, side.flatMap((s, i) => i ? [' · ', s] : [s])));
+  }), ...(seen.length > FAV.shown ? [el('div', { class: 'row', style: 'padding:0 10px' }, el('button', { class: 'secondary', onclick: favMore }, T`Show more`))] : []),
+  ...(seen.length ? [] : [el('p', { class: 'hint', style: 'padding:12px' }, items.length ? T`Nothing found.` : T`This list is empty.`)]));
+  box.scrollTop = top;
+}
+function favMore() { FAV.shown += FAV_ROWS; favDrawItems(); }
+favEl('items').addEventListener('scroll', e => {
+  const b = e.target;
+  if (FAV.lists && favItems(favList(FAV.open)) && b.scrollTop + b.clientHeight > b.scrollHeight - 400 && FAV.shown < favSeen(favItems(favList(FAV.open))).length) favMore();
+});
+function favFind(text) { FAV.find = text; FAV.shown = FAV_ROWS; favDrawItems(); favEl('items').scrollTop = 0; }
+function favTick(e, event) {
+  const seen = favSeen(favItems(favList(FAV.open))), on = !FAV.ticked.has(e), a = seen.indexOf(FAV.last), b = seen.indexOf(e);
+  for (const x of event.shiftKey && a >= 0 ? seen.slice(Math.min(a, b), Math.max(a, b) + 1) : [e]) if (on) FAV.ticked.add(x); else FAV.ticked.delete(x);
+  FAV.last = e;
+  favDrawItems();
+}
+function favTickAll(on) {
+  FAV.ticked.clear();
+  if (on) for (const e of favSeen(favItems(favList(FAV.open)) || [])) FAV.ticked.add(e);
+  favDrawItems();
+}
+
+// ---- the lists
+// Asks for a name, or a list and a position ("lists": those to choose from). Null for Cancel.
+function favAsk(title, yes, { name, lists, list }) {
+  const d = favEl('ask');
+  favEl('ask-title').textContent = title; favEl('ask-yes').textContent = yes;
+  favEl('ask-name-row').hidden = name === undefined; favEl('ask-list-row').hidden = favEl('ask-at-row').hidden = !lists;
+  favEl('ask-name').value = name || ''; favEl('ask-name').required = name !== undefined; favEl('ask-at').value = '';
+  favEl('ask-list').replaceChildren(...(lists || []).map(l => el('option', { value: l.id, ...(l.id === list ? { selected: '' } : {}) }, l.name)));
+  d.returnValue = '';
+  d.showModal();
+  (lists ? favEl('ask-list') : favEl('ask-name')).focus();
+  if (!lists) favEl('ask-name').select();
+  return new Promise(done => d.addEventListener('close', () => done(d.returnValue !== 'yes' ? null
+    : { name: favEl('ask-name').value.trim(), list: favEl('ask-list').value, at: +favEl('ask-at').value || 0 }), { once: true }));
+}
+const favNew = (name, items) => ({ id: 'new ' + ++FAV.made, file: null, name, hidden: false, source: false, items });
+async function favNewList() {
+  const a = await favAsk(T`New list`, T`Add`, { name: '' });
+  if (!a || !a.name) return;
+  const l = favNew(a.name, []);
+  favChange([l, ...FAV.lists]);
+  favOpen(l.id);
+  favEl('lists').scrollTop = 0;
+}
+async function favRenameList() {
+  const l = favList(FAV.open), a = await favAsk(T`Rename`, T`Rename`, { name: l.name });
+  if (a && a.name && a.name !== l.name) favSet(l.id, { name: a.name });
+}
+async function favDuplicate() {
+  const l = favList(FAV.open);
+  if (!await favRead(l)) return;
+  const copy = favNew(T`${l.name} (copy)`, favItems(l).map(e => ({ ...e }))), at = FAV.lists.indexOf(l) + 1;
+  favChange([...FAV.lists.slice(0, at), copy, ...FAV.lists.slice(at)]);
+  favOpen(copy.id);
+}
+function favHide() { const l = favList(FAV.open); favSet(l.id, { hidden: !l.hidden }); }
+function favDeleteList() { const id = FAV.open; favChange(FAV.lists.filter(l => l.id !== id)); favOpen(null); }  // Undo brings it back
+function favPutList(from, to) {  // to: its place among the others
+  const l = FAV.lists[from], rest = FAV.lists.filter(x => x !== l);
+  if (to !== from) favChange([...rest.slice(0, to), l, ...rest.slice(to)]);
+}
+function favMoveList(by) { const at = FAV.lists.indexOf(favList(FAV.open)); favPutList(at, at + by); }
+
+// ---- the channels
+// Moves or copies entries of the open list into a list, before an entry of it (null: at the end)
+async function favPlace(moved, id, before, copy) {
+  const from = favList(FAV.open), to = favList(id);
+  if (from.source) copy = true;
+  if (to.source || !await favRead(to)) return;
+  const all = favItems(from).filter(e => moved.has(e)), put = copy ? all.map(e => ({ ...e })) : all;
+  favChange(FAV.lists.map(l => {
+    if (l.id !== id && (copy || l.id !== from.id)) return l;
+    let items = favItems(l);
+    if (!copy && l.id === from.id) items = items.filter(e => !moved.has(e));
+    if (l.id === id) { const at = before ? items.indexOf(before) : items.length; items = [...items.slice(0, at), ...put, ...items.slice(at)]; }
+    return { ...l, items };
+  }));
+  if (copy || id !== from.id) { FAV.ticked.clear(); favDrawItems(); }
+  if (id !== from.id) favEl('msg').textContent = T`Added to ${to.name}: ${fmtNumber(put.length)}`;
+}
+async function favPlaceTicked(copy) {
+  const moved = new Set(FAV.ticked), lists = FAV.lists.filter(l => !l.source);
+  const a = await favAsk(copy ? T`Copy` : T`Move`, copy ? T`Copy` : T`Move`, { lists, list: FAV.open });
+  if (!a || !a.list || !await favRead(favList(a.list))) return;
+  const rest = favItems(favList(a.list)).filter(e => (copy || !moved.has(e)) && favCounts(e));  // the position is a channel's number
+  favPlace(moved, a.list, a.at ? rest[a.at - 1] || null : null, copy);
+}
+async function favRename() {
+  const [e] = FAV.ticked, l = favList(FAV.open), a = await favAsk(T`Rename`, T`Rename`, { name: e.name });
+  if (!a || !a.name || a.name === e.name) return;
+  const changed = { ...e, name: a.name, renamed: true };
+  FAV.ticked = new Set([changed]);
+  favSet(l.id, { items: favItems(l).map(x => x === e ? changed : x) });
+}
+function favDrop(gone) { const l = favList(FAV.open), items = favItems(l).filter(e => !gone.has(e)); FAV.ticked.clear(); favSet(l.id, { items }); }
+const favRemove = () => favDrop(new Set(FAV.ticked));
+const favRemoveDead = () => favDrop(new Set(favItems(favList(FAV.open)).filter(e => e.missing === 'dead')));
+const favRemoveTwice = () => favDrop(new Set(favTwice(favItems(favList(FAV.open)))));
+async function favAddTitle() {
+  const l = favList(FAV.open), a = await favAsk(T`Add a title`, T`Add`, { name: '' });
+  if (!a || !a.name) return;
+  const items = favItems(l), first = items.findIndex(e => FAV.ticked.has(e)), at = Math.max(0, first);  // before the first ticked, else at the top
+  const title = { type: 'title', name: a.name };
+  FAV.ticked = new Set([title]);
+  favSet(l.id, { items: [...items.slice(0, at), title, ...items.slice(at)] });
+}
+// The titles stay where they are: the channels are sorted between them
+function favSort(by) {
+  const l = favList(FAV.open), order = new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' }), out = [];
+  if (!by || !favItems(l)) return;
+  let part = [];
+  const end = () => { out.push(...part.sort((a, b) => by === 'name' ? order.compare(a.name, b.name) : !a[by] - !b[by] || order.compare(a[by] || '', b[by] || ''))); part = []; };
+  for (const e of favItems(l)) if (favCounts(e)) part.push(e); else { end(); out.push(e); }
+  end();
+  favSet(l.id, { items: out });
+}
+
+// ---- dragging, by a finger too: a list among the lists; channels in their list, or onto another list
+function favDrag(event, what, moved) {
+  if (event.button) return;
+  event.preventDefault();
+  const grip = event.currentTarget, row = grip.closest('.fav-row'), box = favEl(what), open = favList(FAV.open);
+  const all = what === 'items' ? (FAV.ticked.has(moved) ? new Set(FAV.ticked) : new Set([moved])) : null;
+  let x = event.clientX, y = event.clientY, mark = null, side = '';
+  const clear = () => { if (mark) mark.classList.remove('before', 'after', 'into'); mark = null; };
+  const look = () => {
+    clear();
+    const over = document.elementFromPoint(x, y), found = over && over.closest('.fav-row');
+    if (!found) return;
+    const r = found.getBoundingClientRect();
+    if (found.parentNode === box && !(what === 'items' && open.source)) side = y < r.top + r.height / 2 ? 'before' : 'after';
+    else if (what === 'items' && found.parentNode === favEl('lists') && !FAV.lists[found.dataset.i].source && FAV.lists[found.dataset.i] !== open) side = 'into';
+    else return;
+    mark = found; mark.classList.add(side);
+  };
+  const timer = setInterval(() => {  // near an edge, the list under the pointer scrolls
+    for (const b of [favEl('lists'), favEl('items')]) {
+      const r = b.getBoundingClientRect();
+      if (x < r.left || x > r.right || !r.height) continue;
+      const by = y < r.top + 40 ? -14 : y > r.bottom - 40 ? 14 : 0;
+      if (by) { b.scrollTop += by; look(); }
+    }
+  }, 30);
+  const move = e => { x = e.clientX; y = e.clientY; look(); };
+  const end = e => {
+    clearInterval(timer);
+    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', end);
+    row.classList.remove('moving');
+    const on = mark, where = side;
+    clear();
+    if (!on || e.type === 'pointercancel') return;
+    const i = +on.dataset.i;
+    if (what === 'lists') { const to = i + (where === 'after' ? 1 : 0); favPutList(moved, to > moved ? to - 1 : to); return; }
+    if (where === 'into') { favPlace(all, FAV.lists[i].id, null, false); return; }
+    const items = favItems(open);
+    let at = i + (where === 'after' ? 1 : 0);
+    while (at < items.length && all.has(items[at])) at++;
+    if (!all.has(items[i])) favPlace(all, open.id, items[at] || null, false);
+  };
+  row.classList.add('moving');
+  grip.setPointerCapture(event.pointerId);
+  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+}
+document.addEventListener('keydown', e => {
+  if (currentScreen !== 'favourites' || !(e.ctrlKey || e.metaKey) || e.altKey || e.target.matches('input:not([type=checkbox]), textarea') || document.querySelector('dialog[open]')) return;
+  const key = e.key.toLowerCase();
+  if (key === 'z' || key === 'y') { e.preventDefault(); if (key === 'y' || e.shiftKey) favRedo(); else favUndo(); }
+});
+window.addEventListener('beforeunload', e => { if (favDirty()) e.preventDefault(); });
+
+// ---- backups
+async function favBackups() {
+  try {
+    const { backups } = await api('lists/backups');
+    favEl('backup').replaceChildren(...backups.map(b => el('option', { value: b.id }, new Date(b.time * 1000).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' }))));
+    favEl('backup').hidden = favEl('backup-all').hidden = !backups.length;
+    favEl('backup-lists').replaceChildren(el('p', { class: 'hint' }, backups.length ? '' : T`No backup yet.`));
+    favEl('backups').showModal();
+    if (backups.length) favBackup();
+  } catch (e) { showError(e, 'favourites'); }
+}
+async function favBackup() {
+  const box = favEl('backup-lists'), id = favEl('backup').value;
+  box.replaceChildren(el('p', { class: 'hint' }, T`Loading…`));
+  try {
+    const { lists } = await api('lists/backup?id=' + encodeURIComponent(id));
+    if (id !== favEl('backup').value) return;
+    box.replaceChildren(el('p', { class: 'hint' }, lists.length ? T`The lists that were different then:` : T`No list was different then; their order may have been.`),
+      ...lists.map(l => el('div', { class: 'row' }, el('span', { style: 'flex:1' }, isolate(l.name), el('span', { class: 'msg' }, ' · ' + T`Channels: ${fmtNumber(l.channels)}` + (l.deleted ? ' · ' + T`deleted since` : ''))),
+        el('button', { class: 'secondary', onclick: () => favRestore(l) }, T`Bring back`))));
+  } catch (e) { box.replaceChildren(el('p', { class: 'hint bad' }, e.message)); }
+}
+async function favRestore(l) {
+  const id = favEl('backup').value, when = favEl('backup').selectedOptions[0].textContent;
+  if (!await askFirst(l ? T`Bring "${l.name}" back as it was on ${when}? The other lists stay as they are.` : T`Bring all the lists back as they were on ${when}? Lists made since are removed.`, T`Bring back`, true)) return;
+  favEl('backups').close();
+  try { await api('lists/restore', { id, ...(l ? { file: l.file } : {}) }); showError(null); await favLoad(); loadProfiles(); }
+  catch (e) { showError(e, 'favourites'); }
 }
 
 // Dish signal: the signal log's readings (signallog.py), one chart per satellite. "probe": the

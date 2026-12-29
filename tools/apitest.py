@@ -4,7 +4,7 @@
   python tools/apitest.py detect [tuner ...]        (no apply)
   python tools/apitest.py apply                     (apply the last detection)
   python tools/apitest.py scan [orbital ...]
-  python tools/apitest.py favourites
+  python tools/apitest.py lists
 """
 import json
 import sys
@@ -61,12 +61,9 @@ def main():
             return print(r)
         job = follow()
         print(json.dumps([{k: p[k] for k in ("label", "services")} for p in job["result"]["passes"]], ensure_ascii=False))
-    elif cmd == "favourites":
-        f = call("favourites")
-        print("channels in db:", f.get("services_in_db"))
-        for b in f.get("bouquets", []):
-            print("%-40s playable %4d  dead %4d  other-sat %4d  iptv %4d  %s" % (
-                b["name"][:40], b["playable"], b["dead"], b.get("elsewhere", 0), b["iptv"], b["file"]))
+    elif cmd == "lists":
+        for b in call("lists").get("lists", []):
+            print("%-40s channels %4d  dead %4d  %s%s" % (b["name"][:40], b["channels"], b["dead"], b["file"], "  hidden" if b["hidden"] else ""))
     else:
         print(call(cmd, json.loads(args[0]) if args else None))
 

@@ -55,7 +55,8 @@ def _selection(bouquets: list[str]) -> list[Group]:
         for _, ref, desc in entries:
             kind, key = ctl._classify(ref)
             if key is not None and key in services:
-                chans.append((ref, services[key] or desc or ref))
+                ref, own = ctl.own_name(ref, desc)
+                chans.append((ref, own or services[key] or desc or ref))
             elif kind == "iptv" and iptv.id_of(ref):
                 chans.append((iptv.PREFIX + iptv.id_of(ref), iptv.name_of(ref, desc)))
         if chans:

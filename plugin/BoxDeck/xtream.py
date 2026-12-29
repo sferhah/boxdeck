@@ -328,5 +328,5 @@ def summary(base: str) -> Json:
     """What the page's IPTV screen needs: the profiles, the lists to choose from, the qualities,
     and the server address to enter in the app."""
     from . import watch
-    return {"profiles": profiles(), "bouquets": watch.bouquets()["bouquets"], "qualities": list(export.QUALITIES),
+    return {"profiles": profiles(), "bouquets": watch.bouquets(hidden=True)["bouquets"], "qualities": list(export.QUALITIES),
             "server": base}

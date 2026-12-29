@@ -130,7 +130,7 @@ def session(request: Request) -> Json:
 def lists(profile: xtream.Profile | None) -> Json:
     """The app's channel lists; None: all of them."""
     from . import watch
-    known = {b["file"]: {"id": b["file"], **{k: b[k] for k in ("name", "channels", "icon", "numbers")}} for b in watch.bouquets()["bouquets"]}
+    known = {b["file"]: {"id": b["file"], **{k: b[k] for k in ("name", "channels", "icon", "numbers")}} for b in watch.bouquets(hidden=profile is not None)["bouquets"]}
     return {"lists": [known[f] for f in (profile["bouquets"] if profile else known) if f in known]}
 
 

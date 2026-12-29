@@ -316,13 +316,21 @@ class Api(resource.Resource):
                                           body.get("clear", False), body.get("onlyfree", False)).to_dict()}
         if route == ("POST", "cancel"):
             return {"cancelled": ctl.cancel()}
-        if route == ("GET", "favourites"):
-            return ctl.favourites()
-        if route == ("POST", "favourites/clean"):
-            files = body.get("files") or ([body["file"]] if body.get("file") else [])
-            if not files:
-                raise ValueError("Give files: [...]")
-            return ctl.clean_favourites(files)
+        if route[1].split("/")[0] == "lists":  # the favourites lists (lists.py)
+            from . import lists
+            kind = str(body.get("kind") or "tv")
+            if route == ("GET", "lists"):  # ?kind=radio
+                return lists.summary(kind)
+            if route == ("GET", "lists/open"):  # ?file=userbouquet.x.tv
+                return lists.contents(str(body.get("file") or ""))
+            if route == ("POST", "lists/save"):  # {"kind", "version", "versions", "lists", "deleted"}: see lists.save()
+                return lists.save(kind, body)
+            if route == ("GET", "lists/backups"):
+                return {"backups": lists.backups()}
+            if route == ("GET", "lists/backup"):  # ?id=20261229-203000
+                return lists.backup_contents(str(body.get("id") or ""))
+            if route == ("POST", "lists/restore"):  # {"id", "file": one list only}
+                return lists.restore(str(body.get("id") or ""), str(body.get("file") or ""))
         raise KeyError("No such endpoint: %s /api/%s" % (method, path))
 
 

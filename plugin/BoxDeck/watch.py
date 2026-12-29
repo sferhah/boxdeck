@@ -63,15 +63,17 @@ def _epg_lookup(refs: list[str], which: int) -> dict[str, EpgEvent]:
     return {r: out[k] for r, k in known.items() if k in out}
 
 
-def bouquets() -> Json:
-    """Favourites lists with at least one channel to watch: in the channel list, or IPTV. numbers: the first and the
-    last of its channels' numbers, so a number typed is found without reading every list; None when each list has its own."""
+def bouquets(hidden: bool = False) -> Json:
+    """Favourites lists with at least one channel to watch: in the channel list, or IPTV. hidden: those the TV doesn't show
+    too. numbers: the first and the last of its channels' numbers, so a number typed is found without reading every list;
+    None when each list has its own."""
     ctl = controller()
     services = ctl._load_services()
     out = []
+    unseen = set() if hidden else ctl.hidden_lists()
     numbered = {} if ctl.numbered_apart() else ctl.channel_numbers()
     for name in ctl._bouquet_files():
-        if not name.endswith(".tv"):
+        if not name.endswith(".tv") or name in unseen:
             continue
         title, _, entries = ctl._parse_bouquet(name)
         kinds = [(i, ref, *ctl._classify(ref)) for i, ref, _ in entries]
@@ -113,7 +115,8 @@ def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
         if kind == "marker":
             items.append({"type": "section", "name": desc or ref.split(":")[-1]})
         elif key is not None:  # dvb
-            name = services.get(key) or desc or ref
+            ref, own = ctl.own_name(ref, desc)
+            name = own or services.get(key) or desc or ref
             sat = ctl._sat_of(key)
             items.append({"type": "channel", "ref": ref, "name": name, "available": key in services,
                           "sat": sat, "number": numbers.get(i),
@@ -225,7 +228,7 @@ def _tuned(nav: Any, ref: str) -> bool:
     for while another stream still held the only one, it stays without a signal until played again."""
     from enigma import iFrontendInformation
     cur = nav.getCurrentlyPlayingServiceOrGroup()
-    if cur is None or cur.toString() != ref:
+    if cur is None or _ten(cur.toString()) != _ten(ref):
         return False
     service = nav.getCurrentService()
     info = service and service.frontendInfo()
@@ -408,7 +411,7 @@ class Relay(object):
             return
         nav = controller().session.nav
         cur = nav.getCurrentlyPlayingServiceOrGroup()
-        other = cur is None or cur.toString() != self.ref  # else the TV is on it, without a signal
+        other = cur is None or _ten(cur.toString()) != _ten(self.ref)  # else the TV is on it, without a signal
         if other and self.zap != "always" and _reachable(self.ref):
             watchlog.step("a tuner can receive it: the TV isn't switched")
             self.apart = True
@@ -464,7 +467,7 @@ class Relay(object):
         that of plugins. The channel is then streamed beside the TV's if a tuner can."""
         try:
             cur = nav.getCurrentlyPlayingServiceOrGroup()
-            if cur is not None and cur.toString() == self.ref:
+            if cur is not None and _ten(cur.toString()) == _ten(self.ref):
                 nav.stopService()  # else playing the same channel again does nothing
             nav.playService(eServiceReference(self.ref))
             return True

@@ -141,7 +141,8 @@ feature, not that it was tried on this receiver.
 | Dish signal | ✅ now, and charts over days | ➖ now only |
 | Find and remove dead channels in favourites lists | ✅ | ❌ |
 | Add an IPTV provider's channels (M3U, Xtream or Stalker portal), kept up to date | ✅ | ❌ |
-| Edit favourites lists (add, sort, rename) | ❌ | ✅ |
+| Arrange favourites lists: move, copy, rename, sort, remove, new lists | ✅ with undo, and a backup before each save | ✅ |
+| Add channels to a favourites list from the whole channel list | ❌ not yet | ✅ |
 | **Receiver** | | |
 | Switch the softcam, and see which one really runs | ✅ | ❌ |
 | Install and remove plugins | ✅ from the package lists or a file, checked first; backup and restore | ✅ |
@@ -161,7 +162,7 @@ feature, not that it was tried on this receiver.
 | Languages | ➖ 19: English, Arabic, Czech, Dutch, French, German, Greek, Hungarian, Italian, Kabyle, Persian, Polish, Portuguese, Romanian, Russian, Slovak, Spanish, Turkish, Ukrainian | ✅ many |
 | Where it runs | ➖ tested on one receiver (see above) | ✅ comes with many images |
 
-Timers and editing favourites lists aren't planned here: OpenWebif already does them.
+Timers aren't planned here: OpenWebif already does them.
 
 ## Licence
 
@@ -218,9 +219,17 @@ card it was started from, and at the top of the other screens, with a dot on its
    `/etc/enigma2/boxdeck-backup/`.
 3. **Scan:** runs Enigma2's own scanner on the configured satellites (network scan on by default,
    existing channels kept unless asked).
-4. **Favourites:** for each favourites list counts playable entries, dead entries (on a satellite
-   you receive but no longer broadcast) and entries for satellites this box isn't set up for.
-   "Remove dead" removes only the dead ones, after a backup.
+4. **Favourites lists** (`lists.py`), for TV and radio: the lists on one side, the chosen one's channels on the other. Lists can be
+   made, renamed, moved, duplicated, hidden on the TV and deleted; channels moved (dragged by their handle, onto another list too,
+   or to a position), copied, renamed, sorted between the titles and removed, several at once; titles added. Dead channels (on a satellite you
+   receive but no longer broadcast) and duplicates are marked, and removed in one click.
+   - Nothing is written before Save; Undo and Redo go back over every change since. A list changed meanwhile on the TV or elsewhere
+     is never overwritten: Save then refuses, and writes nothing.
+   - Before each save all the lists go into one file in `/etc/enigma2/boxdeck-backup/` that only root can read; the last 30 are kept. "Backups" brings back one
+     list or all of them.
+   - A hidden list isn't on the TV, the Watch page or the app; an IPTV profile that has it keeps it.
+   - The lists of an IPTV source are written again every day: they can only be moved, hidden and copied from.
+   - An IPTV entry's web address never reaches the page, since it can hold a login.
 5. **Softcam** (its own screen on the page): chooses which softcam runs for the whole receiver (the program that decrypts channels with the card in
    the receiver's card reader), from the start scripts `/etc/init.d/softcam.<name>` on the box. It
    works the openATV way: stops the running softcam, points the link `/etc/init.d/softcam` to the
@@ -286,8 +295,12 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST scan` | `{"positions":[3530], "tuner":0, "network":true, "clear":false, "onlyfree":false}` |
 | `GET job` | Progress, log and result of the current or last job |
 | `POST cancel` | Stops the running job, hands the tuner back, restores live TV |
-| `GET favourites` | Per list: playable, dead, other satellites, IPTV |
-| `POST favourites/clean` | `{"files":["userbouquet.x.tv"]}` removes dead entries (backup kept) |
+| `GET lists` | `?kind=tv` or `radio`: the favourites lists in order: file, name, channels, dead ones, hidden, whether an IPTV source writes it; and the `version` of their order |
+| `GET lists/open` | `?file=userbouquet.x.tv`: its entries in order (type, name, satellite, provider, `missing`: `dead` or `elsewhere`; `id` is the same for the same channel) and its `version` |
+| `POST lists/save` | Every change at once, or none: `{"kind":"tv", "version":"…", "versions":{"userbouquet.x.tv":"…"}, "lists":[{"file":"userbouquet.x.tv", "hidden":false, "name":"New name", "entries":[["userbouquet.x.tv",3], ["userbouquet.y.tv",0,"Renamed"], "A title"]}, {"name":"New list", "entries":[]}], "deleted":[]}`. `lists` holds all of them in their new order; `name` and `entries` only where they change; an entry is a list's file and the place there. 409 if a list changed meanwhile |
+| `GET lists/backups` | The backups, the newest first |
+| `GET lists/backup` | `?id=…`: its lists that aren't the same now |
+| `POST lists/restore` | `{"id":"…"}` brings all the lists back, with `"file"` that one alone; a backup is made first |
 | `GET softcam` | The softcams installed, the active one (`"None"`: no softcam), the softcam programs running (`running`) and the active one's that aren't (`missing`) |
 | `POST softcam` | `{"name":"oscam-emu"}` switches to that softcam; starts a job |
 | `POST softcam/stop` | Kills every softcam program running (and leftover start scripts); keeps the choice. Returns `GET softcam` plus `stopped` and `scripts_ended` |
@@ -693,7 +706,7 @@ To translate in Excel, or to see the languages side by side:
 - `plugin/BoxDeck/`: the plugin. `plugin.py` (entry points, TV screen), `core.py` (jobs,
   apply, scan, favourites), `web.py` (API and page), `worker.py` (direct tuner access, runs as a
   separate process while Enigma2 has released the tuner), `watch.py` (channel lists, EPG,
-  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `sources.py` (an IPTV provider's channels as favourites lists), `signallog.py` (dish signal log), `usage.py` (what the receiver uses now), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
+  stream relay), `export.py` (lists, logos, M3U writer, XMLTV guide), `xtream.py` (IPTV profiles and the Xtream API), `sources.py` (an IPTV provider's channels as favourites lists), `lists.py` (the favourites lists: changes, backups), `signallog.py` (dish signal log), `usage.py` (what the receiver uses now), `remote.py` (remote keys, TV picture), `auth.py` (who may use the page and API: logins, HTTPS certificate), `acme.py` (trusted certificate from Let's Encrypt), `sshkeys.py` (SSH keys), `images.py` and `slots.py` (the receiver's systems: the screen's side, and the work itself, a separate process for the slow part), `return.sh` (put in a system started for a try), `softcam.py` (softcam choice), `qr.py` (QR codes, no library: byte mode, level M, versions 1-10), `plugins.py` (installed plugins, removal with backups), `feed.py` (installing plugins, from the package lists or a file), `ipk.py` (what a package holds), `uploads.py` (files sent by the browser), `web/index.html` (setup page),
   `web/watch.html` (Watch page), `web/remote.html` (Remote page), `lang/` (the translations), `i18n.py` and
   `web/i18n.js` (which use them, on the TV screen and in the pages).
 - `deploy.ps1`: runs the test suite and the type check, uploads the plugin, syntax-checks it on the
@@ -714,7 +727,7 @@ The guide is built with ElementTree. The playlist has no library to build on (ex
 player convention with no escaping), so `export.M3UWriter` makes every value safe instead: encoding
 repaired, line breaks and control characters removed, no double quote in attributes, no comma in
 titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-per-entry structure.
-- `tools/apitest.py`: `status`, `detect [tuner...]`, `apply`, `scan [orbital...]`, `favourites`.
+- `tools/apitest.py`: `status`, `detect [tuner...]`, `apply`, `scan [orbital...]`, `lists`.
 - `tools/detect_ports.py 0 AD`: detects some ports and prints every candidate with its score.
 - `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `:8099/stream` and reports start
   time and bitrate.

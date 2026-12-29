@@ -72,6 +72,9 @@ class _DB(object):
     def saveServicelist(self):
         pass
 
+    def reloadBouquets(self):
+        pass
+
 
 class FakeContainer(object):
     """eConsoleAppContainer stand-in: records the command instead of running it. A test plays the

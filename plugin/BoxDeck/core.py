@@ -9,6 +9,7 @@ import shutil
 import time
 from collections.abc import Callable, Iterable
 from typing import Any
+from urllib.parse import unquote
 
 from enigma import eComponentScan, eConsoleAppContainer, eDVBDB, eDVBResourceManager, eTimer
 
@@ -22,6 +23,7 @@ E2DIR = "/etc/enigma2"
 BACKUP_DIR = os.path.join(E2DIR, "boxdeck-backup")
 PORTS = "ABCD"
 NOTHING = 3601
+HIDDEN = 512  # the flag of a favourites list the TV doesn't show
 LOG_LINES = 300
 STARTED = time.time()  # when Enigma2 loaded the plugin: changes with every restart of the GUI
 
@@ -840,17 +842,39 @@ class Controller(object):
             rtype, flags = int(f[0]), int(f[1])
         except ValueError:
             return "other", None
-        path = ":".join(f[10:]).strip()
+        path = f[10].strip() if len(f) > 10 else ""  # what follows it is a name
         if flags & 64:
             return "marker", None
         if flags & 7 == 7 or "FROM BOUQUET" in ref:
             return "bouquet", None
-        if rtype != 1 or (path and path != ""):
+        if rtype != 1 or path:
             return "iptv", None
         try:
             return "dvb", (int(f[3], 16), int(f[4], 16), int(f[5], 16), int(f[6], 16))
         except ValueError:
             return "other", None
+
+    @staticmethod
+    def hidden_lists() -> set[str]:
+        """The favourites lists the TV doesn't show."""
+        out: set[str] = set()
+        for top in ("bouquets.tv", "bouquets.radio"):
+            try:
+                lines = _read_lines(os.path.join(E2DIR, top))
+            except OSError:
+                continue
+            for line in lines:
+                m = re.match(r'#SERVICE \d+:(\d+):.*FROM BOUQUET "([^"]+)"', line)
+                if m and int(m.group(1)) & HIDDEN:
+                    out.add(m.group(2))
+        return out
+
+    @staticmethod
+    def own_name(ref: str, desc: str) -> tuple[str, str]:
+        """(the channel's reference alone, the name its favourites list gives it, "" if none) of a broadcast channel's entry."""
+        f = ref.split(":")
+        name = unquote(":".join(f[11:])).strip()
+        return (":".join(f[:10]) + ":", desc or name) if name else (ref, "")
 
     def _parse_bouquet(self, name: str) -> tuple[str, list[str], list[BouquetEntry]]:
         """(title, the file's lines, its channel entries) of a favourites list file."""
@@ -889,11 +913,13 @@ class Controller(object):
             if alone:
                 last = 0
             for i, ref, _ in self._parse_bouquet(name)[2]:
-                if 'FROM BOUQUET "' in ref:
-                    walk(ref.split('FROM BOUQUET "', 1)[1].split('"', 1)[0])
-                    continue
                 flags = ref.split(":")[1:2]
                 n = int(flags[0]) if flags and flags[0].isdigit() else 0
+                if 'FROM BOUQUET "' in ref:
+                    if n & HIDDEN:
+                        continue
+                    walk(ref.split('FROM BOUQUET "', 1)[1].split('"', 1)[0])
+                    continue
                 if n & 64 and not n & 256 or n & 7 == 7:  # a title (256: a numbered one), a folder
                     continue
                 last += 1
@@ -922,68 +948,6 @@ class Controller(object):
         """'dead' if the channel should be on a satellite we receive, else 'elsewhere'."""
         sat = self._sat_of(key)
         return "dead" if sat is not None and sat in configured else "elsewhere"
-
-    def favourites(self) -> Json:
-        services = self._load_services()
-        configured = self._configured_positions()
-        out = []
-        for name in self._bouquet_files():
-            title, _, entries = self._parse_bouquet(name)
-            ok, iptv = 0, 0
-            dead: list[Json] = []
-            elsewhere: dict[str, int] = {}  # {satellite: channels}
-            for _, ref, desc in entries:
-                kind, key = self._classify(ref)
-                if key is not None:  # dvb
-                    if key in services:
-                        ok += 1
-                    elif self._missing_kind(key, configured) == "dead":
-                        dead.append({"ref": ref, "name": desc})
-                    else:
-                        sat = self._sat_of(key)
-                        label = pos_label(sat) if sat is not None else "cable/terrestrial"
-                        elsewhere[label] = elsewhere.get(label, 0) + 1
-                elif kind == "iptv":
-                    iptv += 1
-            out.append({"file": name, "name": title.replace("::", "").strip(" |:") or name, "playable": ok,
-                        "dead": len(dead), "dead_entries": dead, "elsewhere": sum(elsewhere.values()),
-                        "elsewhere_satellites": elsewhere, "iptv": iptv})
-        return {"bouquets": out, "services_in_db": len(services),
-                "satellites_received": sorted(pos_label(p) for p in configured)}
-
-    def clean_favourites(self, files: list[str]) -> Json:
-        if self.busy() and self.current_job().kind == "scan":
-            raise Busy("A scan is running")
-        services = self._load_services()
-        configured = self._configured_positions()
-        valid = set(self._bouquet_files())
-        result: list[Json] = []
-        for name in files:
-            if name not in valid or "/" in name:
-                raise ValueError("Unknown favourites file: %s" % name)
-            _, lines, entries = self._parse_bouquet(name)
-            drop: set[int] = set()  # line indexes
-            for i, ref, _ in entries:
-                _, key = self._classify(ref)
-                if key is not None and key not in services and self._missing_kind(key, configured) == "dead":
-                    drop.add(i)
-                    if i + 1 < len(lines) and lines[i + 1].startswith("#DESCRIPTION "):
-                        drop.add(i + 1)
-            if not drop:
-                result.append({"file": name, "removed": 0})
-                continue
-            if not os.path.isdir(BACKUP_DIR):
-                os.makedirs(BACKUP_DIR)
-            backup = os.path.join(BACKUP_DIR, "%s.%s" % (name, time.strftime("%Y%m%d-%H%M%S")))
-            shutil.copy2(os.path.join(E2DIR, name), backup)
-            kept = [l for i, l in enumerate(lines) if i not in drop]
-            tmp = os.path.join(E2DIR, name + ".tmp")
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write("\n".join(kept))
-            os.rename(tmp, os.path.join(E2DIR, name))
-            result.append({"file": name, "removed": len([i for i in drop if lines[i].startswith("#SERVICE")]), "backup": backup})
-        eDVBDB.getInstance().reloadBouquets()
-        return {"files": result}
 
 
 _controller: Controller | None = None

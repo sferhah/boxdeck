@@ -24,8 +24,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   README says so) but it is welcome: where both do the same thing (watching, channel lists and
   EPG, export, softcam), the user finds the plugin's version much better (decided 2026-12-22).
   Don't argue against overlap; build what the user asks to the plugin's standard. Each new action
-  falls under the login rule (see Security below). Editing bouquets stays in
-  OpenWebif's bouquet editor (old-looking but it works): the user doesn't want it rebuilt.
+  falls under the login rule (see Security below).
   Timers aren't wanted either (the box has no storage for recordings).
 - The code is on GitHub (https://github.com/sferhah/boxdeck, **public**; named novaler-setup until
   2026-12-23): commit and push each change once it's tested on the box, so it can be reverted. Never commit the password or
@@ -77,6 +76,11 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Receiver usage screen (`usage.py`, 2026-12-29, README "Receiver usage"): the receiver sends counters, the page works out the use. Tried on
   this box and not shown: the GPU (its driver says 0 % even with a menu moving) and whether an encoder is taken (no open file, no setting changes).
   A stream's tuner is worked out (`tuners_of()`): `eStreamServer.getConnectedClientDetails()` answers `{}` here. Tried with tuner A alone.
+- Favourites lists (`lists.py`, 2026-12-29, README "Favourites lists"; the user first wanted this left to OpenWebif, then asked for "a complete favourites manager"):
+  the page keeps the whole draft, `lists.save()` writes all of it or nothing. Never weaken its version checks, nor write before `_back_up()`. The page names an entry by
+  its list and place, never by its reference (an IPTV address can hold a login). The TV shows `#DESCRIPTION` before the name in the reference; flag 512 in
+  `bouquets.tv` hides a list (both tried on the box). To try it: a copy of the box's lists, not the lists themselves. Still to do (agreed): adding channels by search, with filters
+  such as "in none of your lists". Left out: alternatives, parental lock. Copy nothing from OpenWebif's editor (CC BY-NC-SA) or NextWebif.
 - Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
   (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
   an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic),
