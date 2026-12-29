@@ -245,7 +245,7 @@ class _ConnectPageState extends State<ConnectPage> {
     await _connect(place, _password.text);
   }
 
-  /// On Android, a field was written: the next one is, and only the password connects. The address first has to answer.
+  /// OK or Enter, a field was written: the next one is, and only the password connects. The address first has to answer.
   Future<void> _next(TextEditingController text) async {
     final here = FocusManager.instance.primaryFocus;
     setState(() => _writing = null);
@@ -333,7 +333,7 @@ class _ConnectPageState extends State<ConnectPage> {
     }
   }
 
-  /// With a remote or a finger one press too many is soon made.
+  /// One press too many is soon made.
   Future<bool> _sure(Place p) async {
     Widget button(String text, bool answer, {bool first = false}) => Builder(
         builder: (context) => FilledButton(
@@ -371,7 +371,7 @@ class _ConnectPageState extends State<ConnectPage> {
   }
 
   Future<void> _forget(Place place) async {
-    if (hasBack && !await _sure(place) || !mounted) return;
+    if (!await _sure(place) || !mounted) return;
     setState(() => _busy = true);
     await widget.logins.forget(place);
     if (!mounted) return;
@@ -405,9 +405,9 @@ class _ConnectPageState extends State<ConnectPage> {
           enableSuggestions: false,
           autocorrect: false,
           onChanged: (_) => _edited(text),
-          textInputAction: hasBack && !tv && text != _password ? TextInputAction.next : null,
-          onEditingComplete: tv || hasBack && text != _password ? text.clearComposing : null, // the remote, or the keyboard, stays on the field
-          onSubmitted: (_) => hasBack ? _next(text) : _submit(),
+          textInputAction: !tv && text != _password ? TextInputAction.next : null,
+          onEditingComplete: tv || text != _password ? text.clearComposing : null, // the remote, or the keyboard, stays on the field
+          onSubmitted: (_) => _next(text),
           decoration: InputDecoration(
             labelText: label,
             floatingLabelBehavior: FloatingLabelBehavior.always, // inside an empty field it looks typed

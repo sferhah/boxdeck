@@ -177,6 +177,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  const everywhere = TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows});
   final leave = find.text('Press Back again to leave');
 
   testWidgets('the first screen: Back asks before it leaves', (tester) async {
@@ -256,7 +257,7 @@ void main() {
     await tap(find.text('Log out and forget'));
     expect(logins.places.single.host, '192.168.1.20');
     await tester.pumpWidget(const SizedBox());
-  }, variant: android);
+  }, variant: everywhere);
 
   testWidgets('the keyboard\'s OK goes to the next field, the password\'s connects; an empty field looks empty', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -282,5 +283,5 @@ void main() {
     await write(2, 'right', TextInputAction.done);
     expect(logins.did, 'session login kids ');
     await tester.pumpWidget(const SizedBox());
-  }, variant: android);
+  }, variant: everywhere);
 }
