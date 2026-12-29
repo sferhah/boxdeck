@@ -464,7 +464,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
 
   <section data-screen="security">
     <h2>Security</h2>
-    <p class="hint">From outside the home network, BoxDeck always asks for the box's root password (the one used for SSH), and works over HTTPS only. Inside (the home network, and a VPN into it), it asks only if you choose so below. IPTV apps keep their profile logins either way, and the channel logos stay open.</p>
+    <p class="hint">From outside the home network, BoxDeck works over HTTPS only, for those you choose below. Inside (the home network, and a VPN into it), it asks for the root password only if you choose so below. IPTV apps keep their profile logins either way.</p>
     <table><tbody id="sec-facts"><tr><td class="msg">Loading…</td></tr></tbody></table>
     <h3 class="part">Inside the home network</h3>
     <div class="row"><label><input type="checkbox" id="sec-lan" onchange="secChanged()"> Ask for the root password inside the home network too</label></div>
@@ -497,6 +497,13 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
     </form>
     <div class="msg" id="key-msg" role="status"></div>
     <h3 class="part">From outside</h3>
+    <div class="row" role="radiogroup" aria-labelledby="sec-out-label"><span id="sec-out-label">Allowed from outside the home network:</span>
+      <label><input type="radio" name="sec-out" value="none" onchange="outsideChanged()"> Nobody</label>
+      <label><input type="radio" name="sec-out" value="viewers" onchange="outsideChanged()"> IPTV profiles only</label>
+      <label><input type="radio" name="sec-out" value="all" onchange="outsideChanged()"> IPTV profiles and root</label></div>
+    <p class="hint">IPTV profiles can only watch, with BoxDeck TV or an IPTV app: these pages stay closed to them. Root opens everything, with the root password.</p>
+    <div class="row" id="sec-out-save-row" hidden><button onclick="saveOutside()">Save</button><button class="secondary" onclick="renderSecurity()">Cancel</button></div>
+    <div class="msg" id="sec-out-msg" role="status"></div>
     <p class="hint" id="sec-https"></p>
     <p class="hint warn">On the router, forward only to BoxDeck's HTTPS port (8443). The box's other services aren't made for the internet: OpenWebif (port 80) and BoxDeck's plain port (8099) ask no password inside the home network; FTP (21) and telnet (23) send the root password unencrypted; SSH (22) is encrypted, but would let anyone try to guess the root password.</p>
     <h3 class="part">Trusted certificate</h3>
@@ -2136,7 +2143,10 @@ function renderSecurity() {
   document.getElementById('sec-facts').replaceChildren(...rows.map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v))));
   document.getElementById('sec-lan').checked = s.lan_login;
   document.getElementById('sec-save-row').hidden = true;
+  document.querySelector(`input[name="sec-out"][value="${s.outside}"]`).checked = true;
+  document.getElementById('sec-out-save-row').hidden = true;
   const t = s.tls, https = document.getElementById('sec-https');
+  https.hidden = s.outside === 'none';
   if (t.listening) {
     const trusted = s.certificate.name && s.certificate.expires;
     const fp = [...(trusted ? [T`Opened by any name or address other than ${s.certificate.name}, it uses BoxDeck's own certificate, so a browser warns: check that its SHA-256 fingerprint is `]
@@ -2343,6 +2353,21 @@ async function saveSecurity() {
     renderSecurity();
     msg.className = 'msg ok';
     msg.textContent = on ? T`Saved: the root password is now asked for inside the home network too.` : T`Saved: no password inside the home network.`;
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+}
+const outsideChosen = () => document.querySelector('input[name="sec-out"]:checked').value;
+function outsideChanged() {
+  document.getElementById('sec-out-save-row').hidden = outsideChosen() === sec.outside;
+  document.getElementById('sec-out-msg').textContent = '';
+}
+async function saveOutside() {
+  const outside = outsideChosen(), msg = document.getElementById('sec-out-msg');
+  if (!sec.inside && outside !== 'all' && !await askFirst(T`This browser is outside the home network: these pages will close for it at once. Continue?`, T`Save`, true)) return;
+  try {
+    sec = await api('security', { outside });
+    renderSecurity();
+    msg.className = 'msg ok';
+    msg.textContent = T`Saved.`;
   } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
 }
 async function logout(everywhere) {

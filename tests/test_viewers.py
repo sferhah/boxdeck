@@ -68,9 +68,10 @@ class Viewers(unittest.TestCase):
                                  ("GET", "api/watch/channels/x"), ("POST", "api/watch/channels"), ("POST", "api/restart"), ("POST", "api/remote"), ("POST", "api/apply"),
                                  ("POST", "api/logout/all"), ("POST", "api/security/password"), ("POST", "upload"), ("GET", "screen"), ("GET", "remote"),
                                  ("GET", ""), ("GET", "index.html")):
-                self.assertIn(self.ask(method, path, cookies=me, **where)[0], (401, 303), (path, where))
+                self.assertIn(self.ask(method, path, cookies=me, **where)[0], (401, 303, 403), (path, where))
 
     def test_never_taken_for_roots(self):
+        auth.save_settings(outside="all")
         me = self.cookies()
         self.assertEqual([c[0] for c in self.login()[2].cookies_set], [b"boxdeck_viewer"])
         token = me[viewers.COOKIE]
@@ -87,6 +88,17 @@ class Viewers(unittest.TestCase):
         self.assertEqual(self.login(**plain)[0], 403)
         self.assertEqual(self.ask("GET", "api/watch/lists", cookies=self.cookies(), **plain)[0], 403)
         self.assertTrue(self.login()[2].cookies_set[0][2]["secure"])
+
+    def test_who_may_come_in_from_outside(self):
+        me = self.cookies()  # by default they may
+        root = self.ask("POST", "api/login", {"password": ROOT_PASSWORD}, client="192.168.52.10")[2].cookies_in
+        self.assertEqual(self.ask("GET", "api/session", cookies={**me, **root})[1]["user"], "kids")  # root's login counts for nothing there
+        self.assertEqual(self.ask("GET", "api/security", cookies={**me, **root})[0], 401)
+        auth.save_settings(outside="none")
+        for path in ("api/session", "api/watch/lists", "stream"):
+            self.assertEqual(self.ask("GET", path, cookies=me)[0], 403, path)
+        self.assertEqual(self.login()[0], 403)
+        self.assertEqual(self.ask("GET", "api/watch/lists", cookies=me, client="192.168.52.10")[0], 200)
 
     def test_ends_with_the_profile_even_at_home(self):
         for change in (lambda: self.save("kids", "another-1"), lambda: xtream.delete_profile("kids")):
@@ -129,6 +141,7 @@ class Viewers(unittest.TestCase):
         self.assertEqual([self.ask("GET", "api/watch/lists", cookies=c)[0] for c in (me, other)], [401, 200])
 
     def test_guessing_locks_out(self):
+        auth.save_settings(outside="all")
         for _ in range(auth.MAX_FAILURES):
             self.assertEqual(self.login(password="no")[0], 403)
         self.assertEqual(self.login()[0], 429)

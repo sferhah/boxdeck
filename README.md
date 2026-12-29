@@ -154,7 +154,7 @@ feature, not that it was tried on this receiver.
 | **Security** | | |
 | HTTPS | ✅ | ✅ |
 | Trusted certificate | ✅ gets and renews it from Let's Encrypt | ➖ your own files |
-| Login | ✅ always needed from outside the home, optional inside | ➖ off or on, with exceptions you choose |
+| Login | ✅ always needed from outside the home, where you choose who may come in; optional inside | ➖ off or on, with exceptions you choose |
 | Change root's password, add SSH keys | ✅ | ❌ |
 | **The page** | | |
 | Phones, light and dark | ✅ | ✅ |
@@ -326,7 +326,7 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `GET session` | `{"logged_in", "login_needed", "api_version", "capabilities"}` for this browser (and `user`, for one who only watches). Open without a login. `api_version` (2) goes up only when an app made for the one before would no longer work. `capabilities`, what an app can count on: `epg` (`GET watch/epg`), `iptv` (`/iptv/`), `log` (`GET watch/log`, not for those who only watch), `logos` (`/picon/`), `transcoding` (qualities other than `raw`), `users` (`POST login` with a `username`). Without these two: BoxDeck 1.3.2 or older |
 | `POST logout`, `POST logout/all` | Ends this browser's login, or every one |
 | `GET security` | Where this client is (`client`, `inside`, `https`), `login_needed`, `logged_in`, `sessions`, `lan_login`, the HTTPS port (`tls`, with the certificate's `fingerprint`), `box_address` |
-| `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops |
+| `POST security` | `{"lan_login": true, "password": "…"}` asks for the password inside the home network too (the password logs this browser in at once); `{"lan_login": false}` stops. `{"outside": "viewers"}`, `"all"` or `"none"`: who may come in from outside the home network (see [Security](#security)) |
 | `POST security/password` | `{"current": "…", "new": "…"}` changes the box's root password (at least 10 characters). `current` is always needed, except on a box without a password, which takes its first one from inside the home network only |
 | `POST security/keys` | `{"add": "ssh-ed25519 AAAA… name", "password": "…"}` or `{"remove": "SHA256:…", "password": "…"}`: the SSH keys (`GET security`'s `ssh_keys`). The root password is always needed. With `"images": true`, on the receiver's other systems too; `{"install": "SHA256:…", "password": "…"}` copies a key already here to them. `images` in the answer tells what was done on each |
 | `GET images` | The systems the receiver holds: `supported`, `slots` (`id`, `name`, `state`, `size`, `running`, `next`, `locked`: why it can't be changed), `free`. Those that change something need `"password"` (root's) |
@@ -347,14 +347,23 @@ Errors come back as `{"error": "..."}` with HTTP 400 (bad input), 401 (log in fi
 ### Security
 
 The rule (`auth.py`): from **outside the home network** (a public address: only a router port
-forward lets one in), the box's **root password** is always needed, and only over **HTTPS on port
-8443**, so it never crosses the internet in clear: plain HTTP from outside gets a page pointing to
-the HTTPS address. **Inside** (any private address: the home network and a VPN into it) no password
+forward lets one in), a **login** is always needed, and only over **HTTPS on port
+8443**, so a password never crosses the internet in clear. The Security screen chooses who may come in from there:
+
+- **Nobody**: every address is refused, those for IPTV apps and the logos too.
+- **IPTV profiles only** (the default): they watch, with BoxDeck TV or an IPTV app. The pages are closed, and root's
+  password is refused without being looked at, so nobody can guess it. A login made at home doesn't work there either.
+- **IPTV profiles and root**: the pages too, with the box's **root password**.
+
+After an update from a version without this choice, root is no longer let in from outside: choose the third one, from
+inside the home network, to have it back.
+
+**Inside** (any private address: the home network and a VPN into it) no password
 is needed, unless the Security screen's "Ask for the root password inside the home network too" is
 ticked. IPTV addresses keep their profile logins either way; channel logos and icons stay open.
 
 - Outside access: on the router, forward TCP port 8443 (external) to the receiver's port 8443, then
-  open `https://<home's internet address or DDNS name>:8443/`. Forward only to that port of the box: OpenWebif (80) and
+  open `https://<home's internet address or DDNS name>:8443/` (in BoxDeck TV or an IPTV app, or in a browser if root is let in). Forward only to that port of the box: OpenWebif (80) and
   BoxDeck's plain port (8099) ask no password inside the home network, FTP (21) and telnet (23)
   send the root password unencrypted, and SSH (22), though encrypted, would let anyone try to
   guess the root password. The

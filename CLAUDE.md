@@ -160,8 +160,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 
 ## Security
 
+Who may come in from outside is a setting since 2026-12-29 (the user's request, `outside` in `auth.py`): nobody, IPTV profiles
+only (the default, their choice), or IPTV profiles and root. Never check root's password where root may not come in.
 Built on 2026-12-23 to the user's rule (`plugin/BoxDeck/auth.py`, README "Security"): from outside
-the home network (a public address) root's password is mandatory, over HTTPS only (port 8443, the
+the home network (a public address) a login is mandatory, over HTTPS only (port 8443, the
 router forwards external TCP 8443 to it; the user's DDNS name is in the router, not here). Inside
 (any private address, the user's VPN 10.6.0.x included) it is optional, off by default (Security
 screen). IPTV addresses keep their profile logins; logos and icons stay open. API POSTs must be

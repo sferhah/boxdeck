@@ -66,7 +66,7 @@ sends back what it was given with each request afterwards.
 
 - For a user, the answer must name them: `{"logged_in": true, "user": "kids"}`. Without that, the app logs out again: the server took
   the password for everything.
-- 403: wrong password. 429: too many tries.
+- 403: wrong password, or a login that isn't accepted from where the client is (the sentence says which). 429: too many tries.
 
 The app keeps the cookie for later starts, never the password, and doesn't read how long it lasts: the server decides. A user's should
 last as long as it is used, so that nobody has to type a password again. It sends a password over plain HTTP only inside the home network.

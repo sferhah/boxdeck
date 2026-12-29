@@ -116,12 +116,18 @@ class Api(resource.Resource):
                 return auth.logout(request, everywhere=True)
             if route == ("GET", "security"):
                 return self.security(request)
-            if route == ("POST", "security"):  # {"lan_login": bool, "password": "..." to turn it on}
-                want = bool(body.get("lan_login"))
-                if want and not auth.logged_in(request):  # log in at once: this browser keeps working
-                    auth.login(request, str(body.get("password") or ""))
-                auth.save_settings(lan_login=want)
-                log("auth: password inside the home network %s" % ("on" if want else "off"))
+            if route == ("POST", "security"):  # {"lan_login": bool, "password": "..." to turn it on}, {"outside": "viewers", "all" or "none"}
+                if "outside" in body:
+                    if body["outside"] not in auth.OUTSIDE:
+                        raise ValueError("outside must be one of: " + ", ".join(auth.OUTSIDE))
+                    auth.save_settings(outside=body["outside"])
+                    log("auth: allowed from outside the home network: %s" % body["outside"])
+                if "lan_login" in body:
+                    want = bool(body["lan_login"])
+                    if want and not auth.logged_in(request):  # log in at once: this browser keeps working
+                        auth.login(request, str(body.get("password") or ""))
+                    auth.save_settings(lan_login=want)
+                    log("auth: password inside the home network %s" % ("on" if want else "off"))
                 return self.security(request)
             if route == ("POST", "security/password"):  # {"current", "new"}: the box's root password
                 return auth.change_password(request, str(body.get("current") or ""), str(body.get("new") or ""))
@@ -674,7 +680,8 @@ class Root(resource.Resource):
 
 
 # Who may use what (auth.py has the rule): these check their own login (an IPTV profile's) or show
-# nothing private, so they stay open (stalker answers the receiver itself alone); everything else is the page and its API.
+# nothing private, so they stay open (stalker answers the receiver itself alone), unless nobody may come in from outside;
+# everything else is the page and its API.
 OPEN_PATHS = {b"player_api.php", b"get.php", b"xmltv.php", b"live", b"picon", b"icons", b"i18n.js", b"lang", b"stalker"}
 PAGES = {b"", b"index.html", b"watch", b"remote"}  # sent to the login page; the rest answers 401
 
@@ -683,8 +690,13 @@ def guard(path: bytes, request: Request, prefix: str) -> Any:
     """The resource that answers instead, when this client may not use path (the first part of
     the address; the rest is in request.postpath), or None. prefix: where the plugin is mounted."""
     from . import auth, viewers
+    who = auth.allowed(auth.client_ip(request))
+    if who == "none":
+        return Refusal("closed", path, prefix)
     if path in OPEN_PATHS:
         return None
+    if who == "viewers" and (path in PAGES or path == b"login"):  # root's pages, and where root logs in
+        return Refusal("viewers", path, prefix)
     why = auth.refusal(request)
     login_page = path == b"login" or (path == b"api" and request.postpath[:1] in ([b"login"], [b"session"]))
     if why != "https" and viewers.is_viewer(request):  # only what they may, even where no password is asked
@@ -697,7 +709,8 @@ def guard(path: bytes, request: Request, prefix: str) -> Any:
 
 class Refusal(resource.Resource):
     """The answer to a client that may not use the page or API: "https" (outside, over plain
-    HTTP: the password would cross the internet in clear) or "login" (root's password needed)."""
+    HTTP: the password would cross the internet in clear), "login" (root's password needed), or, as chosen
+    on the Security screen, "closed" (nobody comes in from outside) or "viewers" (only those who watch)."""
     isLeaf = True
 
     def __init__(self, why: str, path: bytes, prefix: str) -> None:
@@ -708,6 +721,11 @@ class Refusal(resource.Resource):
         import html
         from urllib.parse import quote
         request.setHeader(b"Cache-Control", b"no-store")
+        if self.why == "closed":  # to anyone who tries: it doesn't say what answers here
+            msg = "Not open from outside the home network"
+            return _json(request, 403, {"error": msg}) if self.path == b"api" else _text(request, 403, msg)
+        if self.why == "viewers":
+            return _text(request, 403, "From outside the home network, only IPTV profiles can log in, with BoxDeck TV or an IPTV app")
         if self.why == "https":
             url = "https://%s:%d/" % (_hostname(request), TLS["port"])
             msg = "From outside the home network, BoxDeck works over HTTPS only: %s" % url

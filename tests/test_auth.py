@@ -24,6 +24,9 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.box.close()
 
+    def let_root_in(self):
+        auth.save_settings(outside="all")
+
     def get(self, path, **kw):
         """What the plugin's own port answers for path: the resource twisted would render."""
         parts = path.split("?")[0].lstrip("/").split("/")
@@ -106,12 +109,58 @@ class Rule(Base):
                 self.assertAllowed(path, client=client)
 
     def test_outside_over_http_is_refused_except_iptv_and_logos(self):
+        self.let_root_in()
         for path in ("/", "/watch", "/api/status", "/login", "/api/login", "/screen"):
             self.assertRefused(path, "https", client=OUTSIDE, port=8099)
         for path in ("/get.php?username=a&password=b", "/player_api.php", "/xmltv.php", "/live/a/b/1.ts", "/picon/x.png", "/icons/app.svg"):
             self.assertAllowed(path, client=OUTSIDE, port=8099)
 
+    def test_from_outside_only_those_who_watch_by_default(self):
+        kw = dict(client=OUTSIDE, port=8443, secure=True, host=b"home.example.org")
+        for path in ("/", "/index.html", "/watch", "/remote", "/login"):
+            res, req = self.assertRefused(path, "viewers", **kw)
+            self.assertIn(b"only IPTV profiles can log in", res.render(req))
+            self.assertEqual(req.code, 403)
+        for path in ("/api/status", "/screen", "/stream?ref=x", "/iptv/x", "/upload"):
+            self.assertRefused(path, "login", **kw)
+        for path in ("/api/login", "/api/session", "/get.php", "/player_api.php", "/live/a/b/1.ts", "/picon/x.png"):
+            self.assertAllowed(path, **kw)
+        for client in (HOME, VPN):  # at home, over HTTPS too, as before
+            self.assertAllowed("/", client=client, port=8443, secure=True)
+
+    def test_root_is_kept_out_and_the_password_never_looked_at(self):
+        at_home = self.api("POST", "login", {"password": ROOT_PASSWORD}, client=HOME)[2].cookies_in
+        basic = {b"Authorization": b"Basic " + base64.b64encode(("root:" + ROOT_PASSWORD).encode())}
+        self.assertTrue(auth.logged_in(Request(headers=basic)))  # remembered: no way in either
+        kw = dict(client=OUTSIDE, port=8443, secure=True)
+        for level in ("viewers", "none"):
+            auth.save_settings(outside=level)
+            with mock.patch.object(auth, "check_password", side_effect=AssertionError("looked at")):
+                for password in (ROOT_PASSWORD, "nope"):
+                    code, data, req = self.api("POST", "login", {"password": password}, **kw)
+                    self.assertEqual((code, req.cookies_set), (403, []))
+                    self.assertIn("only IPTV profiles", data["error"])
+                self.assertIsInstance(self.get("/api/status", cookies=at_home, **kw)[0], web.Refusal)
+                self.assertIsInstance(self.get("/api/status", headers=basic, **kw)[0], web.Refusal)
+        self.assertEqual(auth._failures.get(OUTSIDE, []), [])
+        self.let_root_in()
+        self.assertAllowed("/api/status", cookies=at_home, **kw)
+
+    def test_nobody_from_outside(self):
+        auth.save_settings(outside="none")
+        for secure, port in ((True, 8443), (False, 8099)):
+            for path in ("/", "/login", "/api/session", "/api/login", "/get.php", "/player_api.php", "/live/a/b/1.ts", "/picon/x.png", "/icons/app.svg", "/lang/fr"):
+                res, req = self.assertRefused(path, "closed", client=OUTSIDE, port=port, secure=secure)
+                said = res.render(req)
+                self.assertEqual(req.code, 403)
+                self.assertNotIn(b"BoxDeck", said)
+        for path in ("/", "/api/status", "/get.php", "/picon/x.png"):
+            self.assertAllowed(path, client=HOME)
+            self.assertAllowed(path, client=VPN, port=8443, secure=True)
+        self.assertAllowed("/stalker/a/b", client="127.0.0.1")
+
     def test_outside_over_https_needs_the_password(self):
+        self.let_root_in()
         kw = dict(client=OUTSIDE, port=8443, secure=True, host=b"home.example.org")
         for path in ("/", "/watch", "/api/status", "/stream?ref=x", "/screen", "/mpegts.js", "/hls.js", "/iptv/x"):
             self.assertRefused(path, "login", **kw)
@@ -119,6 +168,7 @@ class Rule(Base):
             self.assertAllowed(path, **kw)
 
     def test_a_login_opens_everything(self):
+        self.let_root_in()
         kw = dict(client=OUTSIDE, port=8443, secure=True)
         code, _, req = self.api("POST", "login", {"password": ROOT_PASSWORD}, **kw)
         self.assertEqual(code, 200)
@@ -139,6 +189,7 @@ class Rule(Base):
         self.assertAllowed("/api/status", client=HOME, host=b"novaler4kpro")
 
     def test_the_answers(self):
+        self.let_root_in()
         res, req = self.assertRefused("/watch", "login", client=OUTSIDE, port=8443, secure=True)
         self.assertEqual(res.render(req), b"")
         self.assertEqual((req.code, req.headers[b"Location"]), (303, b"/login?next=/watch"))
@@ -165,6 +216,10 @@ class Rule(Base):
 
 
 class Logins(Base):
+    def setUp(self):
+        super().setUp()
+        self.let_root_in()
+
     def test_login_sets_a_strict_cookie_and_keeps_no_token_on_disk(self):
         code, data, req = self.api("POST", "login", {"password": ROOT_PASSWORD}, client=OUTSIDE, secure=True, port=8443)
         self.assertEqual((code, data), (200, {"logged_in": True}))
@@ -369,6 +424,23 @@ class SecurityScreen(Base):
         self.assertTrue(auth.logged_in(Request(cookies=req.cookies_in)))
         code, data, _ = self.api("POST", "security", {"lan_login": False}, cookies=req.cookies_in)
         self.assertEqual((code, data["lan_login"], auth.settings()["lan_login"]), (200, False, False))
+
+    def test_choosing_who_comes_in_from_outside(self):
+        self.assertEqual(self.api("GET", "security")[1]["outside"], "viewers")
+        auth.save_settings(lan_login=True)
+        for level in ("none", "all", "viewers"):
+            code, data, _ = self.api("POST", "security", {"outside": level})
+            self.assertEqual((code, data["outside"], auth.settings()["outside"]), (200, level, level))
+            self.assertTrue(auth.settings()["lan_login"])  # the other setting stays
+        for wrong in ("everyone", None, ["all"], True):
+            self.assertEqual(self.api("POST", "security", {"outside": wrong})[0], 400, wrong)
+        self.api("POST", "security", {"outside": "none"})
+        self.api("POST", "security", {"lan_login": False})
+        self.assertEqual((auth.settings()["outside"], auth.settings()["lan_login"]), ("none", False))
+        for text in ('{"outside": "everyone"}', '{"outside": ["all"]}', "not JSON"):  # a damaged file never lets root in
+            with open(auth.SETTINGS, "w") as f:
+                f.write(text)
+            self.assertEqual(auth.settings()["outside"], "viewers")
 
     def test_the_page_has_the_screen_and_a_login_page(self):
         with open(web.PAGE, encoding="utf-8") as f:

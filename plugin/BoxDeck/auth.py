@@ -1,9 +1,11 @@
 """Who may use BoxDeck's page and API. The IPTV addresses check a profile's own login instead.
 
 The rule, chosen by the user on 2026-12-23:
-- From outside the home network (a public address, which only a router port forward lets in), the
-  box's root password is always needed, and only over HTTPS (port 8443), so it never crosses the
-  internet in clear. Plain HTTP from outside is refused.
+- From outside the home network (a public address, which only a router port forward lets in), a login
+  is always needed, and only over HTTPS (port 8443), so a password never crosses the internet in
+  clear. Plain HTTP from outside is refused. Who may come in at all is chosen on the Security screen
+  (setting outside, 2026-12-29): "viewers", the default: the IPTV profiles alone (viewers.py, and the
+  IPTV addresses), root's password not even being looked at; "all": root too; "none": nobody.
 - Inside (any private address: the home network, and a VPN into it), no password by default. The
   Security screen can ask for it there too (setting lan_login).
 - Without a password, the box must be addressed by its IP or a local name. Otherwise a web page
@@ -29,6 +31,7 @@ from .core import Json, log
 SETTINGS = "/etc/enigma2/boxdeck-settings.json"
 SESSIONS = "/etc/enigma2/boxdeck-sessions.json"
 ZAP = ("smart", "always", "never")  # whether watching changes the TV's channel (watch.py); the first is the default
+OUTSIDE = ("viewers", "all", "none")  # who may come in from outside the home network; the first is the default
 SHADOW = "/etc/shadow"
 TLS_KEY = "/etc/enigma2/boxdeck-tls.key"
 TLS_CERT = "/etc/enigma2/boxdeck-tls.crt"
@@ -86,6 +89,11 @@ def is_local_name(host: str) -> bool:
 def client_ip(request: Request) -> str:
     addr = request.getClientAddress()
     return str(getattr(addr, "host", "") or "")
+
+
+def allowed(ip: str) -> str:
+    """Who may come in from this address, one of OUTSIDE: "all" inside the home network."""
+    return "all" if is_inside(ip) else str(settings()["outside"])
 
 
 def _hostname(request: Request) -> str:
@@ -275,6 +283,7 @@ def settings() -> Json:
     except (OSError, ValueError):
         data = {}
     return {"lan_login": bool(data.get("lan_login", False)),
+            "outside": data["outside"] if data.get("outside") in OUTSIDE else OUTSIDE[0],
             # the trusted certificate (acme.py): its name, and how Let's Encrypt checks it
             "https_name": str(data.get("https_name") or ""),
             "https_check": "duckdns" if data.get("https_check") == "duckdns" else "port",
@@ -355,7 +364,10 @@ def locked_for(ip: str) -> int:
 
 
 def try_password(ip: str, password: str) -> None:
-    """Checks root's password for a client; raises Refused if locked out or wrong."""
+    """Checks root's password for a client; raises Refused if locked out or wrong, or if root may not
+    come in from there: the password isn't looked at then, so nobody can guess it."""
+    if allowed(ip) != "all":
+        raise Refused(403, "From outside the home network, only IPTV profiles can log in, with BoxDeck TV or an IPTV app")
     attempt(ip, lambda: check_password(password), "Wrong password")
 
 
@@ -377,7 +389,10 @@ def _session_token(request: Request) -> str | None:
 
 
 def logged_in(request: Request) -> bool:
-    """A valid login cookie, or root's password sent with HTTP Basic (for scripts)."""
+    """A valid login cookie, or root's password sent with HTTP Basic (for scripts). Never from where root
+    may not come in, even with a login made at home."""
+    if allowed(client_ip(request)) != "all":
+        return False
     token = _session_token(request)
     if token and _digest(token) in _load_sessions():
         return True
