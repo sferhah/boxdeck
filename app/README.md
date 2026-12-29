@@ -30,7 +30,7 @@ A click on a channel plays it. On a computer the picture fills the window, as on
 click on the channel, a click on the picture or Esc puts them away; a click, Left or Enter brings them back. Without them, up and
 down change the channel. A channel's number, typed at any time but in the search, plays it after a short pause, or with Enter; Esc forgets it. F or a double click is the full screen. The window has no bar
 of its own: its buttons come over the picture with the mouse, and its top, or the lists' titles, move it. On a phone or a tablet, the second click is the full screen.
-On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. In the background the
+On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back on the first screen asks before it leaves the app. In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back.
 
 On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote.

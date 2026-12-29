@@ -272,8 +272,13 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
+    if (hasBack) { // Android asks first
+      expect(logins.places, isNotEmpty);
+      await tester.tap(find.text('Log out and forget'));
+      await tester.pumpAndSettle();
+    }
     expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '192.168.1.20');
-  });
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows}));
 
   testWidgets('those known are one click away', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://tv.example:8443': 'AA:BB', 'places': ['https://tv.example:8443 kids', 'http://box:8099']});

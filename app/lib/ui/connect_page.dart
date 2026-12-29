@@ -49,11 +49,11 @@ class _ConnectPageState extends State<ConnectPage> {
   _Opening? _opening;
   late bool _form = widget.logins.places.isEmpty;
 
-  /// Whether those known are shown. On a television the form is a screen of its own, and Back comes back to them.
-  bool get _listed => !tv || !_form;
+  /// Whether those known are shown. Where there is a Back the form is a screen of its own, and Back comes back to them.
+  bool get _listed => !hasBack || !_form;
   FocusNode get _start => _listed ? _firstFocus : _addressFocus;
 
-  /// On a television, Back was pressed: once more leaves the app.
+  /// Back was pressed: once more leaves the app.
   bool _leaving = false;
   Timer? _stay;
 
@@ -78,7 +78,7 @@ class _ConnectPageState extends State<ConnectPage> {
   @override
   void initState() {
     super.initState();
-    if (tv) HardwareKeyboard.instance.addHandler(_otherKey);
+    if (hasBack) HardwareKeyboard.instance.addHandler(_otherKey);
     final again = widget.again;
     if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
     if (_form && again == null) unawaited(_look());
@@ -245,18 +245,22 @@ class _ConnectPageState extends State<ConnectPage> {
     await _connect(place, _password.text);
   }
 
-  /// On a television, a field was written: the next one is, and only the password connects. The address first has to answer.
+  /// On Android, a field was written: the next one is, and only the password connects. The address first has to answer.
   Future<void> _next(TextEditingController text) async {
     final here = FocusManager.instance.primaryFocus;
     setState(() => _writing = null);
     if (text == _password) return _submit();
     if (!_ready) await _ask();
-    if (!mounted || !_ready) return;
+    if (!mounted) return;
+    if (!_ready) {
+      if (!tv && _certificate != null) here?.unfocus(); // a phone's keyboard would hide the question
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be used
       if (!mounted || here == null || !here.hasPrimaryFocus) return;
       final (next, focus) = text == _address ? (_user, _userFocus) : (_password, _passwordFocus);
       focus.requestFocus();
-      _write(next, focus.context!);
+      if (tv) _write(next, focus.context!); // a phone's keyboard is open already
     });
   }
 
@@ -329,7 +333,7 @@ class _ConnectPageState extends State<ConnectPage> {
     }
   }
 
-  /// With a remote one press too many is soon made.
+  /// With a remote or a finger one press too many is soon made.
   Future<bool> _sure(Place p) async {
     Widget button(String text, bool answer, {bool first = false}) => Builder(
         builder: (context) => FilledButton(
@@ -367,7 +371,7 @@ class _ConnectPageState extends State<ConnectPage> {
   }
 
   Future<void> _forget(Place place) async {
-    if (tv && !await _sure(place) || !mounted) return;
+    if (hasBack && !await _sure(place) || !mounted) return;
     setState(() => _busy = true);
     await widget.logins.forget(place);
     if (!mounted) return;
@@ -401,11 +405,12 @@ class _ConnectPageState extends State<ConnectPage> {
           enableSuggestions: false,
           autocorrect: false,
           onChanged: (_) => _edited(text),
-          onEditingComplete: tv ? text.clearComposing : null, // the remote stays on the field
-          onSubmitted: (_) => tv ? _next(text) : _submit(),
+          textInputAction: hasBack && !tv && text != _password ? TextInputAction.next : null,
+          onEditingComplete: tv || hasBack && text != _password ? text.clearComposing : null, // the remote, or the keyboard, stays on the field
+          onSubmitted: (_) => hasBack ? _next(text) : _submit(),
           decoration: InputDecoration(
             labelText: label,
-            floatingLabelBehavior: tv ? FloatingLabelBehavior.always : null, // inside an empty field it looks typed
+            floatingLabelBehavior: hasBack ? FloatingLabelBehavior.always : null, // inside an empty field it looks typed
             hintText: hint,
             hintTextDirection: rtl ? TextDirection.rtl : null,
             hintStyle: const TextStyle(color: Look.faint),
@@ -549,10 +554,8 @@ class _ConnectPageState extends State<ConnectPage> {
   /// "Another user or server".
   void _another() {
     setState(() => _form = true);
-    if (tv) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
-      if (_found.isNotEmpty) return _take(_found.first);
-    }
+    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null); // on a phone the keyboard would hide the rest
+    if (hasBack && _found.isNotEmpty) return _take(_found.first);
     unawaited(_look());
   }
 
@@ -569,7 +572,7 @@ class _ConnectPageState extends State<ConnectPage> {
       _answered = null;
       _writing = null;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
+    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
   }
 
   void _back() {
@@ -590,7 +593,7 @@ class _ConnectPageState extends State<ConnectPage> {
   }
 
   @override
-  Widget build(BuildContext context) => !tv
+  Widget build(BuildContext context) => !hasBack
       ? _page()
       : PopScope(
           canPop: _leaving,

@@ -6,11 +6,13 @@ import 'package:boxdeck_app/ui/lists.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/watch_page.dart';
 import 'package:boxdeck_app/watch.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_test.dart' show FakeEngine;
+import 'tv_test.dart' show Asked;
 
 /// The screens on a small phone: a widget that doesn't fit fails the test by itself.
 void main() {
@@ -139,5 +141,99 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {})));
     await tester.pump();
     expect(find.text('Connect'), findsOneWidget);
+  }, variant: android);
+
+  Future<void> first(WidgetTester tester, Logins logins, {bool found = false}) async {
+    tester.view
+      ..physicalSize = const Size(360, 780) * 3
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        theme: Look.theme(),
+        home: ConnectPage(logins, onConnected: (_) {}, find: (take, {required stop, known = const []}) async => found ? take(Uri.parse('http://192.168.1.30:8099/')) : null)));
+    await tester.pump();
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  final leave = find.text('Press Back again to leave');
+
+  testWidgets('the first screen: Back asks before it leaves', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await first(tester, Logins(await SharedPreferences.getInstance()));
+    bool mayLeave() => tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope)).canPop;
+    expect((mayLeave(), leave.evaluate().length), (false, 0));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect((mayLeave(), leave.evaluate().length), (true, 1));
+    await tester.pump(const Duration(seconds: 5)); // too late: asked again
+    expect((mayLeave(), leave.evaluate().length), (false, 0));
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
+  testWidgets('another user: a screen of its own, without the keyboard; Back returns to those known', (tester) async {
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
+    await first(tester, Logins(await SharedPreferences.getInstance()), found: true);
+    for (var again = 0; again < 2; again++) {
+      expect((find.text('192.168.1.20').evaluate().length, find.byType(EditableText).evaluate().length), (1, 0));
+      await tester.tap(find.text('Another user or server'));
+      await settle(tester);
+      expect((find.text('192.168.1.20').evaluate().length, find.byType(EditableText).evaluate().length), (0, 3));
+      expect(tester.widget<EditableText>(find.byType(EditableText).first).controller.text, '192.168.1.30');
+      expect(tester.testTextInput.isVisible, false);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(leave, findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
+  testWidgets('forgetting someone asks first', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.21:8099/ kids']});
+    final logins = Logins(await SharedPreferences.getInstance()), question = find.text('Log out and forget kids?');
+    await first(tester, logins);
+    Future<void> tap(Finder what) async {
+      await tester.tap(what);
+      await settle(tester);
+    }
+
+    await tap(find.byIcon(Icons.close_rounded).last);
+    expect((question.evaluate().length, Focus.of(tester.element(find.text('Cancel'))).hasFocus), (1, true));
+    await tap(find.text('Cancel'));
+    expect((question.evaluate().length, logins.places.length), (0, 2));
+    await tap(find.byIcon(Icons.close_rounded).last);
+    await tap(find.text('Log out and forget'));
+    expect(logins.places.single.host, '192.168.1.20');
+    await tester.pumpWidget(const SizedBox());
+  }, variant: android);
+
+  testWidgets('the keyboard\'s OK goes to the next field, the password\'s connects; an empty field looks empty', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final logins = Asked(await SharedPreferences.getInstance());
+    await first(tester, logins);
+    for (final (name, hint) in [('User', 'Empty: everything'), ('Password', 'If the server asks for one')]) {
+      expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
+    }
+    bool on(int i) => tester.widget<EditableText>(find.byType(EditableText).at(i)).focusNode.hasFocus;
+    Future<void> write(int i, String text, TextInputAction ok) async {
+      await tester.enterText(find.byType(EditableText).at(i), text);
+      expect(tester.widget<EditableText>(find.byType(EditableText).at(i)).textInputAction ?? TextInputAction.done, ok);
+      await tester.testTextInput.receiveAction(ok);
+      await settle(tester);
+    }
+
+    await write(0, 'a b', TextInputAction.next);
+    expect((on(0), tester.testTextInput.isVisible, logins.did), (true, true, '')); // to correct it
+    await write(0, '192.168.1.20', TextInputAction.next);
+    expect((on(1), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
+    await write(1, 'kids', TextInputAction.next);
+    expect((on(2), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
+    await write(2, 'right', TextInputAction.done);
+    expect(logins.did, 'session login kids ');
+    await tester.pumpWidget(const SizedBox());
   }, variant: android);
 }

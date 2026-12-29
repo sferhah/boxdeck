@@ -45,8 +45,8 @@ class _Watch extends WatchController {
 }
 
 /// Notes what the server is asked.
-class _Asked extends Logins {
-  _Asked(super.settings);
+class Asked extends Logins {
+  Asked(super.settings);
   String did = '';
   @override
   BoxDeckApi api(Place place) => _AskedApi(this, place);
@@ -56,7 +56,7 @@ class _Asked extends Logins {
 
 class _AskedApi extends BoxDeckApi {
   _AskedApi(this.log, Place place) : super(place.base, user: place.user);
-  final _Asked log;
+  final Asked log;
   @override
   Future<Map<String, dynamic>> session() async {
     log.did += 'session ';
@@ -424,7 +424,7 @@ void main() {
   testWidgets('the cursor stays where it was put when the keyboard opens again and moves it to the end', (tester) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({});
-    final logins = _Asked(await SharedPreferences.getInstance());
+    final logins = Asked(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
     await tester.pump();
     final text = tester.widget<EditableText>(find.byType(EditableText).first).controller;
@@ -458,7 +458,7 @@ void main() {
   testWidgets('the first screen: the keyboard\'s OK goes to the next field, the password\'s connects', (tester) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({});
-    final logins = _Asked(await SharedPreferences.getInstance());
+    final logins = Asked(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
     await tester.pump();
     bool on(int i) => tester.widgetList<EditableText>(find.byType(EditableText)).elementAt(i).focusNode.hasFocus;

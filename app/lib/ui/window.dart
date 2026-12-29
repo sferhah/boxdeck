@@ -20,6 +20,9 @@ bool tv = false;
 /// A phone, a tablet or a television: no window, and other apps come in front.
 bool get touch => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
+/// Android's Back: a phone's, a tablet's, a remote's.
+bool get hasBack => tv || defaultTargetPlatform == TargetPlatform.android;
+
 class _Closing with WindowListener {
   _Closing(this.onClose);
   final VoidCallback onClose;
