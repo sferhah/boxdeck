@@ -552,11 +552,14 @@ class Stalker(resource.Resource):
 
 
 class TvPicture(resource.Resource):
-    """/screen: a JPEG of what the TV shows (picture and menus), for the remote page."""
+    """/screen: a JPEG of what the TV shows (picture and menus). For the remote page, ?part=video is the
+    picture alone and ?part=menus the menus alone (a see-through PNG), which come much sooner."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> object:
         from . import remote
+        part = request.args.get(b"part", [b""])[0].decode("utf-8", "replace")
+        shot = remote.SHOTS.get(part) or remote.SHOTS[""]
         gone: list[bool] = []
         request.notifyFinish().addErrback(lambda _: gone.append(True))
 
@@ -568,11 +571,11 @@ class TvPicture(resource.Resource):
                 request.setHeader(b"Content-Type", b"text/plain; charset=utf-8")
                 request.write(b"The screenshot failed")
             else:
-                request.setHeader(b"Content-Type", b"image/jpeg")
+                request.setHeader(b"Content-Type", shot.kind)
                 request.setHeader(b"Cache-Control", b"no-store")
                 request.write(data)
             request.finish()
-        remote.SHOT.take(done)
+        shot.take(done)
         return server.NOT_DONE_YET
 
 

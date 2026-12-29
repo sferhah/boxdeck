@@ -53,37 +53,34 @@ def press(key: object, long: object = False) -> dict[str, object]:
 
 # ---------------------------------------------------------------- screenshot
 
-SHOT_FILE = "/tmp/boxdeck-screen.jpg"
-SHOT_COMMAND = "grab -q -j 70 -r 640 %s" % SHOT_FILE  # the picture and the menus, 640 wide
-
-
 class Screenshot(object):
     """One grab at a time; callers asking while it runs get the same picture."""
 
-    def __init__(self) -> None:
+    def __init__(self, options: str, path: str, kind: bytes) -> None:
+        self.options, self.path, self.kind = options, path, kind
         self.waiting: list[Callable[[bytes | None], None]] = []
         self.container: object = None
 
     def take(self, done: Callable[[bytes | None], None]) -> None:
-        """done(jpeg bytes), or done(None) if grab failed."""
+        """done(the picture's bytes), or done(None) if grab failed."""
         self.waiting.append(done)
         if self.container is not None:
             return
         try:
-            os.remove(SHOT_FILE)
+            os.remove(self.path)
         except OSError:
             pass
         container = eConsoleAppContainer()
         container.appClosed.append(self._closed)
         self.container = container
-        if container.execute(SHOT_COMMAND):  # non-zero: could not start
+        if container.execute("grab -q %s -r 640 %s" % (self.options, self.path)):  # non-zero: could not start
             self._closed(-1)
 
     def _closed(self, retval: int) -> None:
         self.container = None
         data: bytes | None = None
         try:
-            with open(SHOT_FILE, "rb") as f:
+            with open(self.path, "rb") as f:
                 data = f.read() or None
         except OSError:
             pass
@@ -97,4 +94,11 @@ class Screenshot(object):
                 log("remote: screenshot not delivered: %s" % e)
 
 
-SHOT = Screenshot()
+# What /screen?part= can ask for, all 640 wide. Reading the TV's picture is the slow part (about 1.6 s with
+# the menus, 1.2 s without); the menus alone take 0.5 s, so the page asks for them apart, see-through (PNG),
+# and lays them over the picture. Each has its own grab: they can run side by side.
+SHOTS: dict[str, Screenshot] = {
+    "": Screenshot("-j 70", "/tmp/boxdeck-screen.jpg", b"image/jpeg"),
+    "video": Screenshot("-v -j 70", "/tmp/boxdeck-video.jpg", b"image/jpeg"),
+    "menus": Screenshot("-o -p", "/tmp/boxdeck-menus.png", b"image/png"),
+}

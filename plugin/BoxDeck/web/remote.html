@@ -21,7 +21,10 @@
   .layout { flex:1; display:grid; grid-template-columns:minmax(0,1fr) 320px; min-height:0; }
   main { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .stage { flex:1; background:#000; display:flex; align-items:center; justify-content:center; min-height:0; position:relative; }
-  #tv { width:100%; height:100%; object-fit:contain; display:block; }
+  .stage { container-type:size; }
+  .tv { position:relative; width:min(100cqw, 100cqh * 16 / 9); aspect-ratio:16/9; }  /* the menus are always 16:9, the picture may not be */
+  .tv img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+  .tv img.none { visibility:hidden; }
   #tv-msg { position:absolute; color:#d5dae2; background:rgba(0,0,0,.6); border-radius:8px; padding:10px 16px; pointer-events:none; }
   .bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--line); color:var(--muted); }
   .bar label { display:flex; gap:6px; align-items:center; cursor:pointer; color:var(--ink); }
@@ -60,7 +63,7 @@
 <div class="layout">
   <main>
     <div class="stage">
-      <img id="tv" alt="What the TV shows">
+      <div class="tv"><img id="tv" class="none" alt="What the TV shows"><img id="menus" class="none" alt=""></div>
       <div id="tv-msg">Loading the TV picture…</div>
     </div>
     <div class="bar">
@@ -116,14 +119,17 @@
 </div>
 <script>
 const API = 'api/';
-const tv = document.getElementById('tv'), tvMsg = document.getElementById('tv-msg');
+const tvMsg = document.getElementById('tv-msg');
 const statusEl = document.getElementById('status'), live = document.getElementById('live');
 const LONG_MS = 600;     // held this long: a long press
 const LIVE_MS = 4000;    // picture refresh while "live" is on
+const MENUS_MS = [150, 700];  // after a key, the menus: at once, then as they are once their animation has ended
+const SETTLED_MS = 1500;      // after the last key, everything: a new channel's picture takes longer
 
 function say(text, isErr) { statusEl.textContent = text || ''; statusEl.className = isErr ? 'err' : ''; }
 
 async function press(key, long) {
+  liveAgain();  // its next turn would hold up the menus
   try {
     const r = await fetch(API + 'remote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': 'en' }, body: JSON.stringify({ key, long }) });
     const d = await r.json().catch(() => ({}));
@@ -131,30 +137,49 @@ async function press(key, long) {
       location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search);
     if (!r.ok) throw new Error(tr(d.error) || 'HTTP ' + r.status);
     say('');
-    // the TV shows the result a moment later (menus open with an animation)
-    setTimeout(refresh, 500); setTimeout(refresh, 1600);
+    for (const ms of MENUS_MS) setTimeout(menus.refresh, ms);
+    clearTimeout(settled); settled = setTimeout(refresh, SETTLED_MS);
   } catch (e) { say(T`Not sent: ${e.message}`, true); }
 }
 
-// The TV picture: one request at a time; a refresh asked meanwhile runs when it ends
-let loading = false, again = false, liveTimer = null;
-function refresh() {
-  if (loading) { again = true; return; }
-  loading = true;
-  tv.src = 'screen?t=' + Date.now();
+// What the TV shows, in two layers, since the menus alone come much sooner than the picture. Each: one
+// request at a time; a refresh asked meanwhile runs when it ends
+let liveTimer = null, settled = null;
+function layer(id, part) {
+  let img = document.getElementById(id);
+  const me = { ok: null, refresh };
+  let loading = false, again = false;
+  function refresh() {
+    if (loading) { again = true; return; }
+    loading = true;
+    const next = new Image();  // loaded apart: the one shown stays until this one is complete
+    next.id = id; next.alt = img.alt;
+    next.onload = () => { img.replaceWith(next); img = next; loaded(true); };
+    next.onerror = () => { img.classList.add('none'); loaded(false); };
+    next.src = `screen?part=${part}&t=${Date.now()}`;
+  }
+  function loaded(ok) {
+    loading = false; me.ok = ok;
+    shown(ok);
+    if (again) { again = false; refresh(); }
+  }
+  return me;
 }
-function loaded(ok) {
-  loading = false;
-  tvMsg.style.display = ok ? 'none' : '';
-  if (!ok) tvMsg.textContent = T`No picture from the receiver.`;
-  else if (statusEl.className !== 'err') say(T`Picture at ${new Date().toLocaleTimeString(LOCALE)}`);  // an error stays until the next press
-  if (again) { again = false; refresh(); }
+const picture = layer('tv', 'video'), menus = layer('menus', 'menus');
+function refresh() { picture.refresh(); menus.refresh(); }
+function shown(ok) {
+  const failed = picture.ok === false && menus.ok === false;
+  if (failed) tvMsg.textContent = T`No picture from the receiver.`;
+  tvMsg.style.display = failed || !(picture.ok || menus.ok) ? '' : 'none';
+  if (ok && statusEl.className !== 'err') say(T`Picture at ${new Date().toLocaleTimeString(LOCALE)}`);  // an error stays until the next press
 }
-tv.addEventListener('load', () => loaded(true));
-tv.addEventListener('error', () => loaded(false));
+function liveAgain() {
+  clearInterval(liveTimer);
+  liveTimer = live.checked && !document.hidden ? setInterval(refresh, LIVE_MS) : null;
+}
 function setLive() {
-  clearInterval(liveTimer); liveTimer = null;
-  if (live.checked && !document.hidden) { refresh(); liveTimer = setInterval(refresh, LIVE_MS); }
+  liveAgain();
+  if (liveTimer) refresh();
 }
 live.addEventListener('change', setLive);
 document.addEventListener('visibilitychange', setLive);  // no grabs while the tab is hidden

@@ -50,23 +50,22 @@ class Keys(unittest.TestCase):
 class Picture(unittest.TestCase):
     def setUp(self):
         self.box = FakeBox()
-        self.saved = remote.SHOT_FILE
-        remote.SHOT_FILE = os.path.join(self.box.dir, "screen.jpg")
-        remote.SHOT = remote.Screenshot()
+        self.saved = dict(remote.SHOTS)
+        for part, shot in self.saved.items():
+            remote.SHOTS[part] = remote.Screenshot(shot.options, os.path.join(self.box.dir, "screen-" + part), shot.kind)
 
     def tearDown(self):
-        remote.SHOT_FILE = self.saved
-        remote.SHOT = remote.Screenshot()
+        remote.SHOTS.update(self.saved)
         self.box.close()
 
-    def get(self):
-        req = Request("GET", postpath=[])
+    def get(self, part=None):
+        req = Request("GET", postpath=[], args={"part": part} if part else {})
         self.assertEqual(web.TvPicture().render_GET(req), 1)  # NOT_DONE_YET: answered when grab ends
         return req
 
     def grab_ends(self, data=b"\xff\xd8jpeg", retval=0):
         if data is not None:
-            with open(remote.SHOT_FILE, "wb") as f:
+            with open(remote.SHOTS[""].path, "wb") as f:
                 f.write(data)
         FakeContainer.last.closed(retval)
 
@@ -86,6 +85,24 @@ class Picture(unittest.TestCase):
         self.grab_ends()
         self.assertEqual((a.written, b.written), (b"\xff\xd8jpeg", b"\xff\xd8jpeg"))
 
+    def test_the_menus_do_not_wait_for_the_picture(self):
+        video = self.get("video")
+        grabbing = FakeContainer.last
+        menus = self.get("menus")
+        self.assertIsNot(FakeContainer.last, grabbing)  # a grab of its own, beside the other
+        self.assertIn(" -v ", grabbing.command)
+        self.assertIn(" -o -p ", FakeContainer.last.command)  # PNG: see-through, to lie over the picture
+        with open(remote.SHOTS["menus"].path, "wb") as f:
+            f.write(b"\x89PNG")
+        FakeContainer.last.closed(0)
+        self.assertEqual((menus.finished, menus.headers[b"Content-Type"], menus.written), (True, b"image/png", b"\x89PNG"))
+        self.assertFalse(video.finished)
+        self.assertEqual(len({s.path for s in remote.SHOTS.values()}), len(remote.SHOTS))  # never each other's file
+
+    def test_an_unknown_part_is_the_whole_picture(self):
+        self.get("-s /etc/passwd")
+        self.assertEqual(FakeContainer.last.command, "grab -q -j 70 -r 640 " + remote.SHOTS[""].path)
+
     def test_no_file_is_an_error_and_a_left_browser_gets_nothing(self):
         a, b = self.get(), self.get()
         b.gone()
@@ -94,7 +111,7 @@ class Picture(unittest.TestCase):
         self.assertFalse(b.finished)
 
     def test_an_old_picture_is_never_served(self):
-        with open(remote.SHOT_FILE, "wb") as f:
+        with open(remote.SHOTS[""].path, "wb") as f:
             f.write(b"old")
         req = self.get()  # removes the old file before grabbing
         FakeContainer.last.closed(1)  # grab failed without writing

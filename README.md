@@ -452,16 +452,18 @@ asks for the root password; deleting a system also asks for its name.
 ### Remote
 
 `http://RECEIVER:8099/remote` (the "Remote" link on the setup page, in its own
-tab): a remote control, with what the TV shows beside it (picture and menus), refreshed after each
-key and every 4 s while the tab is visible. Holding a button gives its long press; the PC keyboard
+tab): a remote control, with what the TV shows beside it (picture and menus), refreshed every 4 s while
+the tab is visible and after each key: the menus first, then the picture once the keys pause. Holding a button gives its long press; the PC keyboard
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
 
 - Keys go into Enigma2 the way the real remote's do: `eActionMap.keyPressed()` with the box's remote
   name, such as `dreambox advanced remote control (native)` (read from `/proc/bus/input/devices`; the
   keymap binds keys per remote), and the Linux key codes. Press, release, and for a long press the
   long flag in between.
-- `/screen` is a JPEG of the TV: `grab -q -j 70 -r 640` (about 1.7 s on this box), one at
-  a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
+- `/screen` is a JPEG of the TV, made by `grab` (about 1.6 s on this box, whatever the size: reading the TV's
+  picture is what takes long). The page asks for its two halves instead and lays one over the other:
+  `/screen?part=menus`, the menus alone as a see-through PNG (0.5 s), and `/screen?part=video`, the
+  picture alone (1.2 s). One grab of each at a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
   behind, as on the TV.
 
 ### Watch in the browser
