@@ -520,7 +520,8 @@ directly (by `id`, else by name), and back/forward move between channels.
   (so a channel that can't be decrypted at all takes up to 16 s to say so).
 - The TV keeps its channel when a tuner can receive the other one beside it: a free tuner, or a channel on
   the same transponder. Enigma2 itself is asked (`isPlayable`). Otherwise the TV is switched to the channel: with one
-  connected tuner, the box receives one transponder at a time. If a stream beside the TV's channel gives no
+  connected tuner, the box receives one transponder at a time. If another viewer's stream keeps the tuner that would be needed, the
+  TV isn't switched either: it would lose its picture for nothing. The answer is 429 then, and says so. If a stream beside the TV's channel gives no
   picture, the TV keeps its channel all the same, and the answer (428) suggests "Always zap". That is "Smart zap", the default. "TV while watching" on the Tuners screen
   also offers "Always zap" (the TV follows) and "Never zap" (a channel no tuner can receive beside the TV's is
   refused, with 423). If the image itself fails to switch the TV, the channel is streamed beside the TV's when a tuner can receive it, and

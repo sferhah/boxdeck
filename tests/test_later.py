@@ -181,8 +181,9 @@ class ChangingChannel(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.addCleanup(watch._open.clear)
-        patch = mock.patch.object(watch, "_reachable", lambda ref: self.free)
-        self.free = False
+        # free: a tuner for it beside the TV's channel; freed: one if the TV leaves its own
+        patch = mock.patch.object(watch, "_playable", lambda ref, leaving="": self.free or (self.freed if leaving else False))
+        self.free, self.freed = False, True
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -238,6 +239,34 @@ class ChangingChannel(unittest.TestCase):
         for _ in range(watch.LEAVE_STEPS):
             self.assertEqual(self.nav.calls, [])
             self.later.pop()()
+        self.assertEqual(self.nav.calls, [self.B])
+
+    def test_a_tuner_another_viewer_keeps(self):
+        """The TV isn't switched for nothing: it would lose its picture, and the new viewer would get none."""
+        for zap in ("always", "smart"):
+            with self.subTest(zap=zap):
+                self.mode(zap)
+                self.freed = False
+                old = self.relay(self.A)
+                self.later.clear()
+                new = self.relay(self.B)
+                for _ in range(watch.LEAVE_STEPS):
+                    self.assertFalse(new.closed)  # the other stream may be about to end
+                    self.later.pop()()
+                self.assertEqual((self.nav.calls, new.request.code, new.request.finished), ([], 429, True))
+                self.assertEqual((new.request.body.decode(), old.closed, len(watch._open)), (watch.HELD, False, 1))
+                self.freed = None  # Enigma2 can't tell: tried, as before
+                self.later.clear()
+                self.relay(self.B)
+                while not self.nav.calls:
+                    self.later.pop()()
+                self.assertEqual(self.nav.calls, [self.B])
+                self.nav.calls.clear()
+                watch._open.clear()
+
+    def test_without_another_viewer_the_tv_is_switched_whatever_enigma2_says(self):
+        self.freed = False
+        self.relay(self.B)
         self.assertEqual(self.nav.calls, [self.B])
 
     def test_left_while_waiting(self):
@@ -467,9 +496,18 @@ class Reachable(unittest.TestCase):
                     mock.patch.object(watch, "eServiceReference", lambda *a: a):
                 self.assertIs(watch._reachable("1:0:1:1:1:1:1:0:0:0:"), expected)
 
+    def test_the_tvs_channel_can_be_counted_as_left(self):
+        info = mock.Mock()
+        with mock.patch.object(watch, "eServiceCenter", mock.Mock(getInstance=lambda: mock.Mock(info=lambda ref: info))), \
+                mock.patch.object(watch, "eServiceReference", lambda *a: a):
+            watch._playable("new", "tv")
+            watch._playable("new")
+        self.assertEqual([c[0] for c in info.isPlayable.call_args_list], [(("new",), ("tv",)), (("new",), ())])
+
     def test_unknown_means_no(self):
         with mock.patch.object(watch, "eServiceCenter", mock.Mock(getInstance=mock.Mock(side_effect=RuntimeError))):
             self.assertFalse(watch._reachable("1:0:1:1:1:1:1:0:0:0:"))
+            self.assertIsNone(watch._playable("1:0:1:1:1:1:1:0:0:0:", "1:0:1:2:1:1:1:0:0:0:"))
 
 
 if __name__ == "__main__":

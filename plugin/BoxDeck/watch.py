@@ -39,6 +39,7 @@ LOCK_STEP, LOCK_STEPS = 0.25, 8  # then how often, and how many times; without a
 LEAVE_STEP, LEAVE_STEPS = 0.25, 8  # how often, and how many times, to look whether the previous stream has ended
 NO_PICTURE_BESIDE = ("This channel's stream has no picture while the TV is on another channel. "
                      "The setting “Always zap” on BoxDeck's Tuners screen may help.")
+HELD = "Someone else is watching a channel on another frequency, and no other tuner is free. This one can play once they stop."
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
 LOOK_AGAIN = 1024 * 1024  # bytes after which the log looks again at a stream that began encrypted, or without saying what it holds
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
@@ -245,16 +246,21 @@ def _tv_shows(nav: Any, ref: str) -> bool:
         return False
 
 
-def _reachable(ref: str) -> bool:
-    """Whether a tuner can receive the channel while the TV keeps its own: one is free, or already on
-    the same transponder. Enigma2's own answer, which knows the cables, the switches and linked tuners."""
+def _playable(ref: str, leaving: str = "") -> bool | None:
+    """Whether a tuner can receive the channel: one is free, or already on the same transponder. leaving: a channel that
+    would be left for it, the TV's. Enigma2's own answer, which knows the cables, the switches and linked tuners; None: it can't tell."""
     try:
         service = eServiceReference(ref)
         info = eServiceCenter.getInstance().info(service)
-        return bool(info and info.isPlayable(service, eServiceReference()))
+        return bool(info.isPlayable(service, eServiceReference(leaving) if leaving else eServiceReference())) if info else None
     except Exception as e:
         log("watch: can't tell whether a tuner is free: %s" % e)
-        return False
+        return None
+
+
+def _reachable(ref: str) -> bool:
+    """Whether a tuner can receive the channel while the TV keeps its own."""
+    return bool(_playable(ref))
 
 
 # ---- the softcam's stream relay (openATV): it decrypts the channels of this list, which the stream server gives still encrypted
@@ -413,8 +419,15 @@ class Relay(object):
                 Later(LEAVE_STEP, self._choose)
             else:
                 self.fail(423, "No stream: live TV (or another viewer) is on another frequency, and BoxDeck is set to “Never zap”.")
+        elif self._held(cur.toString() if cur is not None else ""):
+            self.fail(429, HELD)
         else:
             self._switch(nav)
+
+    def _held(self, tv: str) -> bool:
+        """Whether switching the TV would be for nothing: another viewer's stream keeps the tuner it would need, and the TV would
+        lose its picture too. Those of OpenWebif aren't known here."""
+        return any(r is not self for r in _open) and _playable(self.ref, tv) is False
 
     def _switch(self, nav: Any) -> None:
         watchlog.step("switching, was: %s" % watchlog.playing(nav))
