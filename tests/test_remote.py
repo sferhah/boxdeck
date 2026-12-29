@@ -91,13 +91,27 @@ class Picture(unittest.TestCase):
         menus = self.get("menus")
         self.assertIsNot(FakeContainer.last, grabbing)  # a grab of its own, beside the other
         self.assertIn(" -v ", grabbing.command)
-        self.assertIn(" -o -p ", FakeContainer.last.command)  # PNG: see-through, to lie over the picture
+        self.assertIn(" -o -p -r 960 ", FakeContainer.last.command)  # PNG: see-through, to lie over the picture
         with open(remote.SHOTS["menus"].path, "wb") as f:
             f.write(b"\x89PNG")
         FakeContainer.last.closed(0)
         self.assertEqual((menus.finished, menus.headers[b"Content-Type"], menus.written), (True, b"image/png", b"\x89PNG"))
         self.assertFalse(video.finished)
         self.assertEqual(len({s.path for s in remote.SHOTS.values()}), len(remote.SHOTS))  # never each other's file
+
+    def test_the_sharp_menus_are_full_size_and_hold_up_nothing(self):
+        sharp = self.get("sharp")
+        grabbing = FakeContainer.last
+        self.assertEqual(grabbing.command, "grab -q -o -p " + remote.SHOTS["sharp"].path)
+        self.get("menus")
+        self.assertIsNot(FakeContainer.last, grabbing)
+        self.assertFalse(sharp.finished)
+
+    def test_the_page_asks_only_for_parts_there_are(self):
+        import re
+        with open(os.path.join(web.WEB_DIR, "remote.html"), encoding="utf-8") as f:
+            used = set(re.findall(r"\.refresh\('(\w+)'\)", f.read()))
+        self.assertEqual(used, set(remote.SHOTS) - {""})
 
     def test_an_unknown_part_is_the_whole_picture(self):
         self.get("-s /etc/passwd")

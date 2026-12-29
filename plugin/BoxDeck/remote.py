@@ -73,7 +73,7 @@ class Screenshot(object):
         container = eConsoleAppContainer()
         container.appClosed.append(self._closed)
         self.container = container
-        if container.execute("grab -q %s -r 640 %s" % (self.options, self.path)):  # non-zero: could not start
+        if container.execute("grab -q %s %s" % (self.options, self.path)):  # non-zero: could not start
             self._closed(-1)
 
     def _closed(self, retval: int) -> None:
@@ -94,11 +94,13 @@ class Screenshot(object):
                 log("remote: screenshot not delivered: %s" % e)
 
 
-# What /screen?part= can ask for, all 640 wide. Reading the TV's picture is the slow part (about 1.6 s with
-# the menus, 1.2 s without); the menus alone take 0.5 s, so the page asks for them apart, see-through (PNG),
-# and lays them over the picture. Each has its own grab: they can run side by side.
+# What /screen?part= can ask for. Reading the TV's picture is the slow part (about 1.6 s with the menus, 1.2 s
+# without), whatever its size; the menus alone take 0.6 s, so the page asks for them apart, see-through (PNG),
+# and lays them over the picture. "sharp" is the menus at their full size, for small texts: 0.9 s. Each has its
+# own grab: they can run side by side.
 SHOTS: dict[str, Screenshot] = {
-    "": Screenshot("-j 70", "/tmp/boxdeck-screen.jpg", b"image/jpeg"),
-    "video": Screenshot("-v -j 70", "/tmp/boxdeck-video.jpg", b"image/jpeg"),
-    "menus": Screenshot("-o -p", "/tmp/boxdeck-menus.png", b"image/png"),
+    "": Screenshot("-j 70 -r 640", "/tmp/boxdeck-screen.jpg", b"image/jpeg"),
+    "video": Screenshot("-v -j 70 -r 640", "/tmp/boxdeck-video.jpg", b"image/jpeg"),
+    "menus": Screenshot("-o -p -r 960", "/tmp/boxdeck-menus.png", b"image/png"),
+    "sharp": Screenshot("-o -p", "/tmp/boxdeck-sharp.png", b"image/png"),
 }

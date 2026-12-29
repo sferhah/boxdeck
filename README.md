@@ -453,7 +453,7 @@ asks for the root password; deleting a system also asks for its name.
 
 `http://RECEIVER:8099/remote` (the "Remote" link on the setup page, in its own
 tab): a remote control, with what the TV shows beside it (picture and menus), refreshed every 4 s while
-the tab is visible and after each key: the menus first, then the picture once the keys pause. Holding a button gives its long press; the PC keyboard
+the tab is visible and after each key: the menus first, then sharper menus and the picture once the keys pause. Holding a button gives its long press; the PC keyboard
 works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
 
 - Keys go into Enigma2 the way the real remote's do: `eActionMap.keyPressed()` with the box's remote
@@ -462,8 +462,8 @@ works too (arrows, Enter, Esc, digits, +/−, Page Up/Down, M, I, E, R G Y B).
   long flag in between.
 - `/screen` is a JPEG of the TV, made by `grab` (about 1.6 s on this box, whatever the size: reading the TV's
   picture is what takes long). The page asks for its two halves instead and lays one over the other:
-  `/screen?part=menus`, the menus alone as a see-through PNG (0.5 s), and `/screen?part=video`, the
-  picture alone (1.2 s). One grab of each at a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
+  `/screen?part=menus`, the menus alone as a see-through PNG (0.6 s), and `/screen?part=video`, the
+  picture alone (1.2 s). Once the keys pause, `/screen?part=sharp` gives the menus at their full size, for small texts (0.9 s). One grab of each at a time (browsers asking meanwhile share it). A channel the box can't decode shows the openATV logo
   behind, as on the TV.
 
 ### Watch in the browser

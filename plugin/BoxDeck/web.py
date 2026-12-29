@@ -553,7 +553,8 @@ class Stalker(resource.Resource):
 
 class TvPicture(resource.Resource):
     """/screen: a JPEG of what the TV shows (picture and menus). For the remote page, ?part=video is the
-    picture alone and ?part=menus the menus alone (a see-through PNG), which come much sooner."""
+    picture alone and ?part=menus the menus alone (a see-through PNG), which come much sooner; ?part=sharp
+    is the menus at their full size."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> object:
