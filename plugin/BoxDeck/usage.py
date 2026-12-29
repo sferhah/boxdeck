@@ -44,7 +44,7 @@ def memory() -> Json | None:
     kb = {m[0]: int(m[1]) for m in re.findall(r"^(\w+):\s+(\d+)", _read(MEMINFO), re.M)}
     if not kb.get("MemTotal"):
         return None
-    available = kb.get("MemAvailable", sum(kb.get(k, 0) for k in "MemFree Buffers Cached".split()))  # kernels before 3.14
+    available = kb.get("MemAvailable", sum(v for k, v in kb.items() if re.match("^(MemFree|Buffers|Cached)$", k)))  # kernels before 3.14
     return {"total": kb["MemTotal"] * 1024, "available": available * 1024}
 
 

@@ -76,8 +76,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   as root; it may replace only its own package, backed up first.
 - Receiver usage screen (`usage.py`, 2026-12-29, README "Receiver usage"): the receiver sends counters, the page works out the use. Tried on
   this box and not shown: the GPU (its driver says 0 % even with a menu moving) and whether an encoder is taken (no open file, no setting changes).
-  Its 30 texts wait for their translations in every language (the sheets were still out): until then the tests need
-  `BOXDECK_WAITING` with all the languages, and no release.
+  Its 30 texts wait for their Kabyle (given to the user on 2026-12-29): until then the tests need `BOXDECK_WAITING=kab`, and no release.
 - Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
   (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
   an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic),
@@ -89,8 +88,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   and Arabic are written by Claude and checked by the user; Kabyle (`kab`) comes from the user (first version
   2026-12-24, made with Gemini), never from Claude: give them the new texts to translate.
   The menu lists the files of `lang/` whose `"name"` is filled in (`i18n.names()`, `/lang/list`): an unfinished one stays out.
-  `--export`/`--import` give the user a CSV for Excel; the JSON files stay the source (one per
-  language, so contributors don't clash). Never edit a language while a sheet of it is out: importing puts the old texts back.
+  `--export`/`--import` make a CSV for Excel, for contributors; the JSON files stay the source (one per
+  language, so contributors don't clash). The user no longer uses it (2026-12-29): give them new texts in the chat, they paste
+  the translation back. Never import their old sheets: that puts the old texts back.
   Logs, developer errors and the Watch page's debug panel stay in English.
 - A question before an action uses the page's own window: `if (!await askFirst(question, button, danger)) return;`, never the
   browser's `confirm()`/`alert()`/`prompt()` (user's request, 2026-12-24; a test checks it). An action that needs root's
