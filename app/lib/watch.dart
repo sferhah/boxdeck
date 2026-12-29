@@ -13,7 +13,7 @@ import 'players/engine.dart';
 import 'relay.dart';
 import 'trace.dart';
 
-enum Phase { idle, tuning, playing, reconnecting, failed }
+enum Phase { idle, tuning, playing, reconnecting, failed, paused }
 
 class WatchController extends ChangeNotifier {
   WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5), this.unanswered = const Duration(seconds: 5)})
@@ -325,9 +325,9 @@ class WatchController extends ChangeNotifier {
     }
   }
 
-  /// The channel being watched isn't started again, unless it failed.
+  /// The channel being watched isn't started again, unless it failed or is paused.
   void _go(Channel channel) {
-    if (channel.ref != current?.ref || phase == Phase.failed || phase == Phase.idle) play(channel);
+    if (channel.ref != current?.ref || const [Phase.failed, Phase.idle, Phase.paused].contains(phase)) play(channel);
   }
 
   void setQuality(String id) {
@@ -368,7 +368,7 @@ class WatchController extends ChangeNotifier {
     if (_away || _closed) return;
     trace('in the background');
     _away = true;
-    _wanted = current != null && phase != Phase.failed;
+    _wanted = current != null && phase != Phase.failed && phase != Phase.paused;
     _stopStream();
   }
 
@@ -380,6 +380,16 @@ class WatchController extends ChangeNotifier {
     if (_wanted) unawaited(_open());
     unawaited(_reload());
     unawaited(_loadEpg());
+  }
+
+  /// Live: nothing is kept meanwhile, so the server's tuner is free, and [tryAgain] plays what is on by then.
+  void hold() {
+    if (current == null || !const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(phase)) return;
+    trace('paused');
+    _stopStream();
+    phase = Phase.paused;
+    reason = null;
+    _changed();
   }
 
   void tryAgain() {

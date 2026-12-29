@@ -220,6 +220,7 @@ class StageStatus extends StatelessWidget {
       Phase.reconnecting => _box(const _Spinner(), tr('Reconnecting…'), reason),
       Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', remote ? '$reason\n${tr('Press OK to try again')}' : reason,
           button: remote ? null : FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: Text(tr('Try again')))),
+      Phase.paused => _box(const Icon(Icons.pause_rounded, size: 40, color: Look.accent), channel?.title ?? '', null),
       Phase.playing => null,
     };
     if (body == null) {

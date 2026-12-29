@@ -526,6 +526,23 @@ void main() {
       expect(watch.current!.name, 'Two');
     });
 
+    test('paused: the stream is closed, and stays so after the background; then it plays again', () async {
+      box.stream = send;
+      await watch.start();
+      watch.hold(); // nothing plays
+      expect(watch.phase, Phase.idle);
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      watch.hold();
+      watch.leave();
+      watch.comeBack();
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      expect((watch.phase, box.streams, engine.opened), (Phase.paused, 1, 1));
+      watch.tryAgain();
+      await until(() => watch.phase == Phase.playing && box.streams == 2);
+      expect(watch.current!.name, 'One');
+    });
+
     test('a refused channel says why, and is not tried for ever', () async {
       box.stream = (r) async {
         r.response.statusCode = 504;

@@ -36,6 +36,12 @@ class _Watch extends WatchController {
   void tryAgain() => did.add('again');
 
   @override
+  void hold() {
+    did.add('hold');
+    super.hold();
+  }
+
+  @override
   Future<void> openList(String file) async {
     did.add('open $file');
     list = file;
@@ -373,6 +379,23 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('play/pause: stops the channel, and starts it again; OK too', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.mediaPlay); // it plays already
+    expect(watch.did, isEmpty);
+    await press(tester, LogicalKeyboardKey.mediaPlayPause);
+    expect((watch.did.join(' '), watch.phase, find.byIcon(Icons.pause_rounded).evaluate().length), ('hold', Phase.paused, 1));
+    await press(tester, LogicalKeyboardKey.mediaPause);
+    expect(watch.did, ['hold']);
+    await press(tester, LogicalKeyboardKey.mediaPlayPause);
+    await press(tester, LogicalKeyboardKey.select);
+    expect((watch.did.join(' '), open(tester)), ('hold again again', false));
+    await press(tester, LogicalKeyboardKey.arrowLeft); // in the lists, the channel that is paused
+    await press(tester, LogicalKeyboardKey.select);
+    expect((watch.did.last, open(tester)), ('play Channel 1', true));
+    await end(tester);
+  });
+
   testWidgets('back on the first screen, the remote starts on the known user', (tester) async {
     await show(tester);
     SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
@@ -556,6 +579,18 @@ void main() {
     await tester.pump();
     expect(find.text('Press Back again to leave'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+    await end(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('the first screen: nothing to press is at the border, which some televisions cut', (tester) async {
+    screen(tester);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(Logins(await SharedPreferences.getInstance()), onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/')))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final connect = tester.getRect(find.byType(FilledButton));
+    expect(Focus.of(tester.element(find.text('Connect'))).hasFocus, true);
+    expect(connect.bottom, lessThanOrEqualTo(540 * .95));
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 

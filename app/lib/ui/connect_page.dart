@@ -81,6 +81,7 @@ class _ConnectPageState extends State<ConnectPage> {
     HardwareKeyboard.instance.addHandler(_otherKey);
     final again = widget.again;
     if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
+    if (tv) _connectFocus.addListener(_offTheBorder);
     if (_form && again == null) unawaited(_look());
     if (again != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(again));
   }
@@ -272,6 +273,15 @@ class _ConnectPageState extends State<ConnectPage> {
       if (field.mounted) Scrollable.ensureVisible(field, alignment: .1, duration: const Duration(milliseconds: 160));
     });
   }
+
+  /// "Connect" is the last thing of a page that is just too high in some languages: not on the lower border, which some televisions cut.
+  void _offTheBorder() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final button = _connectFocus.context;
+        if (!mounted || button == null || !button.mounted || !_connectFocus.hasFocus) return;
+        final box = button.findRenderObject()! as RenderBox, scroll = Scrollable.of(button).position;
+        final over = box.localToGlobal(Offset(0, box.size.height)).dy - MediaQuery.sizeOf(context).height * .94;
+        if (over > 0) scroll.jumpTo((scroll.pixels + over).clamp(0, scroll.maxScrollExtent));
+      });
 
   Future<void> _trust(String fingerprint) async {
     final place = _typed();
@@ -605,6 +615,8 @@ class _ConnectPageState extends State<ConnectPage> {
           child: Stack(fit: StackFit.expand, children: [_page(), if (_leaving) const PressBackAgain()]),
         );
 
+  static const _title = Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700));
+
   Widget _page() => Scaffold(
         body: DecoratedBox(
           decoration: const BoxDecoration(
@@ -616,17 +628,25 @@ class _ConnectPageState extends State<ConnectPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Stack(alignment: Alignment.center, children: [
-                    const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
-                    if (!hasBack && _returns)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: IconButton(
-                            onPressed: _busy ? null : _toKnown, tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back_rounded), color: Look.muted),
-                      ),
-                  ]),
-                  const SizedBox(height: 16),
-                  const Text('BoxDeck TV', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                  if (tv && _form) // beside the name: some televisions cut the borders, and "Connect" would be on the lower one
+                    const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(Icons.live_tv_rounded, size: 32, color: Look.accent),
+                      SizedBox(width: 12),
+                      _title,
+                    ])
+                  else ...[
+                    Stack(alignment: Alignment.center, children: [
+                      const Icon(Icons.live_tv_rounded, size: 54, color: Look.accent),
+                      if (!hasBack && _returns)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: IconButton(
+                              onPressed: _busy ? null : _toKnown, tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back_rounded), color: Look.muted),
+                        ),
+                    ]),
+                    const SizedBox(height: 16),
+                    _title,
+                  ],
                   const VersionLine(align: TextAlign.center),
                   if (_form) ...[
                     const SizedBox(height: 8),

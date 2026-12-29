@@ -25,6 +25,7 @@ enum _Column { settings, gear, lists, channels }
 /// In a language written from right to left, all of it is mirrored, left and right too.
 /// The settings are out of the way of who only watches: left of the lists is their button, and OK opens them.
 /// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
+/// Everywhere, play/pause stops the channel and starts it again (Google asks for it); OK does too, once it is paused.
 /// Everywhere, a channel's number plays it, after a moment or with OK; Back forgets the number.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
@@ -237,8 +238,8 @@ class _TvPageState extends State<TvPage> {
     final shown = watch.shown, at = _at(shown);
     if (at < 0) return;
     final channel = shown[at] as Channel;
-    // the channel being watched: full screen; one that failed is tried again
-    if (channel.ref == watch.current?.ref && watch.phase != Phase.failed && watch.phase != Phase.idle) return _close();
+    // the channel being watched: full screen; one that failed or is paused is started again
+    if (channel.ref == watch.current?.ref && !const [Phase.failed, Phase.idle, Phase.paused].contains(watch.phase)) return _close();
     _channel = channel.ref;
     watch.play(channel);
   }
@@ -247,6 +248,8 @@ class _TvPageState extends State<TvPage> {
   int get _chosenOption => _option.clamp(0, _options.length - 1);
 
   static final _ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA};
+
+  static final _media = {LogicalKeyboardKey.mediaPlayPause, LogicalKeyboardKey.mediaPlay, LogicalKeyboardKey.mediaPause, LogicalKeyboardKey.mediaStop};
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
@@ -263,7 +266,7 @@ class _TvPageState extends State<TvPage> {
       if (again) return KeyEventResult.handled; // held down since the screen before
       if (_open != null) {
         _choose();
-      } else if (watch.phase == Phase.failed) {
+      } else if (watch.phase == Phase.failed || watch.phase == Phase.paused) {
         watch.tryAgain();
       } else {
         _show(_Column.channels);
@@ -297,6 +300,14 @@ class _TvPageState extends State<TvPage> {
       } else if (_open == _Column.channels && !again) {
         _choose(); // the highlighted channel, in full screen at once
         if (_open != null && watch.current != null) _close();
+      }
+    } else if (_media.contains(key)) {
+      if (again) return KeyEventResult.handled;
+      final paused = watch.phase == Phase.paused;
+      if (paused && (key == LogicalKeyboardKey.mediaPlay || key == LogicalKeyboardKey.mediaPlayPause)) {
+        watch.tryAgain();
+      } else if (!paused && key != LogicalKeyboardKey.mediaPlay) {
+        watch.hold();
       }
     } else if (key == LogicalKeyboardKey.info) {
       setState(_say);
