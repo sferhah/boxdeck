@@ -4,12 +4,21 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // With a keyboard, Android would draw a line around the whole app: it shows itself where the focus is
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) findViewById<View>(FLUTTER_VIEW_ID)?.defaultFocusHighlightEnabled = false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boxdeck/screen").setMethodCallHandler { call, result ->
