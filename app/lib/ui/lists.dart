@@ -5,6 +5,7 @@ import '../logins.dart';
 import '../models.dart';
 import '../watch.dart';
 import 'logo.dart';
+import 'privacy.dart';
 import 'theme.dart';
 import 'window.dart';
 
@@ -98,6 +99,7 @@ class _ListsPanelState extends State<ListsPanel> {
             ),
           ),
           _who(),
+          const PrivacyLink(),
         ]),
       );
   }

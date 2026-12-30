@@ -12,6 +12,7 @@ import 'logo.dart';
 import 'number.dart';
 import 'stage.dart';
 import 'press_back_again.dart';
+import 'privacy.dart';
 import 'theme.dart';
 import 'window.dart';
 
@@ -51,7 +52,7 @@ class _TvPageState extends State<TvPage> {
   int _line = 0, _option = 0;
   String? _channel;
 
-  bool _info = false, _offered = false;
+  bool _info = false, _offered = false, _privacy = false;
   Timer? _hide;
 
   /// Back was pressed in the lists: once more leaves the app.
@@ -66,6 +67,8 @@ class _TvPageState extends State<TvPage> {
     if (watch.choosesQuality) (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
     (icon: Icons.swap_horiz_rounded, text: () => tr('Another user or server'), run: widget.onSwitch),
     (icon: Icons.article_outlined, text: () => watch.showLog ? tr('Hide the log') : tr('Show the log'), run: watch.toggleLog),
+    // most televisions have no browser: the address is for a phone
+    (icon: Icons.privacy_tip_outlined, text: () => _privacy ? privacyAddress : tr('Privacy'), run: () => setState(() => _privacy = !_privacy)),
   ];
 
   @override
@@ -227,6 +230,7 @@ class _TvPageState extends State<TvPage> {
     if (_open == _Column.gear) {
       return setState(() {
         _option = 0;
+        _privacy = false;
         _open = _Column.settings;
       });
     }

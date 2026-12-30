@@ -5,6 +5,7 @@ import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/lists.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/watch_page.dart';
+import 'package:boxdeck_app/ui/window.dart';
 import 'package:boxdeck_app/watch.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +66,30 @@ void main() {
     expect(find.byType(ListsPanel), findsNothing);
     await tester.pumpWidget(const SizedBox());
     watch.leave(); // it would ask for the list again, and again
+    await tester.pump(watch.unanswered);
+  }, variant: android);
+
+  testWidgets('Privacy, under the lists: the browser, or the address where there is none', (tester) async {
+    final watch = await show(tester, const Size(360, 640)), before = AppWindow.browse, asked = <String>[];
+    addTearDown(() => AppWindow.browse = before);
+    var browser = true;
+    AppWindow.browse = (page) async {
+      asked.add(page);
+      return browser;
+    };
+    await tester.tap(find.text('News'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final address = find.text('github.com/sferhah/boxdeck/blob/main/PRIVACY.md');
+    await tester.tap(find.text('Privacy'));
+    await tester.pump();
+    expect((asked.join(), address.evaluate().length), ('https://github.com/sferhah/boxdeck/blob/main/PRIVACY.md', 0));
+    browser = false;
+    await tester.tap(find.text('Privacy'));
+    await tester.pump();
+    expect((asked.length, address.evaluate().length), (2, 1));
+    await tester.pumpWidget(const SizedBox());
+    watch.leave();
     await tester.pump(watch.unanswered);
   }, variant: android);
 

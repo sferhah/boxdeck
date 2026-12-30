@@ -265,6 +265,20 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('the settings: Privacy shows the address, for a phone', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.arrowLeft, 3);
+    await press(tester, LogicalKeyboardKey.select);
+    final address = find.text('github.com/sferhah/boxdeck/blob/main/PRIVACY.md');
+    await press(tester, LogicalKeyboardKey.arrowDown, 3);
+    expect((find.text('Privacy').evaluate().length, address.evaluate().length), (1, 0));
+    await press(tester, LogicalKeyboardKey.select);
+    expect(address, findsOneWidget);
+    await press(tester, LogicalKeyboardKey.select);
+    expect((find.text('Privacy').evaluate().length, address.evaluate().length), (1, 0));
+    await end(tester);
+  });
+
   testWidgets('back from the settings, the list one was on is still in view', (tester) async {
     await show(tester);
     watch.lists = [for (var i = 1; i <= 30; i++) ChannelList({'id': '$i.tv', 'name': 'List $i', 'channels': 3})];

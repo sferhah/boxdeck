@@ -14,6 +14,7 @@ import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:window_manager/legacy.dart';
 
 import '../i18n.dart';
+import '../trace.dart';
 import 'theme.dart';
 
 /// A television: a remote with arrows, OK and Back, seen from the sofa. Known before the first screen.
@@ -124,6 +125,23 @@ abstract final class AppWindow {
     await SystemChrome.setPreferredOrientations(on
         ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
         : _phone ? const [DeviceOrientation.portraitUp] : const []);
+  }
+
+  /// Opens a page of the internet in the browser; false where there is none, as on a television. Replaced by the tests.
+  static Future<bool> Function(String page) browse = _browse;
+
+  static Future<bool> _browse(String page) async {
+    if (tv) return false;
+    try {
+      if (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux) {
+        await Process.start(defaultTargetPlatform == TargetPlatform.windows ? 'explorer.exe' : 'xdg-open', [page], mode: ProcessStartMode.detached);
+        return true;
+      }
+      return await _screen.invokeMethod<bool>('browse', page) ?? false;
+    } on Object catch (e) {
+      trace('the browser can\'t be opened: $e');
+      return false;
+    }
   }
 
   /// The screen stays on, and a computer doesn't go to sleep, while a channel plays.

@@ -1,9 +1,12 @@
 package io.github.sferhah.boxdeck.tv
 
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -23,12 +26,21 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boxdeck/screen").setMethodCallHandler { call, result ->
             if (call.method == "tv") return@setMethodCallHandler result.success(isTelevision())
+            if (call.method == "browse") return@setMethodCallHandler result.success(browse(call.arguments as String))
             if (call.method != "awake") return@setMethodCallHandler result.notImplemented()
             // the screen stays on while a channel plays
             if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             result.success(null)
         }
+    }
+
+    /** Whether something could open it. */
+    private fun browse(page: String) = try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
     }
 
     private fun isTelevision() =

@@ -15,6 +15,9 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     let screen = FlutterMethodChannel(name: "boxdeck/screen", binaryMessenger: flutterViewController.engine.binaryMessenger)
     screen.setMethodCallHandler { [weak self] call, result in
+      if call.method == "browse", let page = URL(string: call.arguments as? String ?? "") {
+        return result(NSWorkspace.shared.open(page))
+      }
       guard call.method == "awake" else { return result(FlutterMethodNotImplemented) }
       self?.keepAwake(call.arguments as? Bool ?? false)
       result(nil)

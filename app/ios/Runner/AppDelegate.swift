@@ -17,6 +17,9 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let screen = FlutterMethodChannel(name: "boxdeck/screen", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     screen.setMethodCallHandler { call, result in
+      if call.method == "browse", let page = URL(string: call.arguments as? String ?? "") {
+        return UIApplication.shared.open(page) { result($0) }
+      }
       guard call.method == "awake" else { return result(FlutterMethodNotImplemented) }
       // the screen stays on while a channel plays
       UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false

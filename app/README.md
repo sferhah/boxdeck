@@ -51,6 +51,9 @@ It starts in the lists, over the last channel's picture:
 The quality, another user or server, and the log are in the settings: the button above the lists, left of them, then OK; Back, left or right leaves them. Up and down in the
 lists never lead there, so nobody gets in by accident. On a computer or a phone they are under the lists.
 
+"Privacy", in the same places, opens [PRIVACY.md](../PRIVACY.md) in the browser (`lib/ui/privacy.dart`); on a television, or without a browser, it shows the address. Google
+wants it in the app too: never move or rename that file, published apps point to it.
+
 With BoxDeck, a user is one of its IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is
 shown, and the password is root's, if the receiver asks for one. The app remembers the users and receivers it was used with, and the
 same place changes between them. A user's login lasts as long as it is used (a year without ends it), root's 30 days; the password itself is never kept. Outside the home
