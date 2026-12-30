@@ -526,6 +526,23 @@ void main() {
       expect(watch.current!.name, 'Two');
     });
 
+    test('it plays again though the system closed the relay in the background, as iPhones and Apple TV do', () async {
+      box.stream = send;
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      watch.leave();
+      await watch.relay.dispose();
+      watch.comeBack();
+      await until(() => watch.phase == Phase.playing && box.streams == 2);
+      watch.leave(); // twice in a row, and a channel chosen at once
+      watch.comeBack();
+      watch.leave();
+      watch.comeBack();
+      watch.play(channel('Two'));
+      await until(() => watch.phase == Phase.playing && watch.current?.name == 'Two');
+    });
+
     test('paused: the stream is closed, and stays so after the background; then it plays again', () async {
       box.stream = send;
       await watch.start();

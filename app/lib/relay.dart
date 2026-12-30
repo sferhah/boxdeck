@@ -50,22 +50,31 @@ class StreamRelay {
   /// The channel's own address was refused: the HTTP code (0: not reached) and what the server said, for the play it belongs to.
   void Function(int play, int status, String? said)? onRefused;
 
-  late HttpServer _server;
+  HttpServer? _server;
+
+  /// Done once the player can be answered.
+  Future<void> ready = Future.value();
   final String _secret = base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)));
   int _play = 0;
   String _main = '';
   final Set<void Function()> _open = {};
 
-  Future<void> start() async {
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    _server.listen((r) => unawaited(_serve(r)));
+  /// Also after the background, in place of the one before: iPhones and Apple TV may close what a sleeping app listens on, without a word.
+  Future<void> start() => ready = _listen();
+
+  Future<void> _listen() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final old = _server;
+    _server = server;
+    server.listen((r) => unawaited(_serve(r)), onError: (Object e) => trace('relay: $e'));
+    unawaited(old?.close(force: true).catchError((Object e) => trace('relay: $e')));
   }
 
   /// A new play of [path] (on the server): what the one before still had open is closed. The player's address for it.
   String play(int play, String path) {
     stop();
     _play = play;
-    final address = Uri.parse('http://127.0.0.1:${_server.port}/$_secret/$play/$path');
+    final address = Uri.parse('http://127.0.0.1:${_server!.port}/$_secret/$play/$path');
     _main = _asked(address); // as the player will ask for it, however the server wrote it
     return '$address';
   }
@@ -81,7 +90,8 @@ class StreamRelay {
 
   Future<void> dispose() async {
     stop();
-    await _server.close(force: true);
+    await ready;
+    await _server?.close(force: true);
   }
 
   /// What is asked of the server by an address of this relay.

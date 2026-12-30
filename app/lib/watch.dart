@@ -377,6 +377,7 @@ class WatchController extends ChangeNotifier {
     trace('in front again');
     _away = false;
     _drops = 0;
+    unawaited(relay.start());
     if (_wanted) unawaited(_open());
     unawaited(_reload());
     unawaited(_loadEpg());
@@ -444,6 +445,7 @@ class WatchController extends ChangeNotifier {
     _changed();
     try {
       final path = await api.streamPath(channel, usedQuality);
+      await relay.ready;
       if (play != _play) return;
       await engine.open(relay.play(play, path));
     } on ApiError catch (e) {
