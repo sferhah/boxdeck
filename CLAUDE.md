@@ -124,7 +124,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   needs a signing key of its own. `flutter create` cuts `pubspec.lock` short: restore it. `testWidgets` fakes the network of its whole file: tests that need it go in `app_test.dart`.
   Android TV / Google TV (2026-12-25): the same package, with its own screen (`ui/tv_page.dart`, `tv` in `ui/window.dart`); every action must work with
   arrows, OK and Back only. Tried in Google's TV emulator (32-bit ARM package, as many sticks), not on a real television yet.
-  On Google Play since 2026-12-29 for phones and tablets; televisions prepared that day (app/README.md), to be opted in by the user in the Play Console, with Google's own review.
+  Google Play: a new app since the identifier changed (the old one, public on 2026-12-29, was unpublished on 2026-12-30). 1.0.3 build 3, for phones, tablets and televisions, was sent for
+  review on 2026-12-30; Google's answer isn't known yet. The next upload needs build number 4 or more.
   iPhone and iPad (2026-12-29, `app/ios/`, `io.github.sferhah.boxdeck.tv`): built on the user's Mac mini (`ssh macmini`); tried in the simulators only, with `tools/testserver.py`: no sound there, no
   real iPhone, no login, no receiver's channels yet. Still to do: the local network question in every language (Kabyle from the user), signing.
   Apple TV (2026-12-30, `app/tvos/`): built on the Mac mini by `packaging/tvos/build.sh`, with the unofficial flutter-tvos, in a copy: never put what only Apple TV needs in `app/pubspec.yaml`.
