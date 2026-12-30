@@ -137,10 +137,10 @@ def tvos() -> None:
                'margin-left:%fpx">BoxDeck TV</span></div>'
                % (width, height, behind, 80 * scale, 73 * scale, shapes, 42 * scale, name, 16 * scale), width, height, os.path.join(assets, path))
 
-    for size, width, height, scales in (("Small", 400, 240, (1, 2)), ("Large", 1280, 768, (1,))):
+    for size, width, height in (("Small", 400, 240), ("Large", 1280, 768)):
         for layer, shapes, name, behind in (("Back", "", "transparent", back), ("Middle", screen, WHITE, "transparent"),
                                             ("Front", play, "transparent", "transparent")):
-            for k in scales:
+            for k in (1, 2):
                 draw("App Icon - %s.imagestack/%s.imagestacklayer/Content.imageset/%s_%s%s.png"
                      % (size, layer, size.lower(), layer.lower(), "@2x" if k == 2 else ""), width * k, height * k, width / 400 * k, shapes, name, behind)
     for folder, file, width in (("Top Shelf Image", "top_shelf", 1920), ("Top Shelf Image Wide", "top_shelf_wide", 2320)):
