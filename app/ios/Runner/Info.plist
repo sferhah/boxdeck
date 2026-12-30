@@ -48,6 +48,9 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- mdk, the video library, could film: Apple asks for the sentence, though the app never asks for the camera -->
+	<key>NSCameraUsageDescription</key>
+	<string>BoxDeck TV doesn't use the camera.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>BoxDeck TV looks for your server on your home network, and plays its channels.</string>
 	<key>UIApplicationSceneManifest</key>
