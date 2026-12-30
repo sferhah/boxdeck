@@ -56,7 +56,7 @@ class _StageState extends State<Stage> {
   }
 
   bool get _onTop =>
-      widget.over != null && !widget.full && AppWindow.mouseIn(Rect.fromLTWH(rtl ? 0 : widget.over!, 0, context.size!.width - widget.over!, WindowBar.height));
+      !mac && widget.over != null && !widget.full && AppWindow.mouseIn(Rect.fromLTWH(rtl ? 0 : widget.over!, 0, context.size!.width - widget.over!, WindowBar.height));
 
   void _exit() {
     if (widget.full) return;
@@ -117,7 +117,7 @@ class _StageState extends State<Stage> {
             ),
           ),
           // not inside the picture's clicks: its buttons would wait for a second one
-          if (widget.over != null && !widget.full) PositionedDirectional(top: 0, start: widget.over, end: 0, child: _top()),
+          if (widget.over != null && !widget.full && !mac) PositionedDirectional(top: 0, start: widget.over, end: 0, child: _top()),
           TypedNumber(watch),
         ]),
       );

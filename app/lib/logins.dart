@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,7 +38,10 @@ class Place {
 }
 
 class Logins {
-  Logins(this.settings, [this._store = const FlutterSecureStorage()]);
+  Logins(this.settings, [this._store = const FlutterSecureStorage(mOptions: _mac)]);
+
+  /// A Mac's other keychain only opens to apps with a profile from Apple: not to one built at home.
+  static const _mac = MacOsOptions(usesDataProtectionKeychain: false);
 
   final SharedPreferences settings;
 
@@ -51,7 +55,10 @@ class Logins {
   /// Reads them once, at the start.
   Future<void> load() async {
     try {
-      _tokens.addAll(await _store.readAll());
+      if (defaultTargetPlatform != TargetPlatform.macOS) return _tokens.addAll(await _store.readAll());
+      for (final p in places) { // that keychain gives one at a time only
+        if (await _store.read(key: _login(p)) case final token?) _tokens[_login(p)] = token;
+      }
     } on Object catch (e) {
       trace('the logins can\'t be read: ${e.runtimeType}'); // the app asks for the password again
     }

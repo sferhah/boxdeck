@@ -199,6 +199,29 @@ void main() {
     await end(tester);
   }, variant: windows);
 
+  testWidgets("a Mac's window keeps its own buttons, says when it is in full screen, and Command replaces Control", (tester) async {
+    await show(tester);
+    expect(find.byType(WindowBar), findsNothing);
+    bool full() => tester.widget<Stage>(find.byType(Stage)).full;
+    AppWindow.onFull!(true); // the green button
+    await settle(tester);
+    expect(full(), true);
+    AppWindow.onFull!(false);
+    await settle(tester);
+    expect(full(), false);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(lists(tester), false);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await press(tester, LogicalKeyboardKey.keyM); // Minimize
+    expect(watch.muted, false);
+    await press(tester, LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    expect((lists(tester), full()), (true, false));
+    await end(tester);
+    expect(AppWindow.onFull, null);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('the screen is kept on while a channel plays, and no longer', (tester) async {
     final asked = <Object?>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('boxdeck/screen'), (call) async {
@@ -216,7 +239,7 @@ void main() {
     expect(asked.last, ('awake', true));
     await end(tester);
     expect((asked.last, asked.length), (('awake', false), 4));
-  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS}));
 
   for (final size in const [Size(940, 540), Size(1440, 860)]) {
     testWidgets('the controls and the log fit in ${size.width.round()}, beside the lists too', (tester) async {

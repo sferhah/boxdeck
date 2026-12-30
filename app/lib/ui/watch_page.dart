@@ -49,13 +49,17 @@ class _WatchPageState extends State<WatchPage> {
     HardwareKeyboard.instance.addHandler(_key);
     FocusManager.instance.addEarlyKeyEventHandler(_number);
     watch.addListener(_changed);
+    AppWindow.onFull = _fullChanged;
   }
+
+  void _fullChanged(bool on) => on == _full ? null : setState(() => _full = on);
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
     FocusManager.instance.removeEarlyKeyEventHandler(_number);
     watch.removeListener(_changed);
+    if (AppWindow.onFull == _fullChanged) AppWindow.onFull = null;
     _stay?.cancel();
     _search.dispose();
     AppWindow.setAwake(false);
@@ -131,8 +135,10 @@ class _WatchPageState extends State<WatchPage> {
     if (key == LogicalKeyboardKey.pageDown || _bare && key == LogicalKeyboardKey.arrowDown) return _did(() => watch.zap(1));
     if (key == LogicalKeyboardKey.pageUp || _bare && key == LogicalKeyboardKey.arrowUp) return _did(() => watch.zap(-1));
     if (key == LogicalKeyboardKey.f11) return _did(() => _setFull(!_full));
-    if (typing || HardwareKeyboard.instance.isControlPressed && key != LogicalKeyboardKey.keyF) return false;
-    if (HardwareKeyboard.instance.isControlPressed) return _did(_find);
+    final control = HardwareKeyboard.instance.isControlPressed, command = HardwareKeyboard.instance.isMetaPressed;
+    // with both, F is a Mac's own full screen
+    if (typing || control && command || (control || command) && key != LogicalKeyboardKey.keyF) return false;
+    if (control || command) return _did(_find);
     if (key == LogicalKeyboardKey.keyF) return _did(() => _setFull(!_full));
     if (key == LogicalKeyboardKey.keyM) return _did(watch.toggleMute);
     if (key == LogicalKeyboardKey.add || key == LogicalKeyboardKey.numpadAdd) return _did(() => watch.setVolume(watch.volume + .05));

@@ -1,0 +1,7 @@
+// The app's name, which is also its file's and its first window's
+PRODUCT_NAME = BoxDeck TV
+
+// The same as on iPhone and Apple TV
+PRODUCT_BUNDLE_IDENTIFIER = io.github.sferhah.boxdeck.tv
+
+PRODUCT_COPYRIGHT = Copyright © 2026 sferhah. MIT licence.

@@ -136,7 +136,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
   }
 
   /// On a computer, with the window's buttons; the watching screen has its own.
-  Widget _framed(Widget page) => touch ? page : Stack(children: [page, const Positioned(top: 0, left: 0, right: 0, child: WindowBar())]);
+  Widget _framed(Widget page) => touch || mac ? page : Stack(children: [page, const Positioned(top: 0, left: 0, right: 0, child: WindowBar())]);
 
   @override
   Widget build(BuildContext context) {

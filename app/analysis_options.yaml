@@ -15,6 +15,7 @@ analyzer:
     - windows/**
     - android/**
     - linux/**
+    - macos/**
     - ios/**
     - tvos/**
 

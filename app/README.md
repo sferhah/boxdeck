@@ -134,6 +134,16 @@ flutter.places -array http://127.0.0.1:8099` (then `"flutter.list http://127.0.0
 `Library/Application Support/log.txt` in that same folder. `ios/Runner/AppDelegate.swift` keeps the screen on, and lets the sound be heard when the phone is set to silent.
 iOS asks the person before the app may look for servers at home: the sentence is in `ios/Runner/Info.plist`, in English only so far.
 
+Mac (macOS 12 or later, Apple and Intel processors): built on a Mac only, with Xcode and CocoaPods. Not published.
+
+    flutter build macos --release
+    ditto "build/macos/Build/Products/Release/BoxDeck TV.app" "/Applications/BoxDeck TV.app"
+
+Built like this it has no signature of Apple's: it opens on the Mac that built it, others refuse it at first. After each new build, that Mac may ask whether the app may
+read its login in the keychain. The window keeps the Mac's own bar and buttons (`mac` in `lib/ui/window.dart`), and Command+F searches. The menu at the top is in English only.
+The settings and the log (`Library/Application Support/io.github.sferhah.boxdeck.tv/log.txt`) are in `~/Library/Containers/io.github.sferhah.boxdeck.tv/Data`. To give it arguments:
+`open -a "BoxDeck TV" --args --server=ADDRESS --muted`.
+
 Apple TV (tvOS 15 or later): built on a Mac only, with [flutter-tvos](https://github.com/fluttertv/flutter-tvos), which isn't Flutter's own: Flutter doesn't build for
 Apple TV, so each of its versions has to wait for theirs. It shows the television's screens. Tried in the simulator only.
 

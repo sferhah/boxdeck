@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +25,9 @@ bool appleTv = Platform.operatingSystem == 'tvos';
 /// A phone, a tablet or a television: no window, and other apps come in front.
 bool get touch => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
+/// A Mac: its windows keep their own bar and buttons, so WindowBar isn't shown.
+bool get mac => defaultTargetPlatform == TargetPlatform.macOS;
+
 /// Android's Back: a phone's, a tablet's, a remote's.
 bool get hasBack => tv || defaultTargetPlatform == TargetPlatform.android;
 
@@ -36,12 +40,27 @@ class _Closing with WindowListener {
     onClose();
     windowManager.destroy();
   }
+
+  // a Mac's green button, and its menu
+  @override
+  void onWindowEnterFullScreen() => _changed(true);
+  @override
+  void onWindowLeaveFullScreen() => _changed(false);
+
+  void _changed(bool full) {
+    if (!mac) return;
+    AppWindow._full = full;
+    AppWindow.onFull?.call(full);
+  }
 }
 
 abstract final class AppWindow {
   static const _screen = MethodChannel('boxdeck/screen');
   /// Apple TV's own keyboard is on the screen: the system says so.
   static bool keyboardOpen = false;
+  /// A Mac's window went into full screen or left it, whoever asked for it.
+  static void Function(bool full)? onFull;
+  static AppLifecycleListener? _quit;
   static bool _awake = false, _opened = false, _full = false;
 
   static bool get _phone {
@@ -67,8 +86,14 @@ abstract final class AppWindow {
     await windowManager.ensureInitialized();
     windowManager.addListener(_Closing(onClose));
     await windowManager.setPreventClose(true); // so that onClose has its turn
-    const options = WindowOptions(size: Size(1440, 860), minimumSize: Size(960, 580), center: true, title: 'BoxDeck TV', backgroundColor: Look.back,
-        titleBarStyle: TitleBarStyle.hidden); // WindowBar instead
+    if (mac) { // Quit, in its menu, doesn't close the window first
+      _quit ??= AppLifecycleListener(onExitRequested: () async {
+        onClose();
+        return AppExitResponse.exit;
+      });
+    }
+    final options = WindowOptions(size: const Size(1440, 860), minimumSize: const Size(960, 580), center: true, title: 'BoxDeck TV', backgroundColor: Look.back,
+        titleBarStyle: mac ? TitleBarStyle.normal : TitleBarStyle.hidden); // WindowBar instead
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
       await windowManager.focus();

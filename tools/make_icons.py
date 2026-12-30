@@ -123,6 +123,16 @@ def ios() -> None:
         assert f.read(26)[25] == 2, "it has transparency"
 
 
+def macos() -> None:
+    """With the empty border that a Mac's icons have around them."""
+    folder = os.path.join(HERE, "..", "app", "macos", "Runner", "Assets.xcassets", "AppIcon.appiconset")
+    for size in (16, 32, 64, 128, 256, 512, 1024):
+        inside = size * 824 / 1024
+        render('<div style="display:flex;align-items:center;justify-content:center;width:%dpx;height:%dpx">%s</div>'
+               % (size, size, svg("watch", rounded=True).replace("<svg ", '<svg width="%f" height="%f" ' % (inside, inside), 1)),
+               size, size, os.path.join(folder, "app_icon_%d.png" % size))
+
+
 def tvos() -> None:
     (top, bottom), glyph = GLYPHS["watch"]
     screen, play = glyph[:glyph.index("<path")], glyph[glyph.index("<path"):]
@@ -156,6 +166,7 @@ def windows() -> None:
 def main() -> None:
     android()
     ios()
+    macos()
     tvos()
     windows()
     os.makedirs(ICONS, exist_ok=True)
