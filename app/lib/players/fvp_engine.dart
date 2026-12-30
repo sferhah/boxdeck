@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:fvp/fvp.dart' as fvp;
 import 'package:fvp/mdk.dart' as mdk;
 
 import '../trace.dart';
@@ -34,6 +35,9 @@ class FvpEngine extends PlayerEngine {
   static const deinterlacingDecoders = _processor;
 
   FvpEngine() {
+    // gives libmdk the licence key that comes with fvp. Flutter does it by itself on Windows and Linux only; without it the library calls
+    // itself outdated 44 days after it was built, and shows a QR code. First, since it also takes the log for itself
+    fvp.registerWith();
     // the library's own words: which decoder, the graphics card, the sound device
     final noise = RegExp(r'buffering progress|FrameReader::stop');
     mdk.setLogHandler((level, text) => noise.hasMatch(text) ? null : trace('mdk ${level.name}: $text'));
