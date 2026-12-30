@@ -7,6 +7,7 @@
 - app/android/: the Android app's (the Watch icon), in two layers the phone cuts to its own shape, and whole for
   Android 7; and the banner (320x180) a television's home screen shows.
 - app/ios/: the iPhone and iPad app's (1024x1024, full square without transparency: Apple refuses it, and rounds the corners itself).
+- app/tvos/: the Apple TV app's: a wide icon in three layers, which move apart a little under the remote, and the picture above it on the home screen.
 - app/windows/runner/resources/store_icon.png: what the Microsoft Store package's pictures are made from (1024x1024).
 The PNGs are rendered by headless Microsoft Edge (no imaging library needed)."""
 import json
@@ -122,6 +123,31 @@ def ios() -> None:
         assert f.read(26)[25] == 2, "it has transparency"
 
 
+def tvos() -> None:
+    (top, bottom), glyph = GLYPHS["watch"]
+    screen, play = glyph[:glyph.index("<path")], glyph[glyph.index("<path"):]
+    back = "linear-gradient(135deg,%s,%s)" % (top, bottom)
+    assets = os.path.join(HERE, "..", "app", "tvos", "Runner", "Assets.xcassets", "AppIcon.brandassets")
+
+    def draw(path: str, width: int, height: int, scale: float, shapes: str, name: str, behind: str) -> None:
+        """The TV and the name in the middle; what a layer leaves out keeps its place."""
+        render('<div style="display:flex;align-items:center;justify-content:center;width:%dpx;height:%dpx;background:%s">'
+               '<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 108 352 322" width="%f" height="%f">%s</svg>'
+               '<span style="font:700 %fpx \'Segoe UI\',sans-serif;color:%s;white-space:nowrap;letter-spacing:-0.5px;'
+               'margin-left:%fpx">BoxDeck TV</span></div>'
+               % (width, height, behind, 80 * scale, 73 * scale, shapes, 42 * scale, name, 16 * scale), width, height, os.path.join(assets, path))
+
+    for size, width, height, scales in (("Small", 400, 240, (1, 2)), ("Large", 1280, 768, (1,))):
+        for layer, shapes, name, behind in (("Back", "", "transparent", back), ("Middle", screen, WHITE, "transparent"),
+                                            ("Front", play, "transparent", "transparent")):
+            for k in scales:
+                draw("App Icon - %s.imagestack/%s.imagestacklayer/Content.imageset/%s_%s%s.png"
+                     % (size, layer, size.lower(), layer.lower(), "@2x" if k == 2 else ""), width * k, height * k, width / 400 * k, shapes, name, behind)
+    for folder, file, width in (("Top Shelf Image", "top_shelf", 1920), ("Top Shelf Image Wide", "top_shelf_wide", 2320)):
+        for k in (1, 2):
+            draw("%s.imageset/%s%s.png" % (folder, file, "@2x" if k == 2 else ""), width * k, 720 * k, 3.2 * k, glyph, WHITE, back)
+
+
 def windows() -> None:
     render(svg("watch", rounded=True).replace("<svg ", '<svg width="1024" height="1024" ', 1), 1024, 1024,
            os.path.join(HERE, "..", "app", "windows", "runner", "resources", "store_icon.png"))
@@ -130,6 +156,7 @@ def windows() -> None:
 def main() -> None:
     android()
     ios()
+    tvos()
     windows()
     os.makedirs(ICONS, exist_ok=True)
     for name, (title, start) in NAMES.items():

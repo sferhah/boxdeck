@@ -134,6 +134,15 @@ flutter.places -array http://127.0.0.1:8099` (then `"flutter.list http://127.0.0
 `Library/Application Support/log.txt` in that same folder. `ios/Runner/AppDelegate.swift` keeps the screen on, and lets the sound be heard when the phone is set to silent.
 iOS asks the person before the app may look for servers at home: the sentence is in `ios/Runner/Info.plist`, in English only so far.
 
+Apple TV (tvOS 15 or later): built on a Mac only, with [flutter-tvos](https://github.com/fluttertv/flutter-tvos), which isn't Flutter's own: Flutter doesn't build for
+Apple TV, so each of its versions has to wait for theirs. It shows the television's screens. Tried in the simulator only.
+
+    packaging/tvos/build.sh
+    xcrun simctl install DEVICE ~/boxdeck-tvos-build/app/build/tvos/Debug-appletvsimulator/Runner.app
+
+The script builds from a copy, and changes there what only Apple TV needs (`packaging/tvos/prepare.py`): fvp, which has no Apple TV of its own, and no `media_kit`. The settings and
+the log are found as on an iPhone. In the simulator, a computer's keyboard is taken for an American one. The keyboard on the screen opens with OK; there, a real keyboard's Enter means "done".
+
 What Google asks of an app for televisions: [its list](https://developer.android.com/docs/quality-guidelines/tv-app-quality). For this app: play/pause works, nothing to
 press is on the borders, the screen may sleep when nothing plays, and the libraries take 16 KB pages.
 

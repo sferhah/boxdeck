@@ -16,6 +16,7 @@ analyzer:
     - android/**
     - linux/**
     - ios/**
+    - tvos/**
 
 linter:
   # The lint rules applied to this project can be customized in the

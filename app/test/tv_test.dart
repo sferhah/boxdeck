@@ -511,6 +511,24 @@ void main() {
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('Apple TV: the screens are as large as on the other televisions', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1920, 1080)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    appleTv = true;
+    addTearDown(() => appleTv = false);
+    expect(await AppWindow.isTv(), true);
+    late Size size;
+    final page = Builder(builder: (context) {
+      size = MediaQuery.sizeOf(context);
+      return const Align(alignment: Alignment.topLeft, child: SizedBox(key: Key('box'), width: 100, height: 50));
+    });
+    await tester.pumpWidget(MaterialApp(builder: (_, child) => TvSized(child: child!), home: page));
+    expect(size, const Size(960, 540));
+    expect(tester.getRect(find.byKey(const Key('box'))), const Rect.fromLTWH(0, 0, 200, 100));
+  });
+
   testWidgets('Apple TV: the fields can be written at once; a real keyboard writes in them, unless the one on the screen does', (tester) async {
     screen(tester);
     appleTv = true;

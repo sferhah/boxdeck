@@ -51,6 +51,7 @@ abstract final class AppWindow {
 
   /// Asks Android whether this is a television.
   static Future<bool> isTv() async {
+    if (appleTv) return true;
     if (defaultTargetPlatform != TargetPlatform.android) return false;
     try {
       return await _screen.invokeMethod<bool>('tv') ?? false;
@@ -109,6 +110,32 @@ abstract final class AppWindow {
     } on MissingPluginException {
       // the tests have no such screen
     }
+  }
+}
+
+/// Apple TV counts 1920 points across, where Android TV counts 960: the television's screens are drawn for the second.
+class TvSized extends StatelessWidget {
+  const TvSized({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!appleTv) return child;
+    final screen = MediaQuery.of(context), by = screen.size.width / 960;
+    return FittedBox(
+      child: SizedBox.fromSize(
+        size: screen.size / by,
+        child: MediaQuery(
+          data: screen.copyWith(
+              size: screen.size / by,
+              devicePixelRatio: screen.devicePixelRatio * by,
+              padding: screen.padding / by,
+              viewPadding: screen.viewPadding / by,
+              viewInsets: screen.viewInsets / by),
+          child: child,
+        ),
+      ),
+    );
   }
 }
 

@@ -149,7 +149,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
       title: 'BoxDeck TV',
       debugShowCheckedModeBanner: false,
       theme: Look.theme(tv: tv),
-      builder: (_, page) => UpdateCard(widget.updates, child: page!),
+      builder: (_, page) => TvSized(child: UpdateCard(widget.updates, child: page!)),
       home: watch == null
           ? _framed(ConnectPage(widget.logins, again: _again, onConnected: _connected))
           : tv
