@@ -137,6 +137,9 @@ flutter.places -array http://127.0.0.1:8099` (then `"flutter.list http://127.0.0
 `Library/Application Support/log.txt` in that same folder. `ios/Runner/AppDelegate.swift` keeps the screen on, and lets the sound be heard when the phone is set to silent.
 iOS asks the person before the app may look for servers at home: the sentence is in `ios/Runner/Info.plist`, in English only so far.
 
+The App Store's page: its texts are in `packaging/app-store/listing.json` (`ios` and `tvos`: the descriptions). Apple refuses a page that names Android or another store. The pictures come from the
+simulators, three each, with the made-up channels of `make_store_listing.serve()`: iPhone Pro Max (1320x2868), iPad Pro 13" on its side (2752x2064), Apple TV 4K (3840x2160). No transparency.
+
 Mac (macOS 12 or later, Apple and Intel processors): built on a Mac only, with Xcode and CocoaPods. Not published.
 
     flutter build macos --release
