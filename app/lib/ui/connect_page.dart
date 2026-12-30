@@ -267,6 +267,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// Opens the keyboard. A television's covers the lower half and doesn't say so (Google TV's gives no height): the field goes to the top.
   void _write(TextEditingController text, BuildContext field) {
+    if (appleTv) return; // OK opens its keyboard, over the whole screen
     _keepCursor(text);
     setState(() => _writing = text);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -408,7 +409,7 @@ class _ConnectPageState extends State<ConnectPage> {
           controller: text,
           textDirection: text == _user ? null : TextDirection.ltr, // an address in an Arabic screen too
           focusNode: focus ?? (tv && text == _address ? _addressFocus : null),
-          readOnly: tv && _writing != text,
+          readOnly: tv && !appleTv && _writing != text,
           autofocus: text == _address && !touch && !tv, // a phone's keyboard would hide the rest
           enabled: !_busy && (text == _address || _ready),
           obscureText: secret && !_shown,
@@ -451,6 +452,7 @@ class _ConnectPageState extends State<ConnectPage> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
+      onKeyEvent: (_, e) => _letter(text, e),
       onFocusChange: (on) => !on && _writing == text ? setState(() => _writing = null) : null,
       child: CallbackShortcuts(bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowDown): () {
@@ -464,7 +466,7 @@ class _ConnectPageState extends State<ConnectPage> {
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => FocusScope.of(context).previousFocus(),
         if (text == _password || text == _address && _found.length > 1)
           SingleActivator(rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight): (text == _password ? _eyeFocus : _moreFocus).requestFocus,
-        if (_writing != text) ...{
+        if (appleTv) ...{} else if (_writing != text) ...{
           const SingleActivator(LogicalKeyboardKey.select): write,
           const SingleActivator(LogicalKeyboardKey.enter): write,
           const SingleActivator(LogicalKeyboardKey.gameButtonA): write,
@@ -475,6 +477,24 @@ class _ConnectPageState extends State<ConnectPage> {
         },
       }, child: field),
     );
+  }
+
+  /// Apple TV gives a real keyboard's letters to a field only while its own keyboard is on the screen: until then they are put in here.
+  KeyEventResult _letter(TextEditingController text, KeyEvent e) {
+    final keys = HardwareKeyboard.instance;
+    if (!appleTv || AppWindow.keyboardOpen || e is KeyUpEvent || keys.isMetaPressed || keys.isControlPressed) return KeyEventResult.ignored;
+    final at = text.selection.isValid ? text.selection : TextSelection.collapsed(offset: text.text.length);
+    var from = at.start, put = '';
+    if (e.logicalKey == LogicalKeyboardKey.backspace) {
+      if (at.isCollapsed && from > 0) from--;
+    } else {
+      put = e.character ?? '';
+      // Enter, Esc, and the arrows, which Apple numbers from F700
+      if (put.isEmpty || put.codeUnits.any((c) => c < 32 || c == 127 || c >= 0xF700 && c <= 0xF8FF)) return KeyEventResult.ignored;
+    }
+    text.value = TextEditingValue(text: text.text.replaceRange(from, at.end, put), selection: TextSelection.collapsed(offset: from + put.length));
+    _edited(text);
+    return KeyEventResult.handled;
   }
 
   void _keyboardAgain(TextEditingController text) {

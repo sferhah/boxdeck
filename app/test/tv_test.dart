@@ -511,6 +511,31 @@ void main() {
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('Apple TV: the fields can be written at once; a real keyboard writes in them, unless the one on the screen does', (tester) async {
+    screen(tester);
+    appleTv = true;
+    addTearDown(() => appleTv = AppWindow.keyboardOpen = false);
+    SharedPreferences.setMockInitialValues({});
+    final logins = Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pumpAndSettle();
+    final field = tester.widget<EditableText>(find.byType(EditableText).first);
+    expect(field.readOnly, false);
+    expect(field.focusNode.hasPrimaryFocus, true);
+    String text() => field.controller.text;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    expect(text(), 'tv');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(text(), 'tv');
+    AppWindow.keyboardOpen = true;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+    expect(text(), 'tv');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the button that forgets someone is not on the way, and asks', (tester) async {
     screen(tester);
     FlutterSecureStorage.setMockInitialValues({});

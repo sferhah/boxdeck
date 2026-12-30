@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,9 @@ import 'theme.dart';
 
 /// A television: a remote with arrows, OK and Back, seen from the sofa. Known before the first screen.
 bool tv = false;
+
+/// An Apple TV. Its engine opens the keyboard by itself, when OK is pressed on a field that can already be written.
+bool appleTv = Platform.operatingSystem == 'tvos';
 
 /// A phone, a tablet or a television: no window, and other apps come in front.
 bool get touch => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
@@ -36,6 +40,8 @@ class _Closing with WindowListener {
 
 abstract final class AppWindow {
   static const _screen = MethodChannel('boxdeck/screen');
+  /// Apple TV's own keyboard is on the screen: the system says so.
+  static bool keyboardOpen = false;
   static bool _awake = false, _opened = false, _full = false;
 
   static bool get _phone {
@@ -54,6 +60,7 @@ abstract final class AppWindow {
   }
 
   static Future<void> open({required VoidCallback onClose}) async {
+    if (appleTv) _screen.setMethodCallHandler((call) async => call.method == 'keyboard' ? keyboardOpen = call.arguments == true : null);
     if (touch) return setFull(tv);
     _opened = true;
     await windowManager.ensureInitialized();
