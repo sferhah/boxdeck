@@ -129,6 +129,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   tr.gone b { color:var(--muted); }
   #plug-list td:nth-child(2) { overflow-wrap:anywhere; }
   #plug-list .tag { margin-inline-start:6px; }
+  .plug-old { display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px; margin-top:4px; } #plug-table .plug-old button.icon { padding:3px 6px; margin-inline-start:0; margin-inline-end:4px; } .plug-old button.icon svg { width:15px; height:15px; }
   #src-form .row label { display:flex; align-items:center; gap:8px; max-width:100%; } #src-form .row label input { min-width:0; }
   @media (max-width: 600px) { #src-table thead { display:none; } #src-table tr { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--line); padding:6px 0; } #src-table td { border:0; padding:3px 6px; }
     #src-table td:last-child { flex-basis:100%; } #src-table td:last-child button { padding:7px 10px; } }
@@ -2225,12 +2226,13 @@ function installedRow(p, along, backups) {
   if (p.same_package.length) notes.push(el('div', {}, T`Same package as ${p.same_package.map(name).join(', ')} (removed with it)`));
   if (p.groups.length && !p.needed) notes.push(el('div', { class: 'msg', title: p.groups.join(', ') }, T`Part of the image: an image update may install it again`));
   if (p.also_removes.length) notes.push(el('div', { class: 'msg' }, T`Also removes these packages: ${p.also_removes.join(', ')}`));
-  for (const b of backups) notes.push(el('div', { class: 'msg' }, T`Older backup: ${b.created || b.file} (${fmtSize(b.size)})`));
+  // beside the backup, not at the row's end as a removed plugin's: there they seem to act on the plugin itself
+  for (const b of backups) notes.push(el('div', { class: 'msg plug-old' }, T`Older backup: ${b.created || b.file} (${fmtSize(b.size)})`, backupButtons(b)));
   return el('tr', {}, el('td', {}, box),
     el('td', {}, el('b', {}, isolate(p.title)), p.title !== p.name ? el('span', { class: 'tag' }, p.name) : null,
       p.kind === 'SystemPlugins' ? el('span', { class: 'tag' }, T`system`) : null, el('div', { class: 'msg' }, p.description || ''), notes),
     el('td', { class: 'wide' }, p.packages.length ? [p.packages.join(', '), shortVersion(p.version)] : el('span', { class: 'msg' }, T`no package`)),
-    el('td', { class: 'num nowrap' }, fmtSize(p.size)), el('td', { class: 'num' }, backups.map(backupButtons)));
+    el('td', { class: 'num nowrap' }, fmtSize(p.size)), el('td'));
 }
 function removedRow(backups) {  // of one plugin, newest first
   const b = backups[0];

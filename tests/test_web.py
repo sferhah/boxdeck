@@ -294,6 +294,13 @@ class PageScreens(unittest.TestCase):
         note = self.text.index('<p class="sig-note">With the TV on, only the satellite of the channel being watched is read.')
         self.assertLess(note, self.text.index('<div id="sig-charts"'))
 
+    def test_an_installed_plugins_backup_has_its_buttons_beside_it(self):
+        # at the row's end they seemed to act on the plugin, as if it had been removed
+        start = self.text.index("function installedRow(")
+        row = self.text[start:self.text.index("function removedRow(")]
+        self.assertRegex(row, r"T`Older backup: .*`, backupButtons\(b\)\)")
+        self.assertEqual(row.count("backupButtons"), 1)
+
     def test_the_icon_beside_the_name_opens_the_logins(self):
         head = self.text[self.text.index('<div class="head">'):self.text.index('<div class="links">')]
         self.assertIn('onclick="openAccount()"', head)
