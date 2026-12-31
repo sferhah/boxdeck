@@ -658,8 +658,8 @@ switch).
   before one. Leaving standby or starting a stream stops a reading at once.
 - "Measure now" takes a standby-type reading at any time (with the TV on, the picture stops for
   10–20 s and comes back on the same channel).
-- A graph whose readings cover less than a tenth of the period says why: with the TV on, only the satellite of the
-  channel being watched is read.
+- A note above the graphs always says it: with the TV on, only the satellite of the channel being watched is read, so
+  another's graph can be almost empty.
 - Saved in `/home/root/boxdeck-signal.jsonl` (one line per reading, written every 10 minutes,
   14 days kept).
 

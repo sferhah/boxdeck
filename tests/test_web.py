@@ -2,8 +2,6 @@
 import json
 import os
 import re
-import shutil
-import subprocess
 import unittest
 from html.parser import HTMLParser
 
@@ -291,17 +289,10 @@ class PageScreens(unittest.TestCase):
         with open(os.path.join(folder, "watch.html"), encoding="utf-8") as f:
             self.assertIn("config.programNumber = parseInt(it.ref.split(':')[3], 16)", f.read())
 
-    def test_a_signal_graph_with_few_readings_says_why(self):
+    def test_the_signal_screen_always_says_which_satellites_are_read(self):
         # an almost empty graph looks like a dish that doesn't work, when its satellite just wasn't being watched
-        self.assertIn("...fewReadings(xs, SIG.hours) ? [el('p', { class: 'sig-few' }, T`Few or no readings in this period.", self.text)
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("no Node.js here to run the page's function")
-        found = re.search(r"const fewReadings = .*", self.text)
-        assert found
-        calls = "const n = (src, k) => Array(k).fill({ src }); console.log(JSON.stringify([[], n('watch', 4), n('watch', 1424), n('probe', 2), n('probe', 40)].map(xs => fewReadings(xs, 24))))"
-        out = subprocess.run([node, "-e", found.group() + "\n" + calls], capture_output=True, text=True, check=True).stdout
-        self.assertEqual(json.loads(out), [True, True, False, True, False])
+        note = self.text.index('<p class="sig-note">With the TV on, only the satellite of the channel being watched is read.')
+        self.assertLess(note, self.text.index('<div id="sig-charts"'))
 
     def test_the_root_password_is_asked_for_in_the_window(self):
         # one field for every action, in the question's window; only changing the password has its own form
