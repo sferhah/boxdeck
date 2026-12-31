@@ -48,6 +48,10 @@ class FvpEngine extends PlayerEngine {
   double _volume = 1;
 
   static final _android = defaultTargetPlatform == TargetPlatform.android;
+
+  /// Where the library was seen waiting for ever when told to stop, and the whole app with it: with Android's chips, and on a Mac for a
+  /// signal that never came. iPhone and Apple TV have the Mac's library.
+  static final _stopsElsewhere = const [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS].contains(defaultTargetPlatform);
   PictureCount? _count;
 
   /// The kinds of picture this device's own chip got stuck on, until the app is closed: each time costs some seconds, and leaves a
@@ -133,11 +137,12 @@ class FvpEngine extends PlayerEngine {
     _player.value = _count = null;
     _hasPictures = false;
     picture.value = null;
-    if (!_android) {
+    if (!_stopsElsewhere) {
       p.state = mdk.PlaybackState.stopped;
       return _dispose(p, count);
     }
-    final stopped = stopElsewhere(p.nativeHandle).then((_) => _dispose(p, count));
+    PlayerEngine.stopping++;
+    final stopped = stopElsewhere(p.nativeHandle).whenComplete(() => PlayerEngine.stopping--).then((_) => _dispose(p, count));
     // one that is stuck is left behind: the next channel doesn't wait for it
     await stopped.timeout(_patience, onTimeout: () => trace('fvp ${p.hashCode}: does not stop, left behind'));
   }

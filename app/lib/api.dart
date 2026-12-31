@@ -44,6 +44,7 @@ Uri? parseAddress(String typed) {
   }
   final u = Uri.tryParse(text);
   if (u == null || !(u.isScheme('http') || u.isScheme('https')) || u.host.isEmpty || u.userInfo.isNotEmpty) return null;
+  if (u.host.contains('%') && !u.host.contains(':')) return null; // an accent, as in a name typed here by mistake: nobody can ask such an address
   final given = RegExp(r'^https?://(\[[^\]]*\]|[^/:]*):\d+').hasMatch(text.toLowerCase());
   final folder = u.path.replaceFirst(RegExp(r'(/watch)?/*$'), ''); // the page's address, as copied from a browser, is the server's
   final usual = folder.isNotEmpty ? u.port : u.isScheme('https') ? 8443 : 8099;

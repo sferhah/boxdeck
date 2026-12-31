@@ -155,7 +155,7 @@ void main() {
         expect('${parseAddress(typed)}', 'https://tv.example/a/b/', reason: typed);
       }
       expect('${parseAddress('box/a')} ${parseAddress('box:8099/a')} ${parseAddress('box/watch/')}', 'http://box/a/ http://box:8099/a/ http://box:8099/');
-      for (final bad in ['', 'a b', 'ftp://x', 'http://', 'http://me:pw@x']) {
+      for (final bad in ['', 'a b', 'ftp://x', 'http://', 'http://me:pw@x', 'zoé', 'https://zoé.example']) {
         expect(parseAddress(bad), null, reason: bad);
       }
     });

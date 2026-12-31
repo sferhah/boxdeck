@@ -11,6 +11,9 @@ abstract class PlayerEngine {
 
   static PlayerEngine create(String name) => name == 'media_kit' ? MediaKitEngine() : FvpEngine();
 
+  /// The players being stopped on a thread of their own, those stuck there included: an app that is closed in the usual way waits for them.
+  static int stopping = 0;
+
   /// The stream ended, or could not be opened. Never called after [stop].
   VoidCallback? onEnded;
 

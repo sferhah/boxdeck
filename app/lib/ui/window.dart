@@ -14,6 +14,7 @@ import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:window_manager/legacy.dart';
 
 import '../i18n.dart';
+import '../players/engine.dart';
 import '../trace.dart';
 import 'theme.dart';
 
@@ -39,6 +40,7 @@ class _Closing with WindowListener {
   @override
   void onWindowClose() {
     onClose();
+    AppWindow._endIfStuck();
     windowManager.destroy();
   }
 
@@ -63,6 +65,11 @@ abstract final class AppWindow {
   static void Function(bool full)? onFull;
   static AppLifecycleListener? _quit;
   static bool _awake = false, _opened = false, _full = false;
+
+  /// A player that is stuck would keep the app from closing, for ever: it ends at once instead. Everything is saved by then.
+  static void _endIfStuck() {
+    if (PlayerEngine.stopping > 0) Process.killPid(pid, ProcessSignal.sigkill);
+  }
 
   static bool get _phone {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
@@ -90,6 +97,7 @@ abstract final class AppWindow {
     if (mac) { // Quit, in its menu, doesn't close the window first
       _quit ??= AppLifecycleListener(onExitRequested: () async {
         onClose();
+        _endIfStuck();
         return AppExitResponse.exit;
       });
     }

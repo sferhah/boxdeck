@@ -1,4 +1,4 @@
-/// What fvp's own Dart code doesn't offer, asked of its library (libmdk) directly. Android only.
+/// What fvp's own Dart code doesn't offer, asked of its library (libmdk) directly. The pictures are counted on Android only.
 library;
 
 import 'dart:ffi';
@@ -29,8 +29,9 @@ class PictureCount {
   /// Once the player is gone: it must not count any more.
   void close() => _free(_count);
 }
-/// Stops a player from another thread, and ends when it has stopped: never, if its decoder is stuck. On the app's own thread
-/// everything would wait with it, and Android closes an app that doesn't answer.
+
+/// Stops a player from another thread, and ends when it has stopped: never, if it is stuck. On the app's own thread everything
+/// would wait with it: Android closes an app that doesn't answer, on a Mac it stays frozen.
 Future<void> stopElsewhere(int player) => Isolate.run(() {
       final p = Pointer<mdkPlayerAPI>.fromAddress(player).ref;
       p.setState.asFunction<void Function(Pointer<mdkPlayer>, int)>()(p.object, 0);
