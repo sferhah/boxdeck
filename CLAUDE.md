@@ -79,8 +79,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
 - Favourites lists (`lists.py`, 2026-12-29, README "Favourites lists"; the user first wanted this left to OpenWebif, then asked for "a complete favourites manager"):
   the page keeps the whole draft, `lists.save()` writes all of it or nothing. Never weaken its version checks, nor write before `_back_up()`. The page names an entry by
   its list and place, never by its reference (an IPTV address can hold a login). The TV shows `#DESCRIPTION` before the name in the reference; flag 512 in
-  `bouquets.tv` hides a list (both tried on the box). To try it: a copy of the box's lists, not the lists themselves. Still to do (agreed): adding channels by search, with filters
-  such as "in none of your lists". Left out: alternatives, parental lock. Copy nothing from OpenWebif's editor (CC BY-NC-SA) or NextWebif.
+  `bouquets.tv` hides a list (both tried on the box). To try it: a copy of the box's lists, not the lists themselves. Adding channels by search (2026-12-31): the page gets
+  every channel at once (`lists.channels()`) and searches by itself, so "in none of my lists" counts its unsaved changes. Left out: alternatives, parental lock. Copy nothing from OpenWebif's editor (CC BY-NC-SA) or NextWebif.
 - Languages (2026-12-23, README "Languages"): the English text is the key. In the pages write T`Remove ${n} channels`
   (whole sentences, never glued pieces; no variable named `T`), `tr()` around what the receiver answers, `data-t` on
   an element whose text has tags in it, `isolate()` around a name shown on its own (Arabic),

@@ -367,8 +367,9 @@ def _read_names(folders: _Folders) -> None:
         _reading_names = False
 
 
-def lists_written() -> Json:
-    """{"ready": False} while the plugins are being read, then {"lists": {favourites file: the plugin's title}}."""
+def lists_written(files: list[str] | None = None) -> Json:
+    """{"ready": False} while the plugins are being read, then {"lists": {favourites file: the plugin's title}}, of these files
+    (they may be gone) or of those there are."""
     global _reading_names
     folders = _folders()
     if folders != _names_from:
@@ -377,7 +378,7 @@ def lists_written() -> Json:
             threading.Thread(target=_read_names, args=(folders,), name="boxdeck-plugins", daemon=True).start()
         return {"ready": False, "lists": {}}
     titles, out = _descriptors(), dict[str, str]()
-    for file in os.listdir(core.E2DIR):
+    for file in os.listdir(core.E2DIR) if files is None else files:
         m = re.fullmatch(r"(?:user|sub)bouquet\.(.+\.(?:tv|radio))", file)
         starts = [s for s in _list_names if m and m.group(1).startswith(s)]
         pids = _list_names[max(starts, key=len)] if starts else set[str]()

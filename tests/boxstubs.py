@@ -411,7 +411,7 @@ class FakeBox(object):
                 f.write(line + "\n")
             for r, name in self.services.items():
                 p = r.split(":")
-                f.write('s:%s:%s:%s:%s:%s:0,"%s",p:test\n' % (p[3].zfill(4), p[6].zfill(8), p[4].zfill(4), p[5].zfill(4), p[2], name))
+                f.write('s:%s:%s:%s:%s:%s:0,"%s",p:test\n' % (p[3].zfill(4), p[6].zfill(8), p[4].zfill(4), p[5].zfill(4), int(p[2], 16), name))
 
 
 class Request(object):

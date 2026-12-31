@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from boxstubs import FakeBox, Request, ref
-from BoxDeck import core, export, lists, viewers, watch, web
+from BoxDeck import core, export, lists, plugins, viewers, watch, web
 
 FR2, TV5, ARTE = ref(0x245A), ref(0x1B03, 0x3FE, stype=1), ref(0x2461)
 SECRET = "4097:0:1:7:0:0:0:0:0:0:http%3a//tv.example.org/live/user/secret/7.ts:Web TV"
@@ -89,6 +89,41 @@ class Reading(Base):
         os.remove(os.path.join(self.box.dir, "lamedb5"))
         self.write("lamedb", "eDVB services /4/\ntransponders\nend\nservices\n245a:00c00000:0440:0001:25:0\nFRANCE 2\np:GR 1,c:00\nend\n")
         self.assertEqual(self.get("lists/open", file="userbouquet.fr.tv")["entries"][1]["provider"], "GR 1")
+
+
+class Adding(Base):
+    """All the receiver's channels, and adding some to a list."""
+    MIX = "userbouquet.mix.tv"
+
+    def test_every_channel_and_the_lists_that_have_it(self):
+        self.box.channel(ref(0x99, stype=2), "Radio X")
+        self.box.channel(ref(0x98, stype=12), "Data")
+        self.box.channel(ref(0x97, stype=31), "")
+        data = self.get("lists/channels")
+        self.assertEqual(data["lists"], ["userbouquet.fr.tv", self.MIX, OWN])
+        self.assertEqual([(c["name"], c["satellite"], c["provider"], c["in"]) for c in data["channels"]],
+                         [("FRANCE 2", "19.2°E", "test", [0]), ("TV5MONDE", "19.2°E", "test", [1]), (data["channels"][2]["id"], "19.2°E", "test", [])])
+        self.assertEqual(data["channels"][0]["id"], self.get("lists/open", file="userbouquet.fr.tv")["entries"][1]["id"])  # the same channel, the same id
+        self.assertEqual([(c["name"], c["in"]) for c in self.get("lists/channels", kind="radio")["channels"]], [("Radio X", [])])
+        self.assertEqual(self.call("GET", "lists/channels", args={"kind": "x"})[2].code, 400)
+
+    def test_added_to_a_list_and_to_a_new_one(self):
+        fr2 = self.get("lists/channels")["channels"][0]["id"]
+
+        def change(by, wanted):
+            by[self.MIX]["entries"] = [{"channel": fr2}, [self.MIX, 0], {"channel": fr2, "name": "Deux: 2"}]
+            wanted.append({"name": "New", "entries": [{"channel": fr2}]})
+        self.save(change, versions=[self.MIX])
+        self.assertEqual(self.read(self.MIX).splitlines(), ["#NAME Mix", "#SERVICE " + FR2, "#SERVICE " + TV5, "#DESCRIPTION TV5MONDE",
+                                                           "#SERVICE " + FR2 + ":Deux%3a 2", "#DESCRIPTION Deux: 2"])
+        self.assertEqual(self.read("userbouquet.new.tv"), "#NAME New\n#SERVICE %s\n" % FR2)
+        self.assertEqual([(e["name"], e["missing"]) for e in self.get("lists/open", file="userbouquet.new.tv")["entries"]], [("FRANCE 2", "")])
+
+    def test_only_a_channel_the_receiver_has(self):
+        before = self.read(self.MIX)
+        for bad in ("1:2:3:4", "", None, "x\n#SERVICE y"):
+            self.save(lambda by, _, bad=bad: by[self.MIX].update(entries=[{"channel": bad}]), versions=[self.MIX], code=400)
+        self.assertEqual((self.read(self.MIX), lists.backups()), (before, []))
 
 
 class Saving(Base):
@@ -221,6 +256,12 @@ class Backups(Base):
         self.assertEqual(self.read("userbouquet.fr.tv"), fr)
         self.assertEqual([(x["file"], x["name"]) for x in self.get("lists")["lists"]][:2], [("userbouquet.fr.tv", "TNT Fr"), ("userbouquet.mix.tv", "Other")])
         self.assertEqual(len(self.backed_up()), 2)  # what it was before coming back
+
+    def test_a_plugins_list_is_said_to_be_one_even_deleted(self):
+        self.save(lambda by, _: by["userbouquet.mix.tv"].update(name="Other"), deleted=["userbouquet.fr.tv"])
+        with mock.patch.multiple(plugins, _list_names={"fr": {"Extensions/Some"}}, _names_from=plugins._folders()):
+            data = self.get("lists/backup", id=self.backed_up()[0]["id"])
+        self.assertEqual([(x["file"], x["plugin"]) for x in data["lists"]], [("userbouquet.fr.tv", "Some"), ("userbouquet.mix.tv", "")])
 
     def test_everything_comes_back_but_the_sources_lists(self):
         before = {f: self.read(f) for f in ("bouquets.tv", "userbouquet.fr.tv", "userbouquet.mix.tv")}

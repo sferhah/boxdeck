@@ -14,12 +14,14 @@ import zipfile
 
 from enigma import eDVBDB
 
-from . import core, iptv, sources
+from . import core, iptv, plugins, sources
 from .core import HIDDEN, Busy, Json, ServiceKey, controller, pos_label
 
 KEPT = 30  # backups
 TITLE = 64  # flags of an entry
 MAX_NAME = 100
+# The types of a broadcast channel that the TV shows as TV and as radio; the others are data, or a provider's own
+TYPES = {"tv": (1, 17, 22, 25, 31, 32, 134, 195, 211), "radio": (2, 10)}
 _FILE = re.compile(r'FROM BOUQUET "([^"/\\]+)"')
 _BACKUP = re.compile(r"lists-(\d{8}-\d{6}(?:-\d+)?)\.zip$")
 CHANGED = "The favourites lists were changed meanwhile, on the TV or elsewhere: nothing was saved. Discard your changes to read them again."
@@ -135,16 +137,15 @@ class _Known(object):
         return "" if key is None or key in self.names else self.ctl._missing_kind(key, self.configured)
 
 
-def _providers() -> dict[ServiceKey, str]:
-    """{channel: its provider}, from the channel list on disk (read after _load_services(), which has Enigma2 write it)."""
-    out: dict[ServiceKey, str] = {}
+def _details() -> dict[ServiceKey, tuple[int, str]]:
+    """{channel: (its type, its provider)}, from the channel list on disk (read after _load_services(), which has Enigma2 write it)."""
+    out: dict[ServiceKey, tuple[int, str]] = {}
 
     def add(head: str, more: str) -> None:
         f = head.split(":")
         m = re.search(r"(?:^|,)p:([^,]*)", more)
         try:
-            if m and m.group(1):
-                out[(int(f[0], 16), int(f[2], 16), int(f[3], 16), int(f[1], 16))] = m.group(1)
+            out[(int(f[0], 16), int(f[2], 16), int(f[3], 16), int(f[1], 16))] = (int(f[4]), m.group(1) if m else "")
         except (IndexError, ValueError):
             pass
     if os.path.exists(_path("lamedb5")):
@@ -162,6 +163,29 @@ def _providers() -> dict[ServiceKey, str]:
         add(lines[at], lines[at + 2])
         at += 3
     return out
+
+
+def _id(key: ServiceKey) -> str:
+    return "%X:%X:%X:%X" % key
+
+
+def channels(kind: str) -> Json:
+    """Every channel the receiver's scans found, for the page's search. id: as in contents(). in: the lists that have it, by their
+    place in "lists"."""
+    top, known, details = _top(kind), _Known(), _details()
+    files, where = [name for name, _ in _registered(top)], dict[ServiceKey, list[int]]()
+    for i, name in enumerate(files):
+        for key in {known.ctl._classify(_ref(e))[1] for e in _split(_text(name))[2]}:
+            if key is not None:
+                where.setdefault(key, []).append(i)
+    out: list[Json] = []
+    for key, name in known.names.items():
+        service, provider = details.get(key, (0, ""))
+        if service in TYPES[kind]:
+            sat = known.ctl._sat_of(key)
+            out.append({"id": _id(key), "name": _shown(name) or _id(key), "satellite": None if sat is None else pos_label(sat),
+                        "provider": _shown(provider), "in": where.get(key, [])})
+    return {"lists": files, "channels": out}
 
 
 def summary(kind: str) -> Json:
@@ -182,7 +206,7 @@ def contents(name: str) -> Json:
     if name not in controller()._bouquet_files():
         raise ValueError("Unknown favourites list: %s" % name)
     text, known = _text(name), _Known()
-    providers = _providers()
+    details = _details()
     out: list[Json] = []
     for e in _split(text)[2]:
         ref, desc = _ref(e), _description(e)
@@ -195,12 +219,12 @@ def contents(name: str) -> Json:
         elif kind == "bouquet":
             m = _FILE.search(ref)
             item["name"] = _shown(desc or (_split(_text(m.group(1)))[0] if m else "")) or "?"
-        elif kind in ("dvb", "iptv"):
+        elif kind == "iptv":
             item["id"] = hashlib.sha256(":".join(f[:11]).upper().encode("utf-8", "surrogateescape")).hexdigest()[:12]
         if key is not None:
             sat = known.ctl._sat_of(key)
             item["name"] = item["name"] or known.names.get(key) or ":".join(f[:10])
-            item.update(satellite=None if sat is None else pos_label(sat), provider=providers.get(key, ""), missing=known.missing(key))
+            item.update(satellite=None if sat is None else pos_label(sat), provider=details.get(key, (0, ""))[1], missing=known.missing(key), id=_id(key))
         out.append(item)
     return {"file": name, "version": _version(text), "entries": out}
 
@@ -259,7 +283,8 @@ def save(kind: str, body: Json) -> Json:
     """All the changes, or none. body:
     version: of the lists' order, as summary() gave it; versions: {file: version} of every list whose entries are named below.
     lists: all of them in their new order, each {"file", "hidden"}, with "name" if renamed and "entries" if they changed;
-    a new one has no "file". An entry is [file, place] or [file, place, new name]; a new title is its text.
+    a new one has no "file". An entry is [file, place] or [file, place, new name]; a new title is its text; a channel of the
+    receiver's, from channels(), is {"channel": its id}, with "name" if renamed.
     deleted: the files of the lists to delete."""
     _not_scanning()
     top = _top(kind)
@@ -284,7 +309,20 @@ def save(kind: str, body: Json) -> Json:
             raise Busy(CHANGED)
         read[name] = _split(text)[2]
 
-    def entry(e: str | list[object]) -> Entry:
+    services: dict[str, str] = {}  # {a channel's id: its reference}, read when first needed
+
+    def service(which: str) -> Entry:
+        if not services:
+            controller()._load_services()
+            services.update({_id(key): "1:0:%X:%s:0:0:0:" % (t, _id(key)) for key, (t, _) in _details().items()})
+        if which not in services:
+            raise ValueError("Unknown entry: %s" % which)
+        return ["#SERVICE %s" % services[which]]
+
+    def entry(e: str | list[object] | Json) -> Entry:
+        if isinstance(e, dict):
+            found = service(str(e.get("channel")))
+            return _named(found, _clean(e["name"])) if "name" in e else found
         if isinstance(e, str):
             title = _clean(e)
             return ["#SERVICE 1:64:0:0:0:0:0:0:0:0::%s" % sources._escape(title), "#DESCRIPTION %s" % title]
@@ -406,6 +444,9 @@ def backup_contents(which: str) -> Json:
             kinds = [controller()._classify(_ref(e))[0] for e in entries]
             out.append({"file": name, "name": _shown(title) or name, "deleted": name not in now,
                         "channels": sum(k in ("dvb", "iptv") for k in kinds)})
+    written = plugins.lists_written([x["file"] for x in out])["lists"]
+    for x in out:
+        x["plugin"] = written.get(x["file"], "")  # it may write the list again after a return
     return {"id": which, "lists": out}
 
 

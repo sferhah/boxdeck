@@ -186,6 +186,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .fav-tools button, #fav-list-tools button { padding:5px 10px; font-size:14px; }
   #fav-list-tools { display:flex; flex-wrap:wrap; gap:6px; margin-inline-start:auto; }
   #fav-name { overflow-wrap:anywhere; } #fav-find { flex:1; min-width:110px; } #fav-source, #fav-plugin { margin:10px; }
+  #fav-add { width:min(680px, 94vw); } #fav-add-find { flex:1; min-width:150px; } #fav-add-items { height:min(50vh, 460px); border:1px solid var(--line); border-radius:8px; } #fav-add .fav-row { padding:0 10px; } #fav-add .side { max-width:50%; }
   #fav-ticked { position:sticky; bottom:0; border-bottom:0; border-top:1px solid var(--line); border-radius:0 0 8px 8px; background:color-mix(in srgb, var(--accent) 12%, var(--card)); }  /* sticky: on a phone the pane is taller than the screen */
   .fav-scroll { flex:1; min-height:0; overflow-y:auto; position:relative; }
   .fav-row { display:flex; align-items:center; gap:8px; padding:0 10px 0 0; border-bottom:1px solid var(--line); min-height:38px; cursor:pointer; }
@@ -365,6 +366,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
           <label><input type="checkbox" id="fav-all" onchange="favTickAll(this.checked)" aria-label="All"></label>
           <input type="search" id="fav-find" placeholder="Search in this list" aria-label="Search in this list" oninput="favFind(this.value)">
           <select id="fav-sort" class="fav-own" aria-label="Sort…" onchange="favSort(this.value); this.value = ''"><option value="">Sort…</option><option value="name">From A to Z</option><option value="provider">By provider</option><option value="satellite">By satellite</option></select>
+          <button class="secondary fav-own" id="fav-add-open" onclick="favAddChannels()">Add channels</button>
           <button class="secondary fav-own" onclick="favAddTitle()">Add a title</button>
           <button class="danger fav-own" id="fav-dead" onclick="favRemoveDead()"></button>
           <button class="danger fav-own" id="fav-twice" onclick="favRemoveTwice()"></button>
@@ -390,6 +392,17 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
       <div class="row" id="fav-ask-at-row"><label>Position (empty: at the end) <input type="text" inputmode="numeric" id="fav-ask-at" autocomplete="off" pattern="[0-9]*" size="5"></label></div>
       <div class="row" style="justify-content:flex-end; margin:18px 0 0"><button type="button" class="secondary" onclick="this.closest('dialog').close()">Cancel</button><button id="fav-ask-yes" value="yes"></button></div>
     </form>
+  </dialog>
+
+  <dialog id="fav-add" aria-labelledby="fav-add-title">
+    <h2 id="fav-add-title">Add channels</h2>
+    <p class="hint">The channels found by the receiver's scans. The ticked ones stay ticked while you search for others. They go to the end of the list, or before the first channel ticked in it.</p>
+    <div class="row"><input type="search" id="fav-add-find" placeholder="Name or provider" aria-label="Name or provider" oninput="favAddDraw(true)">
+      <select id="fav-add-satellite" aria-label="Satellite" onchange="favAddDraw(true)"></select>
+      <label><input type="checkbox" id="fav-add-new" onchange="favAddDraw(true)"> In none of my lists</label></div>
+    <div class="row"><label><input type="checkbox" id="fav-add-all" onchange="favAddAll(this.checked)"> <span id="fav-add-seen"></span></label><span class="msg" id="fav-add-count" role="status"></span></div>
+    <div class="fav-scroll" id="fav-add-items"></div>
+    <div class="row" style="justify-content:flex-end; margin:18px 0 0"><button class="secondary" onclick="this.closest('dialog').close()">Cancel</button><button id="fav-add-yes" onclick="favAddTicked()">Add</button></div>
   </dialog>
 
   <dialog id="fav-backups" aria-labelledby="fav-backups-title">
@@ -1065,6 +1078,7 @@ async function favSave() {
     if (!old || old.name !== l.name) out.name = l.name;
     if (l.items && old) used[l.file] = FAV.versions[l.file];
     if (l.items) out.entries = l.items.map(e => {
+      if (e.added) return e.renamed ? { channel: e.id, name: e.name } : { channel: e.id };
       if (!e.from) return e.name;
       used[e.from[0]] = FAV.versions[e.from[0]];
       return e.renamed ? [...e.from, e.name] : e.from;
@@ -1258,6 +1272,73 @@ async function favAddTitle() {
   FAV.ticked = new Set([title]);
   favSet(l.id, { items: [...items.slice(0, at), title, ...items.slice(at)] });
 }
+// ---- adding channels: all those of the receiver, searched here. A list changed on the page counts as it is now, not as saved.
+const ADD = { all: [], seen: [], ticked: new Set(), used: null, here: null, last: null, shown: 0 };
+async function favAddChannels() {
+  const l = favList(FAV.open);
+  if (!favItems(l)) return;
+  let d;
+  favEl('add-open').disabled = true;
+  try { d = await api('lists/channels?kind=' + FAV.kind); } catch (e) { showError(e, 'favourites'); return; } finally { favEl('add-open').disabled = false; }
+  if (favList(FAV.open) !== l) return;  // another list chosen meanwhile
+  const used = new Set(), unread = new Set(), ids = items => items.filter(e => e.id).map(e => e.id);
+  for (const x of FAV.lists) {
+    if (/^userbouquet\.lastscanned\./i.test(x.file || '')) continue;  // the TV's own: each scan fills it
+    if (favItems(x)) for (const id of ids(favItems(x))) used.add(id); else unread.add(x.file);
+  }
+  for (const c of d.channels) if (c.in.some(i => unread.has(d.lists[i]))) used.add(c.id);
+  const order = new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' }), satellites = [...new Set(d.channels.map(c => c.satellite).filter(Boolean))];
+  Object.assign(ADD, { all: d.channels.sort((a, b) => order.compare(a.name, b.name)), used, here: new Set(ids(favItems(l))), last: null });
+  ADD.ticked.clear();
+  favEl('add-find').value = ''; favEl('add-new').checked = false;
+  favEl('add-satellite').replaceChildren(el('option', { value: '' }, T`All satellites`), ...satellites.map(s => el('option', { value: s }, isolate(s))));
+  favEl('add-satellite').hidden = satellites.length < 2;
+  favEl('add').showModal();
+  favAddDraw(true);
+  favEl('add-find').focus();
+}
+function favAddDraw(again) {  // again: another search
+  const box = favEl('add-items'), lower = s => s.toLocaleLowerCase(LOCALE), f = lower(favEl('add-find').value.trim()), satellite = favEl('add-satellite').value, only = favEl('add-new').checked;
+  if (again) {
+    ADD.seen = ADD.all.filter(c => (!satellite || c.satellite === satellite) && (!only || !ADD.used.has(c.id)) && (!f || lower(c.name).includes(f) || lower(c.provider).includes(f)));
+    ADD.shown = FAV_ROWS; ADD.last = null;
+  }
+  const top = again ? 0 : box.scrollTop;
+  box.replaceChildren(...ADD.seen.slice(0, ADD.shown).map(c => el('div', { class: 'fav-row', onclick: e => favAddTick(c, e) },
+    el('input', { type: 'checkbox', 'aria-label': c.name }), el('div', { class: 'name' }, isolate(c.name)),
+    el('div', { class: 'side' }, [ADD.here.has(c.id) ? T`already in this list` : '', c.satellite && isolate(c.satellite), c.provider && isolate(c.provider)].filter(Boolean).join(' · ')))),
+    ...(ADD.seen.length ? [] : [el('p', { class: 'hint', style: 'padding:12px' }, T`Nothing found.`)]));
+  box.scrollTop = top;
+  favAddMarks();
+}
+function favAddMarks() {  // the rows stay, so the keyboard keeps its place
+  favEl('add-items').querySelectorAll('.fav-row').forEach((r, i) => { const on = ADD.ticked.has(ADD.seen[i]); r.classList.toggle('on', on); r.firstChild.checked = on; });
+  favEl('add-seen').textContent = T`All (${fmtNumber(ADD.seen.length)})`;
+  favEl('add-all').checked = ADD.seen.length > 0 && ADD.seen.every(c => ADD.ticked.has(c)); favEl('add-all').disabled = !ADD.seen.length;
+  favEl('add-count').textContent = T`Ticked: ${fmtNumber(ADD.ticked.size)}`;
+  favEl('add-yes').disabled = !ADD.ticked.size;
+}
+function favAddTick(c, event) {
+  const on = !ADD.ticked.has(c), a = ADD.seen.indexOf(ADD.last), b = ADD.seen.indexOf(c);
+  for (const x of event.shiftKey && a >= 0 ? ADD.seen.slice(Math.min(a, b), Math.max(a, b) + 1) : [c]) if (on) ADD.ticked.add(x); else ADD.ticked.delete(x);
+  ADD.last = c;
+  favAddMarks();
+}
+function favAddAll(on) { for (const c of ADD.seen) if (on) ADD.ticked.add(c); else ADD.ticked.delete(c); favAddMarks(); }
+favEl('add-items').addEventListener('scroll', e => {
+  const b = e.target;
+  if (b.scrollTop + b.clientHeight > b.scrollHeight - 400 && ADD.shown < ADD.seen.length) { ADD.shown += FAV_ROWS; favAddDraw(false); }
+});
+function favAddTicked() {
+  const l = favList(FAV.open), items = favItems(l), first = items.findIndex(e => FAV.ticked.has(e)), at = first < 0 ? items.length : first;
+  const put = ADD.all.filter(c => ADD.ticked.has(c)).map(({ id, name, satellite, provider }) => ({ type: 'channel', id, name, satellite, provider, missing: '', added: true }));
+  favEl('add').close();
+  FAV.find = favEl('find').value = ''; FAV.shown = Math.max(FAV.shown, at + put.length); FAV.last = null;
+  FAV.ticked = new Set(put);
+  favSet(l.id, { items: [...items.slice(0, at), ...put, ...items.slice(at)] });
+  favEl('msg').textContent = T`Added to ${l.name}: ${fmtNumber(put.length)}`;
+  favEl('items').querySelector(`[data-i="${at}"]`).scrollIntoView({ block: 'nearest' });
+}
 // The titles stay where they are: the channels are sorted between them
 function favSort(by) {
   const l = favList(FAV.open), order = new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' }), out = [];
@@ -1412,7 +1493,7 @@ async function favBackup() {
     const { lists } = await api('lists/backup?id=' + encodeURIComponent(id));
     if (id !== favEl('backup').value) return;
     box.replaceChildren(el('p', { class: 'hint' }, lists.length ? T`The lists that were different then:` : T`No list was different then; their order may have been.`),
-      ...lists.map(l => el('div', { class: 'row' }, el('span', { style: 'flex:1' }, isolate(l.name), el('span', { class: 'msg' }, ' · ' + T`Channels: ${fmtNumber(l.channels)}` + (l.deleted ? ' · ' + T`deleted since` : ''))),
+      ...lists.map(l => el('div', { class: 'row' }, el('span', { style: 'flex:1' }, isolate(l.name), el('span', { class: 'msg' }, ' · ' + T`Channels: ${fmtNumber(l.channels)}` + (l.deleted ? ' · ' + T`deleted since` : '')), l.plugin ? el('div', { class: 'warn', style: 'font-size:13px' }, T`Managed by ${isolate(l.plugin)}`) : null),
         el('button', { class: 'secondary', onclick: () => favRestore(l) }, T`Bring back`))));
   } catch (e) { box.replaceChildren(el('p', { class: 'hint bad' }, e.message)); }
 }

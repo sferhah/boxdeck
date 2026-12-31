@@ -142,7 +142,7 @@ feature, not that it was tried on this receiver.
 | Find and remove dead channels in favourites lists | ✅ | ❌ |
 | Add an IPTV provider's channels (M3U, Xtream or Stalker portal), kept up to date | ✅ | ❌ |
 | Arrange favourites lists: move, copy, rename, sort, remove, new lists | ✅ with undo, and a backup before each save | ✅ |
-| Add channels to a favourites list from the whole channel list | ❌ not yet | ✅ |
+| Add channels to a favourites list from the whole channel list | ✅ several at once; also only those in none of your lists | ✅ |
 | **Receiver** | | |
 | Switch the softcam, and see which one really runs | ✅ | ❌ |
 | Install and remove plugins | ✅ from the package lists or a file, checked first; backup and restore | ✅ |
@@ -221,7 +221,8 @@ card it was started from, and at the top of the other screens, with a dot on its
    existing channels kept unless asked).
 4. **Favourites lists** (`lists.py`), for TV and radio: the lists on one side, the chosen one's channels on the other. Lists can be
    made, renamed, moved, duplicated, hidden on the TV and deleted; channels moved (dragged by their handle, onto another list too,
-   or to a position), copied, renamed, sorted between the titles and removed, several at once; titles added. Dead channels (on a satellite you
+   or to a position), copied, renamed, sorted between the titles and removed, several at once; titles added. "Add channels" searches all the channels the receiver's scans found, by name, provider or satellite, and can
+   show only those in none of your lists (the TV's own "Last Scanned" doesn't count). Dead channels (on a satellite you
    receive but no longer broadcast) and duplicates are marked, and removed in one click.
    - A list that a plugin writes (Pluto TV's, say) is marked with that plugin's name, since it may come back or be written again. BoxDeck finds
      the start of its file name in the plugin's code: no plugin is named in BoxDeck.
@@ -299,8 +300,9 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST cancel` | Stops the running job, hands the tuner back, restores live TV |
 | `GET lists` | `?kind=tv` or `radio`: the favourites lists in order: file, name, channels, dead ones, hidden, whether an IPTV source writes it; and the `version` of their order |
 | `GET lists/plugins` | The lists a plugin writes: `{"ready":true, "lists":{"userbouquet.x.tv":"The plugin's title"}}`; `ready` is false for the seconds it takes to read the plugins' code |
+| `GET lists/channels` | `?kind=tv` or `radio`: every channel the receiver's scans found: `id`, name, satellite, provider, and `in`, the lists that have it (their places in `lists`) |
 | `GET lists/open` | `?file=userbouquet.x.tv`: its entries in order (type, name, satellite, provider, `missing`: `dead` or `elsewhere`; `id` is the same for the same channel) and its `version` |
-| `POST lists/save` | Every change at once, or none: `{"kind":"tv", "version":"…", "versions":{"userbouquet.x.tv":"…"}, "lists":[{"file":"userbouquet.x.tv", "hidden":false, "name":"New name", "entries":[["userbouquet.x.tv",3], ["userbouquet.y.tv",0,"Renamed"], "A title"]}, {"name":"New list", "entries":[]}], "deleted":[]}`. `lists` holds all of them in their new order; `name` and `entries` only where they change; an entry is a list's file and the place there. 409 if a list changed meanwhile |
+| `POST lists/save` | Every change at once, or none: `{"kind":"tv", "version":"…", "versions":{"userbouquet.x.tv":"…"}, "lists":[{"file":"userbouquet.x.tv", "hidden":false, "name":"New name", "entries":[["userbouquet.x.tv",3], ["userbouquet.y.tv",0,"Renamed"], "A title"]}, {"name":"New list", "entries":[]}], "deleted":[]}`. `lists` holds all of them in their new order; `name` and `entries` only where they change; an entry is a list's file and the place there, or `{"channel":"…"}`, an `id` of `lists/channels`. 409 if a list changed meanwhile |
 | `GET lists/backups` | The backups, the newest first |
 | `GET lists/backup` | `?id=…`: its lists that aren't the same now |
 | `POST lists/restore` | `{"id":"…"}` brings all the lists back, with `"file"` that one alone; a backup is made first |
