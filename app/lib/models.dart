@@ -40,6 +40,15 @@ class ChannelList {
         _numbers = [...?(j['numbers'] as List?)?.whereType<int>()],
         icon = j['icon'] as String? ?? '';
 
+  /// The person's own, kept on this device.
+  ChannelList.favourites(this.id, this.channels)
+      : name = tr('My favourites'),
+        _numbers = const [],
+        icon = star;
+
+  /// The icon of that list: the app's own, no server names it.
+  static const star = 'app:star';
+
   final String id, name;
   final int channels;
 
@@ -98,6 +107,22 @@ class Channel extends Entry {
         kind = j['kind'] as String?,
         logo = j['logo'] as String?,
         super(j['name'] as String? ?? '');
+
+  /// The same at another place of another list; a programme that is over isn't on any more.
+  Channel.at(this.number, Channel c)
+      : ref = c.ref,
+        available = c.available,
+        now = c.now?.end.isAfter(DateTime.now()) ?? false ? c.now : null,
+        icon = c.icon,
+        badge = c.badge,
+        qualities = c.qualities,
+        stream = c.stream,
+        kind = c.kind,
+        logo = c.logo,
+        super(c.name);
+
+  /// What a favourite is shown and opened with before the server is asked.
+  Json get saved => {'ref': ref, 'name': name, 'available': true, 'icon': icon, 'badge': badge, 'qualities': [...qualities], 'stream': stream, 'kind': kind, 'logo': logo};
 
   final String ref;
   final bool available;

@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,7 +67,16 @@ class WatchController extends ChangeNotifier {
   int? _pictures;
   final Stopwatch _sincePicture = Stopwatch();
 
-  List<ChannelList> lists = [];
+  /// The server's, after the person's own favourites once there are some.
+  List<ChannelList> get lists => _lists;
+  List<ChannelList> _lists = [], _servers = [];
+  set lists(List<ChannelList> all) {
+    _servers = all;
+    _listAll();
+  }
+
+  void _listAll() => _lists = [if (_servers.isNotEmpty && _favourites.isNotEmpty) ChannelList.favourites(favourites, _favourites.length), ..._servers];
+
   List<Quality> qualities = [];
   List<Entry> entries = [];
   String list = '', query = '';
@@ -126,7 +136,7 @@ class WatchController extends ChangeNotifier {
       if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = q.first.id;
       final saved = settings.getString(_own('list'));
       if (b.isNotEmpty) {
-        await openList(b.any((x) => x.id == saved) ? saved! : b.first.id);
+        await openList(lists.any((x) => x.id == saved) ? saved! : b.first.id);
       } else {
         loadingList = false;
         _changed();
@@ -194,13 +204,13 @@ class WatchController extends ChangeNotifier {
     forgetNumber();
     _listAgain?.cancel();
     list = file;
-    entries = [];
+    entries = file == favourites ? _numberedFavourites() : [];
     query = '';
     loadingList = true;
     _changed();
     unawaited(settings.setString(_own('list'), file));
     try {
-      final got = await api.channels(file);
+      final got = await _ask(file);
       if (file != list) return; // another list was chosen meanwhile
       entries = got;
       trouble = null;
@@ -225,7 +235,7 @@ class WatchController extends ChangeNotifier {
     final file = list;
     if (file.isEmpty) return;
     try {
-      final got = await api.channels(file);
+      final got = await _ask(file);
       if (file != list || _closed) return;
       final failed = trouble != null;
       entries = got;
@@ -238,6 +248,90 @@ class WatchController extends ChangeNotifier {
     }
   }
 
+  // ---------------------------------------------------------------- the person's own favourites
+
+  /// Their list, beside the server's: none of its lists should be called so.
+  static const favourites = 'app:favourites';
+
+  /// Kept on this device, for this user of this server, in the order they were added; each with the list it was found in.
+  late final List<({Channel channel, String from})> _favourites = _savedFavourites();
+
+  /// The list the channel being watched was chosen in.
+  String _from = '';
+
+  List<({Channel channel, String from})> _savedFavourites() {
+    final all = <({Channel channel, String from})>[];
+    for (final line in settings.getStringList(_own('favourites')) ?? const <String>[]) {
+      try {
+        final j = jsonDecode(line) as Json;
+        all.add((channel: Channel(j), from: j['list'] as String));
+      } on Object catch (e) {
+        trace('a favourite can\'t be read: $e');
+      }
+    }
+    return all;
+  }
+
+  List<String> _written() => [for (final f in _favourites) jsonEncode({...f.channel.saved, 'list': f.from})];
+
+  List<Entry> _numberedFavourites() => [for (final (i, f) in _favourites.indexed) Channel.at(i + 1, f.channel)];
+
+  bool isFavourite(Channel? channel) => channel != null && _favourites.any((f) => f.channel.ref == channel.ref);
+
+  /// Adds the channel to the favourites, at the end, or takes it out; [channel]: of the list shown, else the one being watched.
+  void toggleFavourite([Channel? channel]) {
+    final c = channel ?? current;
+    if (c == null) return;
+    if (isFavourite(c)) {
+      _favourites.removeWhere((f) => f.channel.ref == c.ref);
+    } else {
+      _favourites.add((channel: c, from: channel == null || list == favourites ? _from : list));
+    }
+    unawaited(settings.setStringList(_own('favourites'), _written()));
+    _listAll();
+    if (list == favourites) {
+      entries = _numberedFavourites();
+      if (entries.isEmpty && _servers.isNotEmpty) unawaited(openList(_servers.first.id)); // it is no longer among the lists
+    }
+    _changed();
+  }
+
+  /// The channels of a list. The favourites': what the lists they come from say of them today, since names and addresses change.
+  Future<List<Entry>> _ask(String file) async {
+    if (file != favourites) {
+      final got = await api.channels(file);
+      _learn(file, got);
+      return got;
+    }
+    ApiError? failed;
+    var answered = false;
+    await Future.wait([
+      for (final from in {for (final f in _favourites) if (_servers.any((l) => l.id == f.from)) f.from})
+        () async {
+          try {
+            _learn(from, await api.channels(from));
+            answered = true;
+          } on ApiError catch (e) {
+            if (failed == null || e.needsPerson) failed = e;
+          }
+        }(),
+    ]);
+    if (failed case final e? when e.needsPerson || !answered) throw e;
+    return _numberedFavourites();
+  }
+
+  void _learn(String from, List<Entry> got) {
+    if (_favourites.isEmpty || _closed) return;
+    final before = _written(), found = {for (final c in got.whereType<Channel>()) c.ref: c};
+    for (final (i, f) in _favourites.indexed) {
+      final c = found[f.channel.ref];
+      // another list takes over from one that is gone
+      if (c != null && (f.from == from || !_servers.any((l) => l.id == f.from))) _favourites[i] = (channel: c, from: from);
+    }
+    final after = _written();
+    if (!listEquals(before, after)) unawaited(settings.setStringList(_own('favourites'), after));
+  }
+
   void play(Channel channel) {
     forgetNumber();
     _tune(channel);
@@ -245,6 +339,7 @@ class WatchController extends ChangeNotifier {
 
   void _tune(Channel channel) {
     current = channel;
+    _from = list != favourites ? list : _favourites.where((f) => f.channel.ref == channel.ref).firstOrNull?.from ?? _from;
     trace('play ${channel.name}, ${usedQuality.isEmpty ? 'as it is' : usedQuality}');
     now = channel.now;
     next = null;

@@ -34,6 +34,10 @@ On a phone the lists come from the side (the title above the channels), and Back
 Back returns from it, or its arrow and Esc on a computer. In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back. The screen stays on while a channel plays, and a computer doesn't go to sleep.
 
+**My favourites**, the first list once it has a channel: the star beside the channel's name on a phone; on a computer the star among the controls, B, or the one at
+the end of a line under the mouse; on a television OK held down. Another time takes the channel out. They are kept on the device, for each user of each server, in the order they were
+added, and never sent to the server. Opened, they show what the lists they come from say of them that day (programme, name, address); if the server doesn't answer, what was known before.
+
 On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote.
 It starts in the lists, over the last channel's picture:
 
@@ -41,6 +45,7 @@ It starts in the lists, over the last channel's picture:
 |---|---|---|
 | Up, down | Previous, next channel | Move |
 | OK | Shows the channels | Plays the channel, once more: full screen; opens the list |
+| OK held down | The channel is a favourite, or no longer | The highlighted channel, the same |
 | Left | Shows the channels | From the channels to the lists, then to the settings' button |
 | Right | What is on now | From the lists to the channels; there, plays the channel in full screen |
 | CH+, CH- | Next, previous channel | A page up, down |

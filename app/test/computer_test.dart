@@ -90,6 +90,32 @@ void main() {
     await end(tester);
   }, variant: windows);
 
+  testWidgets('the favourites: B, the star of the controls, and the one of a line under the mouse', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 5));
+    await press(tester, LogicalKeyboardKey.keyB);
+    expect(watch.isFavourite(watch.current), true);
+    final star = find.descendant(of: find.byType(Stage), matching: find.byType(FavouriteButton));
+    expect(tester.widget<AnimatedOpacity>(find.ancestor(of: star, matching: find.byType(AnimatedOpacity)).first).opacity, 1); // it says so
+    await tester.tap(star);
+    await settle(tester);
+    expect((watch.isFavourite(watch.current), lists(tester)), (false, false));
+    await press(tester, LogicalKeyboardKey.enter);
+
+    final line = find.descendant(of: find.byType(ChannelsPanel), matching: find.text('Channel 3')), mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final its = find.descendant(of: find.byType(ChannelsPanel), matching: find.byIcon(Icons.star_border_rounded));
+    expect(its, findsNothing);
+    await mouse.addPointer(location: tester.getCenter(line));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(line) + const Offset(1, 1));
+    await settle(tester);
+    await tester.tap(its);
+    await settle(tester);
+    expect((watch.isFavourite(watch.playable.elementAt(2)), watch.did.length, find.text('My favourites').evaluate().length), (true, 0, 1));
+    await end(tester);
+  }, variant: windows);
+
   testWidgets('the keys: the arrows change the channel without the lists, and move in them', (tester) async {
     await show(tester);
     await press(tester, LogicalKeyboardKey.escape);

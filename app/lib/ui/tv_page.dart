@@ -27,6 +27,7 @@ enum _Column { settings, gear, lists, channels }
 /// The settings are out of the way of who only watches: left of the lists is their button, and OK opens them.
 /// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
 /// Everywhere, play/pause stops the channel and starts it again (Google asks for it); OK does too, once it is paused.
+/// Everywhere, OK held down makes the channel a favourite, or no longer one; so OK alone acts when it is let go.
 /// Everywhere, a channel's number plays it, after a moment or with OK; Back forgets the number.
 class TvPage extends StatefulWidget {
   const TvPage(this.watch, this.place, {super.key, required this.onSwitch});
@@ -61,6 +62,14 @@ class _TvPageState extends State<TvPage> {
   String? _shown;
   Phase? _phase;
 
+  /// OK is down, on a channel: for this long, it is about the favourites.
+  static const _long = Duration(milliseconds: 600);
+  Timer? _held;
+
+  /// What was just done, in place of what OK held down does.
+  String? _done;
+  Timer? _doneGoes;
+
   WatchController get watch => widget.watch;
 
   List<({IconData icon, String Function() text, VoidCallback run})> get _options => [
@@ -83,8 +92,9 @@ class _TvPageState extends State<TvPage> {
   @override
   void dispose() {
     watch.removeListener(_changed);
-    _hide?.cancel();
-    _stay?.cancel();
+    for (final t in [_hide, _stay, _held, _doneGoes]) {
+      t?.cancel();
+    }
     AppWindow.setAwake(false);
     _listScroll.dispose();
     _channelScroll.dispose();
@@ -101,6 +111,7 @@ class _TvPageState extends State<TvPage> {
 
   void _changed() {
     final channel = watch.current?.ref;
+    if (channel != _shown) _done = null;
     // another channel says its name, and once more when its picture comes
     if (channel != _shown || watch.phase == Phase.playing && _phase == Phase.tuning) {
       if (channel != null) _say();
@@ -189,6 +200,7 @@ class _TvPageState extends State<TvPage> {
       if (channels.isEmpty) return;
       final at = channels.indexWhere((c) => c.ref == _channel);
       _channel = channels[moved(at < 0 ? 0 : at, channels.length)].ref;
+      _done = null;
     }
     setState(() {});
     _follow(jump: again);
@@ -248,6 +260,44 @@ class _TvPageState extends State<TvPage> {
     watch.play(channel);
   }
 
+  /// The channel OK is about: the highlighted one, or the one being watched.
+  Channel? get _meant {
+    if (_open == null) return watch.current;
+    final shown = watch.shown, at = _open == _Column.channels ? _at(shown) : -1;
+    return at < 0 ? null : shown[at] as Channel;
+  }
+
+  void _press() {
+    if (_open != null) {
+      _choose();
+    } else if (watch.phase == Phase.failed || watch.phase == Phase.paused) {
+      watch.tryAgain();
+    } else {
+      _show(_Column.channels);
+    }
+  }
+
+  void _favourite() {
+    final channel = _meant;
+    if (channel == null) return;
+    if (_open != null && watch.list == WatchController.favourites) {
+      // it goes from this list: the remote is then on the next one, or on the one before
+      final all = watch.shown.whereType<Channel>().toList(), at = all.indexWhere((c) => c.ref == channel.ref);
+      _channel = (at + 1 < all.length ? all[at + 1] : at > 0 ? all[at - 1] : channel).ref;
+    } else if (_open != null) {
+      _channel = channel.ref;
+    }
+    _open == null ? watch.toggleFavourite() : watch.toggleFavourite(channel);
+    _doneGoes?.cancel();
+    _doneGoes = Timer(const Duration(seconds: 4), () => setState(() => _done = null));
+    setState(() {
+      _done = watch.isFavourite(channel) ? tr('Added to My favourites') : tr('Removed from My favourites');
+      _line = watch.lists.indexWhere((b) => b.id == watch.list).clamp(0, 1 << 30); // their list may have come, or gone
+      if (_open == null) _say();
+    });
+    _follow();
+  }
+
   /// The quality goes away with the channel that had it.
   int get _chosenOption => _option.clamp(0, _options.length - 1);
 
@@ -256,8 +306,14 @@ class _TvPageState extends State<TvPage> {
   static final _media = {LogicalKeyboardKey.mediaPlayPause, LogicalKeyboardKey.mediaPlay, LogicalKeyboardKey.mediaPause, LogicalKeyboardKey.mediaStop};
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
-    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e is KeyUpEvent) {
+      if (!_ok.contains(e.logicalKey) || !(_held?.isActive ?? false)) return KeyEventResult.ignored;
+      _held!.cancel();
+      _press();
+      return KeyEventResult.handled;
+    }
     final key = e.logicalKey, again = e is KeyRepeatEvent;
+    if (!again) _held?.cancel(); // another key meanwhile
     if (key == LogicalKeyboardKey.goBack) return KeyEventResult.ignored; // comes by PopScope
     if (_leaving) setState(_stop); // another key: staying
     if (digitOf(e) case final digit?) {
@@ -268,13 +324,7 @@ class _TvPageState extends State<TvPage> {
       if (!again) _back(); // with a keyboard
     } else if (_ok.contains(key)) {
       if (again) return KeyEventResult.handled; // held down since the screen before
-      if (_open != null) {
-        _choose();
-      } else if (watch.phase == Phase.failed || watch.phase == Phase.paused) {
-        watch.tryAgain();
-      } else {
-        _show(_Column.channels);
-      }
+      _meant == null ? _press() : _held = Timer(_long, _favourite);
     } else if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
       final step = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
       _open == null ? watch.zap(step) : _move(step, again: again);
@@ -368,10 +418,27 @@ class _TvPageState extends State<TvPage> {
             padding: _edge.copyWith(top: 70),
             decoration: const BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
-            child: NowPlaying(watch, big: true),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(child: NowPlaying(watch, big: true)),
+              const SizedBox(width: 24),
+              _hint(watch.current),
+            ]),
           ),
         ),
       );
+
+  /// What OK held down does, or has just done.
+  Widget _hint(Channel? channel) {
+    final starred = watch.isFavourite(channel);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(starred ? Icons.star_rounded : Icons.star_border_rounded, size: 17, color: starred ? favouriteColor : Look.muted),
+      const SizedBox(width: 7),
+      Flexible(
+        child: Line(_done ?? (starred ? tr('Hold OK: remove from favourites') : tr('Hold OK: add to favourites')),
+            style: TextStyle(fontSize: 13, color: _done == null ? const Color(0xFFAAB2BF) : Look.ink, fontWeight: _done == null ? FontWeight.w400 : FontWeight.w600)),
+      ),
+    ]);
+  }
 
   Widget _panel() => AnimatedPositionedDirectional(
         duration: const Duration(milliseconds: 160),
@@ -474,7 +541,7 @@ class _TvPageState extends State<TvPage> {
                     : Text(watch.trouble ?? tr('No channel of this list can be received'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: Look.muted)))
             : ListView.builder(
                 controller: _channelScroll,
-                padding: const EdgeInsets.only(bottom: 24),
+                padding: EdgeInsets.zero,
                 itemCount: shown.length,
                 itemExtentBuilder: (i, _) => i >= shown.length ? null : _height(shown[i]),
                 itemBuilder: (_, i) => switch (shown[i]) {
@@ -490,6 +557,11 @@ class _TvPageState extends State<TvPage> {
                 },
               ),
       ),
+      if (at >= 0)
+        Visibility.maintain( // the channels don't move when the remote goes to the lists
+          visible: _open == _Column.channels,
+          child: Padding(padding: const EdgeInsets.fromLTRB(10, 9, 10, 20), child: _hint(shown[at] as Channel)),
+        ),
     ]);
   }
 
@@ -506,6 +578,7 @@ class _TvPageState extends State<TvPage> {
             Row(children: [
               Expanded(child: Line(c.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600))),
               if (c.badge case final badge? when c.icon != listIcon) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SourceBadge(badge, c.icon)),
+              if (watch.isFavourite(c)) const FavouriteMark(size: 17),
             ]),
             if (c.now case final now?) ...[
               Line(now.title, style: TextStyle(fontSize: 12.5, color: chosen ? const Color(0xFFD6E2F7) : const Color(0xFFAAB2BF))),

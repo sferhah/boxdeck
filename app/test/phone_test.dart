@@ -69,6 +69,18 @@ void main() {
     await tester.pump(watch.unanswered);
   }, variant: android);
 
+  testWidgets('the star beside the channel: a favourite, marked in the list', (tester) async {
+    final watch = await show(tester, const Size(360, 640));
+    await tester.tap(find.byIcon(Icons.star_border_rounded));
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: WatchPage(watch, Place(watch.api.base, ''), onSwitch: () {})));
+    await tester.pump();
+    expect((watch.isFavourite(watch.current), watch.lists.first.title), (true, 'My favourites'));
+    expect(find.byType(FavouriteMark), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    watch.leave();
+    await tester.pump(watch.unanswered);
+  }, variant: android);
+
   testWidgets('Privacy, under the lists: the browser, or the address where there is none', (tester) async {
     final watch = await show(tester, const Size(360, 640)), before = AppWindow.browse, asked = <String>[];
     addTearDown(() => AppWindow.browse = before);

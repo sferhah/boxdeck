@@ -35,6 +35,7 @@ class Server {
   final asked = <String>[];
   bool empty = false; // no list at all
   bool broken = false; // an error instead of the channels
+  String two = 'Two'; // the second channel's name
   Uri get base => Uri.parse('http://127.0.0.1:${server.port}/');
 
   Future<void> start() async {
@@ -55,7 +56,7 @@ class Server {
               {'type': 'section', 'name': '-- Empty --'},
               {'type': 'section', 'name': '-- All --'},
               {'type': 'channel', 'ref': '1:0:19:1:2:3:4:0:0:0:', 'name': 'One', 'available': true, 'number': 1, 'stream': 'stream?ref=one', 'kind': 'ts', 'qualities': ['raw', 'hd']},
-              {'type': 'channel', 'ref': '1:0:1:2:2:3:4:0:0:0:', 'name': 'Two', 'available': true, 'number': 2, 'stream': 'stream?ref=two', 'kind': 'ts', 'qualities': ['raw', 'hd']},
+              {'type': 'channel', 'ref': '1:0:1:2:2:3:4:0:0:0:', 'name': two, 'available': true, 'number': 2, 'stream': 'stream?ref=two', 'kind': 'ts', 'qualities': ['raw', 'hd']},
               {'type': 'channel', 'ref': '1:0:1:3:2:3:4:0:0:0:', 'name': 'Gone', 'available': false},
             ]
           },
@@ -558,6 +559,79 @@ void main() {
       watch.tryAgain();
       await until(() => watch.phase == Phase.playing && box.streams == 2);
       expect(watch.current!.name, 'One');
+    });
+
+    group('the favourites', () {
+      const mine = WatchController.favourites;
+      List<String> ids() => [for (final l in watch.lists) l.id];
+      Future<WatchController> again() async { // the app is opened again
+        final other = WatchController(BoxDeckApi(box.base), FakeEngine(), watch.settings, unanswered: const Duration(milliseconds: 200));
+        addTearDown(other.dispose);
+        await other.start();
+        return other;
+      }
+
+      test('their list comes first with the first one, in the order they were added, and goes with the last', () async {
+        box.stream = send;
+        await watch.start();
+        expect(ids(), ['a.tv']);
+        watch.toggleFavourite(channel('Two'));
+        watch.play(channel('One'));
+        watch.toggleFavourite(); // the one being watched
+        expect((ids().join(' '), watch.lists.first.channels, watch.isFavourite(channel('One'))), ('$mine a.tv', 2, true));
+        await watch.openList(mine);
+        expect(watch.shown.map((e) => '${(e as Channel).number} ${e.name}'), ['1 Two', '2 One']);
+        watch.type('1');
+        await watch.goToNumber();
+        expect(watch.current?.name, 'Two');
+        await until(() => watch.phase == Phase.playing);
+        watch.toggleFavourite(channel('Two'));
+        expect(watch.shown.map((e) => '${(e as Channel).number} ${e.name}'), ['1 One']);
+        expect(watch.phase, Phase.playing); // still watched
+        watch.toggleFavourite(channel('One'));
+        await until(() => !watch.loadingList);
+        expect((ids().join(' '), watch.list, watch.playable.length), ('a.tv', 'a.tv', 2));
+      });
+
+      test('kept on the device: there again, with what the server says of them by then', () async {
+        await watch.start();
+        watch.toggleFavourite(channel('Two'));
+        await watch.openList(mine);
+        box.two = 'Two HD';
+        final other = await again();
+        expect((other.list, other.playable.single.name, other.playable.single.stream), (mine, 'Two HD', 'stream?ref=two'));
+        expect(watch.settings.getStringList('favourites')!.single, contains('Two HD'));
+      });
+
+      test('the server does not give its channels: they are there all the same, and asked for again', () async {
+        await watch.start();
+        watch.toggleFavourite(channel('Two'));
+        await watch.openList(mine);
+        box
+          ..broken = true
+          ..two = 'New';
+        final other = await again();
+        expect((other.playable.single.name, other.trouble != null), ('Two', true));
+        box.broken = false;
+        await until(() => other.playable.single.name == 'New' && other.trouble == null);
+      });
+
+      test('the list one came from is gone: it stays, and the list that has it now takes over', () async {
+        await watch.settings.setStringList('favourites', ['not one', '{"ref": "1:0:1:2:2:3:4:0:0:0:", "name": "Old", "stream": "x", "list": "gone.tv"}']);
+        await watch.start();
+        expect(watch.settings.getStringList('favourites')!.single, allOf(contains('"Two"'), contains('a.tv')));
+        await watch.openList(mine);
+        expect(watch.playable.single.stream, 'stream?ref=two');
+      });
+
+      test('each user has their own', () async {
+        final kids = WatchController(BoxDeckApi(box.base), FakeEngine(), watch.settings, place: 'kids');
+        addTearDown(kids.dispose);
+        await kids.start();
+        kids.toggleFavourite(kids.playable.first);
+        await watch.start();
+        expect((ids().join(), kids.lists.length), ('a.tv', 2));
+      });
     });
 
     test('a refused channel says why, and is not tried for ever', () async {

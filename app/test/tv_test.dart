@@ -193,6 +193,51 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('OK held down: a favourite, or no longer; let go before, it is OK alone', (tester) async {
+    Future<void> hold(int ms) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      await tester.pump(Duration(milliseconds: ms ~/ 2));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+      await tester.pump(Duration(milliseconds: ms ~/ 2));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await show(tester);
+    await hold(800); // full screen: the one being watched
+    expect((watch.isFavourite(watch.current), open(tester)), (true, false));
+    expect(find.text('Added to My favourites'), findsWidgets);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(find.text('Added to My favourites'), findsNothing);
+    await hold(300);
+    expect((open(tester), watch.isFavourite(watch.current)), (true, true));
+    expect(find.text('Hold OK: remove from favourites'), findsWidgets);
+    await press(tester, LogicalKeyboardKey.arrowDown); // in the lists: the highlighted one
+    await hold(800);
+    expect((watch.isFavourite(watch.playable.elementAt(1)), watch.did.join(), find.text('My favourites').evaluate().length), (true, '', 1));
+    await press(tester, LogicalKeyboardKey.arrowLeft); // still on the list that is shown
+    expect(tester.widget<Visibility>(find.ancestor(of: find.text('Added to My favourites').last, matching: find.byType(Visibility)).first).visible, false);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await hold(800); // on a list, there is nothing to hold it for
+    expect(watch.did, ['open b.tv']);
+    await end(tester);
+  });
+
+  testWidgets('OK was already down on the screen before: nothing happens when it is let go', (tester) async {
+    await show(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await show(tester, full: false);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect((watch.did.length, open(tester), watch.isFavourite(watch.current)), (0, true, false));
+    await end(tester);
+  });
+
   testWidgets('up from the first channel is the last one', (tester) async {
     await show(tester);
     await press(tester, LogicalKeyboardKey.select);

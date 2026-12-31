@@ -141,6 +141,7 @@ class _WatchPageState extends State<WatchPage> {
     if (control || command) return _did(_find);
     if (key == LogicalKeyboardKey.keyF) return _did(() => _setFull(!_full));
     if (key == LogicalKeyboardKey.keyM) return _did(watch.toggleMute);
+    if (key == LogicalKeyboardKey.keyB) return e is KeyRepeatEvent ? true : _did(watch.toggleFavourite);
     if (key == LogicalKeyboardKey.add || key == LogicalKeyboardKey.numpadAdd) return _did(() => watch.setVolume(watch.volume + .05));
     if (key == LogicalKeyboardKey.minus || key == LogicalKeyboardKey.numpadSubtract) return _did(() => watch.setVolume(watch.volume - .05));
     return false;
@@ -245,7 +246,7 @@ class _WatchPageState extends State<WatchPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              NowPlaying(watch, small: true),
+              Row(children: [Expanded(child: NowPlaying(watch, small: true)), FavouriteButton(watch)]),
               if (watch.choosesQuality) ...[const SizedBox(height: 8), _Qualities(watch)],
             ]),
           ),
@@ -267,9 +268,9 @@ class _WatchPageState extends State<WatchPage> {
               child: LayoutBuilder(builder: (_, size) {
                 final choice = watch.choosesQuality ? _Qualities(watch) : null;
                 if (size.maxWidth >= 560 || choice == null) {
-                  return Row(children: [Expanded(child: NowPlaying(watch)), if (choice != null) ...[const SizedBox(width: 20), choice]]);
+                  return Row(children: [Expanded(child: NowPlaying(watch)), const SizedBox(width: 8), FavouriteButton(watch), if (choice != null) ...[const SizedBox(width: 20), choice]]);
                 }
-                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [NowPlaying(watch), const SizedBox(height: 12), choice]);
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Expanded(child: NowPlaying(watch)), FavouriteButton(watch)]), const SizedBox(height: 12), choice]);
               }),
             ),
           if (watch.showLog) LogPanel(watch),

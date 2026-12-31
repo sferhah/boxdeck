@@ -319,7 +319,7 @@ class ChannelsPanelState extends State<ChannelsPanel> {
   }
 }
 
-class _ChannelRow extends StatelessWidget {
+class _ChannelRow extends StatefulWidget {
   const _ChannelRow(this.watch, this.channel, this.time, {required this.listIcon, required this.onFull, required this.focus});
   final FocusNode focus;
 
@@ -331,7 +331,34 @@ class _ChannelRow extends StatelessWidget {
   final DateTime time;
 
   @override
+  State<_ChannelRow> createState() => _ChannelRowState();
+}
+
+class _ChannelRowState extends State<_ChannelRow> {
+  bool _mouse = false;
+
+  /// With a mouse, a button: on each line it is over, and on the favourites. A finger would press it while scrolling.
+  Widget? _star() {
+    final on = widget.watch.isFavourite(widget.channel);
+    if (touch) return on ? const FavouriteMark() : null;
+    if (!on && !_mouse) return null;
+    return ExcludeFocus( // the arrows go from channel to channel
+      child: SizedBox.square(
+        dimension: 32,
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          onPressed: () => widget.watch.toggleFavourite(widget.channel),
+          tooltip: on ? tr('Remove from My favourites') : tr('Add to My favourites'),
+          color: on ? favouriteColor : Look.muted,
+          icon: Icon(on ? Icons.star_rounded : Icons.star_border_rounded, size: 18),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _ChannelRow(:watch, :channel, :time, :listIcon, :onFull, :focus) = widget;
     final chosen = channel.ref == watch.current?.ref, now = channel.now;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
@@ -340,6 +367,7 @@ class _ChannelRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           focusNode: focus,
+          onHover: (on) => setState(() => _mouse = on),
           borderRadius: BorderRadius.circular(10),
           focusColor: chosen ? const Color(0x1AFFFFFF) : null, // still blue
           // the channel being watched: full screen; one that failed is tried again
@@ -370,6 +398,7 @@ class _ChannelRow extends StatelessWidget {
                   ],
                 ]),
               ),
+              ?_star(),
             ]),
           ),
         ),

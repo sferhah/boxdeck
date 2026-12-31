@@ -16,7 +16,7 @@ small one to read or to try an app with. Its part of the API is `api/session`, `
 - Each request has an `Accept-Language` header, the languages of the person watching (`fr-FR, ar;q=0.9`): the sentences for
   people (errors) should be in the first one that the server has.
 - A `ref` (a channel) and an `id` (a list) are any text the server likes. An app gives them back as they are, URL-encoded, and
-  remembers them: they should stay the same from one day to the next. It doesn't look inside: where a channel comes from is the
+  remembers them, for the last channel and the person's favourites: they should stay the same from one day to the next. It doesn't look inside: where a channel comes from is the
   server's business, which says what to show and what to open.
 
 ## The smallest server

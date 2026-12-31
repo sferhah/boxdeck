@@ -2,7 +2,7 @@
 
 BoxDeck TV collects no data for its author. It has no ads, no tracking and no statistics.
 
-- **What it keeps on your device:** the addresses of your servers, user names, your last channel and settings, a technical
+- **What it keeps on your device:** the addresses of your servers, user names, your last channel, favourites and settings, a technical
   log, and the logins your servers give it, encrypted by the system. The password itself is never kept.
 - **What it sends:** your user name, password, device languages and the channels you ask for, only to the server you choose.
   That server may keep its own records, and may give addresses of channel logos on other sites, which the app then loads.

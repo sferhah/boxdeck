@@ -36,6 +36,7 @@ class _StageState extends State<Stage> {
   bool _controls = false;
   Timer? _hide;
   String? _channel;
+  bool _starred = false;
 
   WatchController get watch => widget.watch;
 
@@ -81,6 +82,11 @@ class _StageState extends State<Stage> {
         if (mounted) _show(const Duration(seconds: 4));
       });
     }
+    final starred = watch.isFavourite(watch.current);
+    if (widget.alone && _channel == watch.current?.ref && starred != _starred) { // with the key: the star says so
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _show() : null);
+    }
+    _starred = starred;
     _channel = watch.current?.ref;
   }
 
@@ -160,6 +166,7 @@ class _StageState extends State<Stage> {
       );
 
   List<Widget> _buttons() => [
+          if (widget.alone && watch.current != null) FavouriteButton(watch),
           if (widget.onLists != null)
             IconButton(onPressed: widget.onLists, tooltip: widget.over == 0 ? tr('Channels (←)') : tr('Hide the channels (Esc)'), icon: const Icon(Icons.menu_rounded)),
           IconButton(onPressed: () => watch.zap(-1), tooltip: tr('Previous channel (Page Up)'), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
@@ -197,6 +204,22 @@ class _StageState extends State<Stage> {
               tooltip: widget.full ? tr('Leave full screen (Esc)') : tr('Full screen (F)'),
               icon: Icon(widget.full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded)),
         ];
+}
+
+/// The star of the channel being watched.
+class FavouriteButton extends StatelessWidget {
+  const FavouriteButton(this.watch, {super.key});
+  final WatchController watch;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = watch.isFavourite(watch.current);
+    return IconButton(
+        onPressed: watch.toggleFavourite,
+        tooltip: on ? tr('Remove from My favourites (B)') : tr('Add to My favourites (B)'),
+        color: on ? favouriteColor : null,
+        icon: Icon(on ? Icons.star_rounded : Icons.star_border_rounded));
+  }
 }
 
 /// Over the picture: tuning, reconnecting, or why it doesn't play.

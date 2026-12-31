@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../i18n.dart';
+import '../models.dart';
 import '../trace.dart' show appVersion;
 
 /// The page's colours (web/watch.html), a little deeper so the picture stands out.
@@ -85,8 +86,20 @@ class VersionLine extends StatelessWidget {
       'antenna' => (icon: Icons.settings_input_antenna_rounded, color: null),
       'radio' => (icon: Icons.radio_rounded, color: null),
       'web' => (icon: Icons.public_rounded, color: Look.web),
+      ChannelList.star => (icon: Icons.star_rounded, color: favouriteColor),
       _ => (icon: Icons.tv_rounded, color: null), // not said, or newer than this app
     };
+
+const favouriteColor = Color(0xFFF2C14E);
+
+/// On a channel that is among the favourites.
+class FavouriteMark extends StatelessWidget {
+  const FavouriteMark({super.key, this.size = 16});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: Icon(Icons.star_rounded, size: size, color: favouriteColor));
+}
 
 /// Where a channel comes from, in the server's words: "IPTV", a satellite's position.
 class SourceBadge extends StatelessWidget {
