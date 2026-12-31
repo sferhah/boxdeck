@@ -1111,7 +1111,7 @@ function favDrawLists() {
     const items = favItems(l), channels = items ? items.filter(favCounts).length : l.channels, dead = items ? items.filter(e => e.missing === 'dead').length : l.dead;
     return el('div', { class: 'fav-row' + (l.id === FAV.open ? ' on' : '') + (l.hidden ? ' hid' : ''), 'data-i': i, onclick: () => favOpen(l.id) },
       favGrip(e => favDrag(e, 'lists', i)), el('div', { class: 'name' }, el('button', {}, isolate(l.name)),
-        l.hidden || l.source || FAV.plugins[l.file] ? el('div', { class: 'side', style: 'text-align:start' }, [l.source ? T`IPTV source` : FAV.plugins[l.file] ? el('span', { class: 'warn' }, T`Managed by ${isolate(FAV.plugins[l.file])}`) : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).flatMap((s, i) => i ? [' · ', s] : [s])) : null),
+        l.hidden || l.source || FAV.plugins[l.file] ? el('div', { class: 'side', style: 'text-align:start' }, [l.source || FAV.plugins[l.file] ? el('span', { class: 'warn' }, T`Managed by ${isolate(l.source ? 'BoxDeck' : FAV.plugins[l.file])}`) : '', l.source ? T`IPTV source` : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).flatMap((s, i) => i ? [' · ', s] : [s])) : null),
       el('div', { class: 'side' }, fmtNumber(channels), dead ? el('div', { class: 'warn' }, T`${fmtNumber(dead)} dead`) : null));
   }));
   box.scrollTop = top;
