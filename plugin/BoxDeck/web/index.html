@@ -153,7 +153,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:160px; }
   .bar > div { height:100%; background:var(--accent); width:0; transition:width .4s; }
   .msg { color:var(--muted); font-size:14px; min-height:1.4em; }
-  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .ok { color:var(--ok); } .warn, .hint.warn { color:var(--warn); } .bad { color:var(--bad); }
   .tag { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; border:1px solid var(--line); color:var(--muted); }
   details summary { cursor:pointer; color:var(--accent); }
   pre { background:var(--bg); padding:10px; border-radius:6px; max-height:220px; overflow:auto; font-size:12.5px; margin:8px 0 0; white-space:pre-wrap; }
@@ -360,7 +360,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
           <button class="secondary fav-own" onclick="favRenameList()">Rename</button><button class="secondary" onclick="favDuplicate()">Duplicate</button><button class="secondary" id="fav-hide" onclick="favHide()"></button><button class="danger fav-own" onclick="favDeleteList()">Delete</button></span>
         </div>
         <p class="hint" id="fav-source" hidden>This list comes from an IPTV source, which writes it again every day. You can place it, hide it and copy its channels to your lists. Its categories are chosen on the IPTV sources screen.</p>
-        <p class="hint" id="fav-plugin" hidden></p>
+        <p class="hint warn" id="fav-plugin" hidden></p>
         <div class="fav-tools" id="fav-item-tools">
           <label><input type="checkbox" id="fav-all" onchange="favTickAll(this.checked)" aria-label="All"></label>
           <input type="search" id="fav-find" placeholder="Search in this list" aria-label="Search in this list" oninput="favFind(this.value)">
@@ -1110,7 +1110,7 @@ function favDrawLists() {
     const items = favItems(l), channels = items ? items.filter(favCounts).length : l.channels, dead = items ? items.filter(e => e.missing === 'dead').length : l.dead;
     return el('div', { class: 'fav-row' + (l.id === FAV.open ? ' on' : '') + (l.hidden ? ' hid' : ''), 'data-i': i, onclick: () => favOpen(l.id) },
       favGrip(e => favDrag(e, 'lists', i)), el('div', { class: 'name' }, el('button', {}, isolate(l.name)),
-        l.hidden || l.source || FAV.plugins[l.file] ? el('div', { class: 'side', style: 'text-align:start' }, [l.source ? T`IPTV source` : FAV.plugins[l.file] ? T`Managed by ${isolate(FAV.plugins[l.file])}` : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).join(' · ')) : null),
+        l.hidden || l.source || FAV.plugins[l.file] ? el('div', { class: 'side', style: 'text-align:start' }, [l.source ? T`IPTV source` : FAV.plugins[l.file] ? el('span', { class: 'warn' }, T`Managed by ${isolate(FAV.plugins[l.file])}`) : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).flatMap((s, i) => i ? [' · ', s] : [s])) : null),
       el('div', { class: 'side' }, fmtNumber(channels), dead ? el('div', { class: 'warn' }, T`${fmtNumber(dead)} dead`) : null));
   }));
   box.scrollTop = top;
