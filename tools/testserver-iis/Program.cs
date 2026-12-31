@@ -86,6 +86,7 @@ sealed class Server
     static readonly Dictionary<string, Channel> Channels = Lists.SelectMany(l => l.Channels).ToDictionary(c => c.Ref);
 
     readonly string _password;
+    readonly string? _id;
     readonly Dictionary<string, string> _users;
     readonly string[] _can;
     readonly Logins _logins = new();
@@ -97,6 +98,7 @@ sealed class Server
     {
         var settings = configuration.GetSection("TestServer");
         _password = settings["Password"] ?? "";
+        _id = settings["Id"];
         _users = settings.GetSection("Users").GetChildren().ToDictionary(u => u.Key, u => u.Value ?? "");
         var without = (settings["Without"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (without.Except(Capabilities).Any())
@@ -254,7 +256,7 @@ sealed class Server
             var viewer = (context.Request.Cookies[Cookie] ?? "").StartsWith("user-");
             var session = new JsonObject
             {
-                ["logged_in"] = token != "", ["login_needed"] = LoginNeeded || viewer, ["api_version"] = ApiVersion, ["api_version_min"] = ApiVersionMin,
+                ["logged_in"] = token != "", ["login_needed"] = LoginNeeded || viewer, ["id"] = _id, ["api_version"] = ApiVersion, ["api_version_min"] = ApiVersionMin,
                 ["capabilities"] = new JsonArray([.. _can.Where(c => c != "log" || !viewer).Select(c => JsonValue.Create(c))]),
             };
             if (viewer)

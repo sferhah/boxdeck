@@ -30,11 +30,15 @@ small one to read or to try an app with. Its part of the API is `api/session`, `
 Always answered, without a login. It is also how the app recognises a server: `login_needed` must be there.
 
 ```json
-{"logged_in": false, "login_needed": false, "api_version": 2, "api_version_min": 2, "capabilities": ["epg", "logos"]}
+{"logged_in": false, "login_needed": false, "id": "0f8c1d5e7a2b4936c1e0d7f45a9b3c28", "api_version": 2, "api_version_min": 2, "capabilities": ["epg", "logos"]}
 ```
 
 - `login_needed`: this client must log in first.
 - `user`: the name of who is logged in, for a user who only watches (below).
+- `id` (*optional*): a number of the server's own, any text without a space: the same at each of its addresses and from one start to the next, and no other
+  server's. The app shows the addresses that give the same one as one server, and uses the home network's when it answers and has a login (or asks for none). Without it (or `null`),
+  each address is a server of its own. Anyone can read it and give it as theirs, so it proves nothing: the app keeps a login for each address, and never sends it to
+  another one. It should be random, and say nothing of the server. A server that can't keep one gives none.
 - `api_version`: the version of this protocol that the server speaks. It goes up when what is described here changes in a way that an
   app or a server must know. Version 2 put the lists, channels, programmes and qualities under `api/watch/`. BoxDeck 1.6.0 speaks
   version 1, and 1.3.2 and older don't give any: the app says that they must be updated.

@@ -46,6 +46,7 @@ In `TestServer`, in `appsettings.Production.json`:
 |---|---|
 | `Users` | `{"name": "password"}`: they are shown the first list only, the channels that work |
 | `Password` | Opens everything, the channels that fail too |
+| `Id` | Its number, the same at each of its addresses ([docs/PROTOCOL.md](../../docs/PROTOCOL.md)). None: each address is a server of its own |
 | `Without` | What it can't do, such as `"epg,transcoding"` |
 | `Tries` | Passwords a visitor may try in 15 minutes (10); a right one starts the count again |
 | `Streams`, `StreamsEach` | Streams at once, for all (30) and for one visitor (6) |

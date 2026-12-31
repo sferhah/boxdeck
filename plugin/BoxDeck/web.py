@@ -6,12 +6,13 @@ port isn't open (OpenWebif gives plugins a folder of their own)."""
 from __future__ import annotations
 import json
 import os
+import secrets
 import traceback
 from typing import Any
 
 from twisted.web import resource, server
 
-from . import i18n
+from . import core, i18n
 from .core import VERSION, Busy, Controller, Json, PLUGIN_DIR, box_name, get_controller, log
 
 WEB_DIR = os.path.join(PLUGIN_DIR, "web")
@@ -30,6 +31,37 @@ API_VERSION = 2
 API_VERSION_MIN = 2
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
+
+
+_ids: dict[str, str] = {}  # {file: the number in it}
+
+
+def server_id() -> str | None:
+    """A number of this receiver's own, made once: the app knows by it that two addresses lead to the same one. It is
+    random, says nothing of the receiver, and opens nothing. None if it can't be kept: another one at each start would mislead."""
+    path = os.path.join(core.E2DIR, "boxdeck-id")
+    if path not in _ids:
+        try:
+            with open(path, encoding="ascii", errors="replace") as f:
+                kept = f.read().strip()
+        except FileNotFoundError:
+            kept = ""
+        except OSError as e:
+            log("the receiver's number can't be read: %s" % e)
+            return None
+        if len(kept) != 32 or not kept.isalnum():
+            kept = secrets.token_hex(16)
+            try:
+                with open(path + ".tmp", "w", encoding="ascii") as f:
+                    f.write(kept)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(path + ".tmp", path)
+            except OSError as e:
+                log("the receiver's number can't be kept: %s" % e)
+                return None
+        _ids[path] = kept
+    return _ids[path]
 
 
 def _json(request: Request, code: int, obj: object) -> bytes:
@@ -103,12 +135,12 @@ class Api(resource.Resource):
             if viewers.is_viewer(request) and route in (("GET", "session"), ("POST", "logout")):
                 if method == "POST":
                     return viewers.logout(request)
-                return dict(viewers.session(request), api_version=API_VERSION, api_version_min=API_VERSION_MIN,
+                return dict(viewers.session(request), id=server_id(), api_version=API_VERSION, api_version_min=API_VERSION_MIN,
                             capabilities=[c for c in CAPABILITIES if c != "log"])  # root's only
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
             if route == ("GET", "session"):  # for the login page: already logged in, or no need?
-                return {"logged_in": auth.logged_in(request), "login_needed": auth.login_needed(request),
+                return {"logged_in": auth.logged_in(request), "login_needed": auth.login_needed(request), "id": server_id(),
                         "api_version": API_VERSION, "api_version_min": API_VERSION_MIN, "capabilities": list(CAPABILITIES)}
             if route == ("POST", "logout"):
                 return auth.logout(request)

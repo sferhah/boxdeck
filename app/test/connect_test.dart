@@ -44,11 +44,15 @@ class _Logins extends Logins {
   _Logins(super.settings, {this.open = false});
   final bool open;
   String? saved;
+  Place? savedAt;
 
   @override
   BoxDeckApi api(Place place) => open ? _OpenApi(place.base) : _Api(place.base, user: place.user, token: saved, trusted: certificate(place.base));
   @override
-  Future<void> save(Place place, String token) async => saved = token;
+  Future<void> save(Place place, String token) async {
+    saved = token;
+    savedAt = place;
+  }
 }
 
 /// The address, then Next.
@@ -223,6 +227,38 @@ void main() {
     await tester.tap(find.byTooltip('Hide the password'));
     await tester.pump();
     expect(hidden(), true);
+  });
+
+  testWidgets('another address of a known server is a line until somebody got in there, then part of the server', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'places': ['https://tv.example:8443 kids'],
+      'id https://tv.example:8443': 'one',
+      'certificate https://tv.example:8443': 'AA:BB',
+      'certificate http://192.168.1.20:8099': 'AA:BB',
+    });
+    final logins = _Logins(await SharedPreferences.getInstance()), home = Uri.parse('http://192.168.1.20:8099/'), entered = <Place>[];
+    Widget page() => MaterialApp(
+        home: ConnectPage(logins, key: UniqueKey(), onConnected: entered.add, find: (found, {required stop, known = const []}) async {
+      found(home, 'one');
+      found(Uri.parse('http://192.168.1.21:8099/'), 'one'); // the same, by another cable
+    }));
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    await press(tester, 'Change');
+    expect([for (final t in ['tv.example', 'kids', 'Found on this network · tv.example', '192.168.1.20', '192.168.1.21']) find.text(t).evaluate().length], [1, 1, 1, 1, 0]);
+    await press(tester, '192.168.1.20');
+    expect((step(tester), find.text('192.168.1.20').evaluate().length, find.text('kids').evaluate().length), ('users', 1, 1)); // the server's users
+    await press(tester, 'kids');
+    expect((step(tester), entered.length, logins.addressesOf(logins.servers.single).length), ('login', 0, 1)); // the password once, for this address
+    await tester.enterText(find.byType(TextField).last, 'right');
+    await press(tester, 'Connect');
+    expect((entered.single, logins.savedAt), (Place(parseAddress('tv.example')!, 'kids'), Place(home, 'kids')));
+    expect(logins.addressesOf(logins.servers.single), [parseAddress('tv.example'), home]);
+
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    await press(tester, 'Change');
+    expect([for (final t in ['tv.example', '192.168.1.20 · kids', '192.168.1.20']) find.text(t).evaluate().length], [1, 1, 0]);
   });
 
   testWidgets('the only server found is chosen by itself, unless an address is being typed', (tester) async {

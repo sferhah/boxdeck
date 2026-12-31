@@ -128,11 +128,11 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
 
   /// To the first screen, to choose another user of this server, or another one; [again]: the one to ask for a password.
   void _leave({Place? again}) {
-    final old = _watch;
+    final old = _watch, from = _place?.base, logins = widget.logins..group();
     setState(() {
       _watch = null;
-      _again = again;
-      _from = _place?.base;
+      _again = again == null ? null : Place(logins.serverOf(again.base), again.user);
+      _from = from == null ? null : logins.serverOf(from);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }

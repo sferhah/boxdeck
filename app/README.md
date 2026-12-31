@@ -33,7 +33,10 @@ of its own: its buttons come over the picture with the mouse, and its top, or th
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back asks before it leaves the app. The first screen has two pages:
 the servers (those used here, those found on the home network, and "Add a server" for an address typed, with its certificate to accept if no known authority vouches for it),
 then the users of the one chosen, and "Add a user". A login without a user name is shown as "Everything". The first page is skipped when there is only one server; "Change" returns to it.
-Each line has a button that logs out and forgets: a user, or a server with all its users. A server stays listed without any. "Another user or server" opens the users of the server
+Each line has a button that logs out and forgets: a user, or a server with all its users. A server stays listed without any.
+A server's addresses (at home, its name on the internet) are one line when it gives the same number at each (`id` in [the protocol](../docs/PROTOCOL.md)): where it has a login, the app uses the one at home
+when it answers. Each address keeps a login of its own, never sent to another one, since anybody can give that number: the password is typed once for each. One that was only found
+on the network joins the server once somebody got in there (`lib/logins.dart`; which address is used: `_choose()` in `lib/api.dart`). "Another user or server" opens the users of the server
 used last. Back, or the arrow and Esc on a computer, returns to the page before (`lib/ui/connect_page.dart`). In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back. The screen stays on while a channel plays, and a computer doesn't go to sleep.
 

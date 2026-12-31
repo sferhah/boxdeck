@@ -13,7 +13,7 @@ import unittest
 from urllib.parse import quote
 
 from boxstubs import FakeBox, Request, ref
-from BoxDeck import watch, web
+from BoxDeck import core, watch, web
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -34,6 +34,8 @@ class Shape:
         s = ask("session", {})
         self.assertEqual((type(s["logged_in"]), type(s["login_needed"]), s["api_version"], s["api_version_min"]), (bool, bool, 2, 2))
         self.assertTrue(all(isinstance(c, str) for c in s["capabilities"]))
+        self.assertRegex(s["id"] or "none", r"^\S+$")
+        self.assertEqual(s["id"], ask("session", {})["id"])
         q = ask("watch/qualities", {})
         self.assertIsInstance(q["original"], bool)
         self.assertTrue(all(isinstance(x["id"], str) and isinstance(x["label"], str) for x in q["qualities"]))
@@ -87,6 +89,27 @@ class Plugin(Shape, unittest.TestCase):
             self.assertEqual(req.code, 200, out)
             return json.loads(out)
         self.check(ask, 1)
+
+    def test_its_number_stays_and_says_nothing(self):
+        numbers = []
+        for _ in range(2):
+            box = FakeBox()
+            self.addCleanup(box.close)
+            path = os.path.join(core.E2DIR, "boxdeck-id")
+            numbers.append(web.server_id())
+            self.assertRegex(numbers[-1], "^[0-9a-f]{32}$")
+            web._ids.clear()  # the TV interface restarts
+            self.assertEqual(web.server_id(), numbers[-1])
+            with open(path, "w") as f:
+                f.write("half")  # damaged
+            web._ids.clear()
+            self.assertRegex(web.server_id(), "^[0-9a-f]{32}$")
+            os.remove(path)
+            os.mkdir(path)  # can't be read nor kept: none, not another one each time
+            web._ids.clear()
+            self.assertIsNone(web.server_id())
+            os.rmdir(path)
+        self.assertNotEqual(*numbers)
 
     def test_errors_in_the_language_asked_for(self):
         box = FakeBox()
@@ -293,11 +316,11 @@ class CSharpServer(Server):
 
     def test_the_same_answers(self):
         """But for the time of the programmes, which could change between the two."""
-        self.start()
+        self.start(Id="abc")
         mine = {}
         for path in ("session", "watch/lists", "watch/qualities", "watch/channels?list=works", "watch/channels?list=fails", "watch/channels?list=iptv"):
             mine[path] = json.loads(self.get("api/" + path)[1])
-        Server.start(self)
+        Server.start(self, id="abc")
         for path, answer in mine.items():
             other = json.loads(self.get("api/" + path)[1])
             for item in answer.get("items", []) + other.get("items", []):

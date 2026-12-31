@@ -64,10 +64,14 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// The servers of this network; [_looking]: there may be more, null before it was looked for.
   final _found = <Uri>[];
+  final _numbers = <Uri, String>{};
   bool? _looking;
 
   /// The server chosen, whose users are shown. The only one there is needs no choice.
   late Uri? _server = widget.again?.base ?? widget.from ?? (_logins.servers.length == 1 ? _logins.servers.single : null);
+
+  /// Another address of [_server], that was just found or typed: the way in this time, where the password has to be typed once.
+  Uri? _through;
 
   /// Nobody chose yet: what the search finds, or not, decides.
   bool _untouched = true;
@@ -122,19 +126,20 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// Those used here, then the others of this network.
   List<Uri> get _all {
-    final known = _logins.servers, places = {for (final s in known) Place(s)};
-    return [...known, for (final s in _found) if (!places.contains(Place(s))) s];
+    final known = _logins.servers, places = {for (final s in known) for (final a in _logins.addressesOf(s)) Place(a)}, numbers = <String>{};
+    return [...known, for (final s in _found) if (!places.contains(Place(s)) && (_numbers[s] == null || numbers.add(_numbers[s]!))) s];
   }
 
   Future<void> _look() async {
     if (_looking != null) return;
     _looking = true;
-    await widget.find((base) {
+    await widget.find((base, [id]) {
       if (!mounted) return;
+      if (id != null) _numbers[base] = id;
       final first = _all.isEmpty;
       setState(() => _found.add(base));
       if (tv && first && _step == _Step.servers) _then(_serverFocus.requestFocus);
-    }, stop: () => !mounted, known: _logins.servers);
+    }, stop: () => !mounted, known: [for (final s in _logins.servers) ..._logins.addressesOf(s)]);
     if (!mounted) return;
     setState(() => _looking = false);
     _decide();
@@ -143,7 +148,7 @@ class _ConnectPageState extends State<ConnectPage> {
   /// The search is over, and nothing is known: the only server there is needs no choice, and without one an address is needed.
   void _decide() {
     if (!_untouched || _looking != false || _step != _Step.servers || _logins.servers.isNotEmpty) return;
-    if (_found.length == 1) _toUsers(_found.single);
+    if (_all.length == 1) _toUsers(_all.single); // it may have been found at two addresses
     if (_found.isEmpty) _toAddress(asked: false);
   }
 
@@ -180,8 +185,9 @@ class _ConnectPageState extends State<ConnectPage> {
   /// To the users of this server; without any yet, to the login of the first one. [typed]: with the keyboard, which stays.
   void _toUsers(Uri base, {bool typed = false}) {
     _untouched = false;
-    _server = base;
-    if (_logins.usersOf(base).isEmpty) return _toLogin(typed: typed);
+    final server = _server = _logins.serverGiving(_numbers[base]) ?? _logins.serverOf(base);
+    _through = Place(server) == Place(base) ? null : base;
+    if (_logins.usersOf(server).isEmpty) return _toLogin(typed: typed);
     _open(_Step.users);
     if (tv) _then(_start);
   }
@@ -216,9 +222,9 @@ class _ConnectPageState extends State<ConnectPage> {
       _wrong = null;
     });
     final api = _logins.api(Place(base));
-    String? wrong, certificate;
+    String? wrong, certificate, id;
     try {
-      await api.session();
+      id = BoxDeckApi.numberOf(await api.session());
     } on ApiError catch (e) {
       wrong = e.message;
       certificate = e.certificate;
@@ -227,7 +233,10 @@ class _ConnectPageState extends State<ConnectPage> {
     }
     if (!mounted || check != _check) return; // another address was typed meanwhile, or another page opened
     if (wrong == null) {
-      await _logins.addServer(base);
+      if (Place(_logins.serverOf(base)) == Place(base)) await _logins.addServer(base);
+      _logins
+        ..learn(base, id)
+        ..group();
       if (mounted && check == _check) _toUsers(base, typed: typed);
       return;
     }
@@ -309,14 +318,16 @@ class _ConnectPageState extends State<ConnectPage> {
       _busy = true;
       _error = null;
     });
-    final api = _logins.api(place);
+    final through = _through, api = _logins.api(through == null ? place : Place(through, place.user));
     String? error, certificate;
+    Uri? at;
     var ask = false;
     try {
       ask = await api.loginNeeded();
       if (password.isNotEmpty) { // checked even where none is asked: a wrong one must not seem right
         await api.login(password);
-        await _logins.save(place, api.token!);
+        _logins.learn(api.address, api.id, sure: true); // before: it forgets the logins of another server
+        await _logins.save(Place(api.address, place.user), api.token!);
         ask = false;
       } else if (ask) {
         error = place.user.isEmpty ? tr('Type the password of this server') : tr('Type the password of {0}', [place.user]);
@@ -324,12 +335,17 @@ class _ConnectPageState extends State<ConnectPage> {
     } on ApiError catch (e) {
       error = e.message;
       certificate = e.certificate;
+      at = e.at;
       ask = e.status == 403;
     } finally {
       api.close();
     }
     if (!mounted) return;
-    if (error == null) return widget.onConnected(place);
+    if (error == null) {
+      _logins.learn(api.address, api.id, sure: true);
+      if (through != null) _logins.join(place.base, through);
+      return widget.onConnected(place);
+    }
     setState(() {
       _busy = false;
       _error = certificate == null ? error : null;
@@ -342,7 +358,7 @@ class _ConnectPageState extends State<ConnectPage> {
       if (certificate != null) {
         _certificate = certificate;
         _wrong = error;
-        _asked = place.base;
+        _asked = at ?? through ?? place.base;
         _resume = place;
       }
     });
@@ -594,7 +610,7 @@ class _ConnectPageState extends State<ConnectPage> {
                   _choice(Place(s),
                       icon: Icons.tv_rounded,
                       title: Place(s).host,
-                      subtitle: known.contains(Place(s)) ? _names(s) : tr('Found on this network'),
+                      subtitle: _about(s, known: known.contains(Place(s))),
                       focus: i == 0 ? _serverFocus : null,
                       onTap: () => _toUsers(s),
                       onForget: known.contains(Place(s)) ? () => _forgetServer(s) : null),
@@ -604,9 +620,18 @@ class _ConnectPageState extends State<ConnectPage> {
     ];
   }
 
-  String? _names(Uri server) {
-    final users = _logins.usersOf(server);
-    return users.isEmpty ? null : users.map(_name).join(', ');
+  /// Its other addresses and its users; of one just found, the server it is an address of.
+  String? _about(Uri server, {required bool known}) {
+    final of = known ? null : _logins.serverGiving(_numbers[server]);
+    final said = [
+      if (!known) tr('Found on this network'),
+      if (of != null) Place(of).host,
+      if (known) ...[
+        for (final a in _logins.addressesOf(server).skip(1)) Place(a).host,
+        if (_logins.usersOf(server) case final users when users.isNotEmpty) users.map(_name).join(', '),
+      ],
+    ];
+    return said.isEmpty ? null : said.join(' · ');
   }
 
   /// Under the address: whether it is being asked, or why it won't do. It keeps its room, two lines, when there is nothing to say.
@@ -660,7 +685,7 @@ class _ConnectPageState extends State<ConnectPage> {
       ];
 
   List<Widget> _usersPage() => [
-        _chosen(_server!),
+        _chosen(_through ?? _server!),
         for (final (i, p) in _logins.usersOf(_server!).indexed)
           _choice(p,
               icon: p.user.isEmpty ? Icons.live_tv_rounded : Icons.person_rounded,
@@ -672,7 +697,7 @@ class _ConnectPageState extends State<ConnectPage> {
       ];
 
   List<Widget> _loginPage() => [
-        _chosen(_server!),
+        _chosen(_through ?? _server!),
         _field(_user, tr('User'), tr('Empty: everything'), focus: _userFocus),
         _field(_password, tr('Password'), tr('If the server asks for one'), secret: true, focus: _passwordFocus, button: _eye()),
         Text(tr('A user can only watch, and sees what was chosen for them. Without a user, everything is shown.'),
@@ -684,7 +709,7 @@ class _ConnectPageState extends State<ConnectPage> {
   /// From the login to the users, from there or from the address to the servers.
   void _return() {
     if (_certificate != null && _resume == null) return _toAddress();
-    if ((_step == _Step.login || _certificate != null) && _logins.usersOf(_server!).isNotEmpty) return _toUsers(_server!);
+    if ((_step == _Step.login || _certificate != null) && _logins.usersOf(_server!).isNotEmpty) return _toUsers(_through ?? _server!);
     _toServers();
   }
 

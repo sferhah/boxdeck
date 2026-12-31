@@ -28,19 +28,23 @@ class LockedServer {
 
   final HttpServer server;
   final asked = <String>[];
-  String? login = 'secret-1';
-  bool users = true;
+  String? login = 'secret-1', id;
+  bool users = true, open = false;
+
+  /// The cookies that came.
+  final cookies = <String>{};
 
   Uri base(String scheme) => Uri.parse('$scheme://127.0.0.1:${server.port}/');
 
   Future<void> _answer(HttpRequest r) async {
     asked.add(r.uri.path);
+    cookies.addAll([for (final c in r.cookies) '${c.name}=${c.value}']);
     bool has(String cookie) => login != null && r.cookies.any((c) => c.name == cookie && c.value == login);
     final kids = users && has('one'), known = kids || has('all');
     var (status, body) = (200, <String, Object?>{});
     switch (r.uri.path) {
       case '/api/session':
-        body = {'logged_in': known, 'login_needed': true, 'api_version': 2, 'capabilities': [if (users) 'users'], if (kids) 'user': 'kids'};
+        body = {'logged_in': known, 'login_needed': !open, 'id': id, 'api_version': 2, 'capabilities': [if (users) 'users'], if (kids) 'user': 'kids'};
       case '/api/login':
         final sent = jsonDecode(await utf8.decodeStream(r)) as Json;
         if (r.headers.contentType?.mimeType != 'application/json' || sent['password'] != 'right') {
@@ -52,7 +56,7 @@ class LockedServer {
         }
       case '/api/logout' when known:
         login = null;
-      case _ when !known:
+      case _ when !known && !open:
         (status, body) = (401, {'error': 'Log in first', 'login': true});
       case '/api/watch/qualities':
         body = {'qualities': [{'id': 'hd', 'label': 'HD'}], 'original': !kids};
@@ -65,6 +69,15 @@ class LockedServer {
     r.response.write(jsonEncode(body));
     await r.response.close();
   }
+}
+
+/// Leads these names to servers of this computer.
+class _Names extends HttpOverrides {
+  _Names(this.names);
+  final Map<String, LockedServer> names;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context)
+    ..connectionFactory = (url, _, _) => Socket.startConnect(InternetAddress.loopbackIPv4, names[url.host]?.server.port ?? url.port);
 }
 
 /// Asks the relay once.
@@ -291,6 +304,149 @@ void main() {
       addTearDown(api.close);
       expect(await api.loginNeeded(), true);
     });
+  });
+
+  group('a server at home and on the internet', () {
+    late LockedServer away;
+    late Logins logins;
+    final outside = Uri.parse('http://tv.example:8099/');
+    late Uri home;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      box = (await LockedServer.plain())..id = 'one';
+      away = (await LockedServer.plain())
+        ..id = 'one'
+        ..login = 'secret-2';
+      home = box.base('http');
+      HttpOverrides.global = _Names({'tv.example': away});
+      logins = Logins(await SharedPreferences.getInstance());
+      await logins.opened(Place(home, 'kids'));
+      logins.join(home, outside);
+      for (final a in [home, outside]) {
+        logins.learn(a, 'one');
+      }
+    });
+    tearDown(() async {
+      HttpOverrides.global = null;
+      await away.server.close(force: true);
+    });
+
+    BoxDeckApi api([String user = 'kids']) {
+      final api = logins.api(Place(home, user));
+      addTearDown(api.close);
+      return api;
+    }
+
+    test('is used at home when it answers there, each address with its own login', () async {
+      await logins.save(Place(home, 'kids'), 'one=secret-1');
+      await logins.save(Place(outside, 'kids'), 'one=secret-2');
+      final at = api();
+      expect(await at.loginNeeded(), false);
+      expect(at.address, home);
+      await box.server.close(force: true);
+      await expectLater(at.lists(), refused((e) => e));
+      expect((await at.lists()).single.name, 'News');
+      expect(at.address, outside);
+      expect([box.cookies, away.cookies], [{'one=secret-1'}, {'one=secret-2'}]);
+    });
+
+    test('its login never goes to its other address: the password is asked for once there', () async {
+      await logins.save(Place(home, 'kids'), 'one=secret-1');
+      await box.server.close(force: true);
+      final at = api();
+      expect(await at.loginNeeded(), true);
+      expect([at.address, away.cookies], [outside, isEmpty]);
+    });
+
+    test('the address with a login is used first, and a typed password goes home', () async {
+      await logins.save(Place(outside, 'kids'), 'one=secret-2');
+      final at = api();
+      expect(await at.loginNeeded(), false);
+      expect(at.address, outside);
+      await at.login('right');
+      expect((at.address, at.token, away.asked.contains('/api/login')), (home, 'one=secret-1', false));
+    });
+
+    test('where nobody is asked for a password, it is used at home', () async {
+      box.open = true;
+      await logins.save(Place(outside), 'all=secret-2');
+      final at = api('');
+      expect(await at.loginNeeded(), false);
+      expect([at.address, away.cookies], [home, isEmpty]);
+    });
+
+    test('another server at the home address is not taken for it, and gets no login', () async {
+      await logins.save(Place(home, 'kids'), 'one=secret-1');
+      await logins.save(Place(outside, 'kids'), 'one=secret-2');
+      box.id = 'another';
+      final at = api();
+      expect(await at.loginNeeded(), false);
+      expect(at.address, outside);
+      await away.server.close(force: true); // even alone there: it has to be asked for
+      final alone = api();
+      expect(await alone.loginNeeded(), true);
+      expect([alone.address, box.cookies], [home, isEmpty]);
+      logins.learn(home, alone.id);
+      expect(logins.api(Place(home, 'kids')).token, 'one=secret-1'); // nobody got in: nothing changes
+      logins.learn(home, alone.id, sure: true);
+      expect(logins.api(Place(home, 'kids')).token, null);
+    });
+
+    test('while watching, nobody is asked for a password because the home address is away for a moment', () async {
+      await logins.save(Place(home, 'kids'), 'one=secret-1');
+      final at = api();
+      expect((await at.lists()).single.name, 'News');
+      await box.server.close(force: true);
+      for (var i = 0; i < 3; i++) {
+        await expectLater(at.lists(), refused((e) => e.having((e) => e.login, 'login', false)));
+      }
+      await expectLater(at.lists(), refused((e) => e.having((e) => e.login, 'login', true))); // away for good
+      expect(away.cookies, isEmpty);
+    });
+
+    test('forgetting a user ends each login at its own address', () async {
+      await logins.save(Place(home, 'kids'), 'one=secret-1');
+      await logins.save(Place(outside, 'kids'), 'one=secret-2');
+      await logins.forget(Place(home, 'kids'));
+      expect((box.login, away.login), (null, null));
+      expect([box.cookies, away.cookies], [{'one=secret-1'}, {'one=secret-2'}]);
+      expect(await const FlutterSecureStorage().readAll(), isEmpty);
+    });
+  });
+
+  test('two servers that give the same number become one, with all their users and favourites', () async {
+    String favourite(String ref) => jsonEncode({'ref': ref, 'name': ref, 'list': 'a'});
+    SharedPreferences.setMockInitialValues({
+      'places': ['http://192.168.1.20:8099 kids', 'https://tv.example:8443 kids', 'https://tv.example:8443', 'http://192.168.1.30:8099 kids'],
+      'servers': ['https://tv.example:8443'],
+      'favourites http://192.168.1.20:8099 kids': [favourite('a'), favourite('b')],
+      'favourites https://tv.example:8443 kids': [favourite('b'), favourite('c')],
+      'channel https://tv.example:8443': 'a',
+    });
+    FlutterSecureStorage.setMockInitialValues({'login https://tv.example:8443 kids': 'x=1'});
+    box = await LockedServer.plain(); // for tearDown
+    final settings = await SharedPreferences.getInstance(), logins = Logins(settings);
+    final home = parseAddress('192.168.1.20')!, outside = parseAddress('tv.example')!, other = parseAddress('192.168.1.30')!;
+    logins
+      ..learn(home, 'one')
+      ..learn(other, 'two')
+      ..learn(outside, 'one');
+    await logins.load();
+    expect(logins.servers, [home, other]);
+    expect(logins.addressesOf(home), [home, outside]);
+    expect(logins.usersOf(home), [Place(home, 'kids'), Place(home)]);
+    expect((logins.serverOf(outside), logins.serverGiving('one'), logins.serverGiving('three'), logins.serverGiving(null)), (home, home, null, null));
+    expect(settings.getStringList('favourites http://192.168.1.20:8099 kids'), [for (final r in ['a', 'b', 'c']) favourite(r)]);
+    expect(settings.getString('channel http://192.168.1.20:8099'), 'a');
+    final api = logins.api(Place(home, 'kids'));
+    expect(api.token, null); // the other address's
+    api.close();
+    logins.group();
+    expect(logins.servers, [home, other]); // once is enough
+    await logins.forgetServer(home);
+    expect([logins.servers, settings.getKeys().where((k) => k.startsWith('id ') || k.startsWith('addresses '))], [[other], ['id http://192.168.1.30:8099']]);
   });
 
   test('the login is kept, not the password; a login that ended asks at once', () async {

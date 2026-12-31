@@ -218,9 +218,9 @@ class TestServer(ThreadingHTTPServer):
 
     def __init__(self, address: tuple[str, int], password: str = "", users: Optional[dict[str, str]] = None,
                  without: tuple[str, ...] = (), quiet: bool = False, version: int = API_VERSION,
-                 version_min: int = API_VERSION_MIN) -> None:
+                 version_min: int = API_VERSION_MIN, id: Optional[str] = None) -> None:
         self.password, self.users, self.quiet = password, users or {}, quiet
-        self.version, self.version_min = version, version_min
+        self.version, self.version_min, self.id = version, version_min, id
         self.can = [c for c in CAPABILITIES if c not in without]
         self.logins: dict[str, str] = {}  # {token: user, "" for everything}
         self.log: list[str] = []
@@ -341,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
         user, token = self._who()
         if (method, path) == ("GET", "session"):
             viewer = self._token().startswith("user-")
-            answer: Json = {"logged_in": bool(token), "login_needed": bool(server.password) or viewer, "api_version": server.version,
+            answer: Json = {"logged_in": bool(token), "login_needed": bool(server.password) or viewer, "id": server.id, "api_version": server.version,
                             "api_version_min": server.version_min,
                             "capabilities": [c for c in server.can if c != "log" or not viewer]}
             return self._json(dict(answer, user=user) if viewer else answer)
@@ -451,12 +451,13 @@ def main() -> None:
     p.add_argument("--without", default="", help="what it can't do, of: " + ",".join(CAPABILITIES))
     p.add_argument("--api-version", type=int, default=API_VERSION, help="to try an app with a newer server")
     p.add_argument("--api-version-min", type=int, default=API_VERSION_MIN, help="the oldest an app may be made for")
+    p.add_argument("--id", help="its number: two servers with the same one are one server at two addresses")
     given = p.parse_args()
     without = tuple(x for x in given.without.split(",") if x)
     if set(without) - set(CAPABILITIES) or any(":" not in u for u in given.user):
         p.error("--without takes %s; --user takes NAME:PASSWORD" % ",".join(CAPABILITIES))
     server = TestServer(("" if given.lan else "127.0.0.1", given.port), given.password, dict(u.split(":", 1) for u in given.user), without,
-                        version=given.api_version, version_min=given.api_version_min)
+                        version=given.api_version, version_min=given.api_version_min, id=given.id)
     print("In BoxDeck TV, open %s:%d (Ctrl+C stops)" % ("this computer's address" if given.lan else "127.0.0.1", given.port), flush=True)
     try:
         server.serve_forever()
