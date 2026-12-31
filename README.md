@@ -258,7 +258,7 @@ card it was started from, and at the top of the other screens, with a dot on its
    package groups (`packagegroup-oea-…`) are kept: removal skips their dependency check
    (`--force-depends`), so an image update may install the plugin again. Warnings for the
    softcam's panel, the skin in use's settings and system players. **Restore** unpacks a backup
-   (a package comes back as files: opkg no longer lists it). Removed plugins stay in the same list,
+   (a package comes back as files: opkg no longer lists it), then deletes it: it is what is installed again. Removed plugins stay in the same list,
    with an icon to restore each and one to delete its backup for good; the buttons above the list show
    all, only the installed, only the removed, or new ones to install. The TV's
    menus follow after **Restart the TV interface** (shown once something changed).
@@ -309,7 +309,7 @@ The part an app needs to watch channels is a protocol of its own, for other serv
 | `POST plugins/install` | `{"package":"enigma2-plugin-extensions-..."}` checks what it would change, then installs it; starts a job |
 | `POST plugins/upload` | `{"size":bytes,"password":"root's"}` gives a `token`; then `POST /upload?token=...&at=OFFSET` with each piece (`application/octet-stream`), then `POST plugins/install` with `{"upload":token}` |
 | `POST plugins/remove` | `{"ids":["Extensions/PermanentClock"]}` backs up, then removes; starts a job |
-| `POST plugins/restore` | `{"backup":"NAME-YYYYMMDD-HHMMSS.tar.gz"}` unpacks a backup; starts a job |
+| `POST plugins/restore` | `{"backup":"NAME-YYYYMMDD-HHMMSS.tar.gz"}` unpacks a backup, then deletes it; starts a job |
 | `POST plugins/backup/delete` | `{"backup":...}` deletes a backup |
 | `POST power` | `{"do":"restart"}` restarts the whole receiver; `"standby"`, `"wake"` |
 | `POST restart` | Restarts the TV interface (Enigma2's own restart screen) |

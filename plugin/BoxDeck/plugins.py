@@ -521,7 +521,8 @@ def _backup(name: object) -> Json:
 
 
 def restore(name: object) -> Job:
-    """Unpack a backup where its files were, as a job. The backup is kept."""
+    """Unpack a backup where its files were, as a job. Once that worked the backup goes: it is what is
+    installed now, and removing the plugin again makes a new one."""
     b = _backup(name)
     _check_idle()
     archive = os.path.join(_rooted(BACKUP_DIR), b["file"])
@@ -537,21 +538,29 @@ def restore(name: object) -> Job:
             job.end("error", "Restoring %s failed (exit %s)" % (label, retval))
             return
         _restart_needed = True
+        try:
+            _delete_backup(b)
+        except OSError as e:  # the plugin is back all the same
+            log("plugins: can't delete the backup %s: %s" % (b["file"], e))
         note = (" opkg no longer lists the package %s: it is back as files only." % b["package"]) if b.get("package") else ""
         job.end("done", "Restored %s. Restart the TV interface to load it.%s" % (label, note))
 
-    cmd = "(echo @restore 0; tar xzf %s -C %s) </dev/null 2>&1" % (shlex.quote(archive), shlex.quote(ROOT))
+    cmd = "(echo @restore 0; tar xzf %s -C %s && sync) </dev/null 2>&1" % (shlex.quote(archive), shlex.quote(ROOT))
     return _start(job, cmd, 1, lambda step, n: "Unpacking %s" % b["file"], ended)
 
 
-def delete_backup(name: object) -> Json:
-    b = _backup(name)
-    _check_idle()
+def _delete_backup(b: Json) -> None:
     base = os.path.join(_rooted(BACKUP_DIR), b["file"][:-len(".tar.gz")])
     for path in _archive_paths(base):
         if os.path.exists(path):
             os.remove(path)
     log("plugins: deleted backup %s" % b["file"])
+
+
+def delete_backup(name: object) -> Json:
+    b = _backup(name)
+    _check_idle()
+    _delete_backup(b)
     return {"deleted": b["file"], "backups": backups()}
 
 

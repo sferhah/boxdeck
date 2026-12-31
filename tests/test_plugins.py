@@ -295,12 +295,15 @@ class Backups(Base):
         self.assertIn("Restored PermanentClock", job.message)
         self.assertIn("opkg no longer lists the package permanentclock", job.message)
         self.assertTrue(plugins.summary()["restart_needed"])
-        self.assertEqual(len(plugins.backups()), 2, "the backup is kept")
+        self.assertEqual([b["file"] for b in plugins.backups()], ["vavoo-20261222-101500.tar.gz"], "the same as what is installed: gone")
+        self.assertEqual([f for f in os.listdir(self.dir) if f.startswith("permanentclock")], [])
+        self.assertIn("&& sync", c.command)  # on the disk before the backup goes
 
     def test_restore_failing(self):
         job = plugins.restore("vavoo-20261222-101500.tar.gz")
         FakeContainer.last.closed(2)
         self.assertEqual((job.state, job.message), ("error", "Restoring vavoo failed (exit 2)"))
+        self.assertEqual(len(plugins.backups()), 2, "the backup is kept")
         self.assertFalse(plugins.summary()["restart_needed"])
 
     def test_only_listed_backups(self):
