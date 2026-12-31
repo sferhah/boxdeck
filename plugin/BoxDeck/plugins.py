@@ -8,11 +8,15 @@ plugin folder in it) or a folder without a package. Each unit is archived to BAC
 with a JSON manifest beside it) before anything is removed; a restore unpacks the archive again.
 A restored package comes back as files only: opkg no longer lists it."""
 from __future__ import annotations
+import importlib.util
 import json
+import marshal
 import os
 import re
 import shlex
+import threading
 import time
+import types
 from collections.abc import Callable
 from typing import TypedDict
 
@@ -286,6 +290,101 @@ def summary() -> Json:
     plugins, _, _ = _state()
     return {"plugins": plugins, "backups": backups(), "backup_dir": BACKUP_DIR,
             "restart_needed": _restart_needed}
+
+
+# ---------------------------------------------------------------- the favourites lists a plugin writes
+# A plugin that writes lists has the start of their file names in its code ("userbouquet.pluto_tv_"): no plugin is named here.
+# Reading the code takes seconds: on a thread, once, and again when a plugin's folder changed.
+
+_LIST_NAME = re.compile(r"(?:user|sub)bouquet\.([^\s\"'/\\]*)")
+_ENIGMA2_LISTS = ("favourites", "lastscanned")  # its own: plugins only mention them
+_Folders = tuple[tuple[str, float], ...]
+_list_names: dict[str, set[str]] = {}  # {start of a list's file name: the plugins with it in their code}
+_names_from: _Folders | None = None  # the folders they were read from
+_reading_names = False
+
+
+def _folders() -> _Folders:
+    out: list[tuple[str, float]] = []
+    for kind in KINDS:
+        base = _rooted(PLUGIN_ROOT + "/" + kind)
+        try:
+            out += [(e.path, e.stat().st_mtime) for e in os.scandir(base) if e.is_dir() and not e.name.startswith((".", "__"))]
+        except OSError:
+            pass
+    return tuple(sorted(out))
+
+
+def _strings(code: types.CodeType) -> list[str]:
+    out: list[str] = []
+    for c in code.co_consts:
+        if isinstance(c, types.CodeType):
+            out += _strings(c)
+        else:
+            out += [x for x in (c if isinstance(c, (tuple, frozenset)) else (c,)) if isinstance(x, str)]
+    return out
+
+
+def _names_in(path: str) -> set[str]:
+    """The starts of lists' file names in a file of code, up to what is filled in when it runs."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        if b"bouquet." not in data:
+            return set()
+        if path.endswith(".pyc"):
+            if data[:4] != importlib.util.MAGIC_NUMBER:  # another Python's
+                return set()
+            code = marshal.loads(data[16:])
+            texts = _strings(code) if isinstance(code, types.CodeType) else []
+        else:
+            texts = data.decode("utf-8", "replace").split("\0")
+    except (OSError, ValueError, EOFError, TypeError):
+        return set()
+    starts = {re.split(r"[%{<*]", name)[0] for text in texts for name in _LIST_NAME.findall(text)}
+    return {s for s in starts if len(s) > 2 and not s.lower().startswith(_ENIGMA2_LISTS)}
+
+
+def _read_names(folders: _Folders) -> None:
+    global _list_names, _names_from, _reading_names
+    found: dict[str, set[str]] = {}
+    try:
+        for folder, _ in folders:
+            pid = "/".join(folder.replace(os.sep, "/").split("/")[-2:])
+            if pid == "Extensions/BoxDeck":  # an IPTV source's lists are marked as such
+                continue
+            for where, _dirs, files in os.walk(folder):
+                for name in files:
+                    if name.endswith((".py", ".pyc", ".so")):
+                        for start in _names_in(os.path.join(where, name)):
+                            found.setdefault(start, set()).add(pid)
+                        time.sleep(0.001)  # the TV first
+        _list_names, _names_from = found, folders
+    except Exception as e:
+        log("plugins: can't read which lists they write: %s" % e)
+        _list_names, _names_from = {}, folders
+    finally:
+        _reading_names = False
+
+
+def lists_written() -> Json:
+    """{"ready": False} while the plugins are being read, then {"lists": {favourites file: the plugin's title}}."""
+    global _reading_names
+    folders = _folders()
+    if folders != _names_from:
+        if not _reading_names:
+            _reading_names = True
+            threading.Thread(target=_read_names, args=(folders,), name="boxdeck-plugins", daemon=True).start()
+        return {"ready": False, "lists": {}}
+    titles, out = _descriptors(), dict[str, str]()
+    for file in os.listdir(core.E2DIR):
+        m = re.fullmatch(r"(?:user|sub)bouquet\.(.+\.(?:tv|radio))", file)
+        starts = [s for s in _list_names if m and m.group(1).startswith(s)]
+        pids = _list_names[max(starts, key=len)] if starts else set[str]()
+        if len(pids) == 1:  # two with the same name: no telling which
+            pid = next(iter(pids))
+            out[file] = titles.get(pid, ("", ""))[0] or pid.split("/")[1]
+    return {"ready": True, "lists": out}
 
 
 # ---------------------------------------------------------------- removing and restoring

@@ -13,8 +13,8 @@ import make_ipk  # noqa: E402
 
 # Python's modules by package. Where openATV (its own split) and OpenEmbedded differ, both are needed.
 PACKAGES = {
-    "core": "__future__ binascii collections re select unicodedata sys",
-    "misc core": "base64 contextlib datetime ipaddress os shutil signal stat struct subprocess time traceback typing",
+    "core": "__future__ binascii collections importlib marshal re select unicodedata sys",
+    "misc core": "base64 contextlib datetime ipaddress os shutil signal stat struct subprocess time traceback types typing",
     "misc crypt": "hashlib", "misc netclient": "hmac secrets", "misc threading": "threading", "misc compression": "bz2 tarfile",
     "compression": "zipfile", "core compression": "zlib", "core fcntl": "fcntl", "core netclient": "urllib", "misc io": "io socket ssl", "io": "tempfile", "netclient": "http",
     "shell": "shlex", "ctypes": "ctypes", "html": "html", "json": "json", "xml": "xml", "twisted-web": "twisted",

@@ -185,7 +185,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .fav-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
   .fav-tools button, #fav-list-tools button { padding:5px 10px; font-size:14px; }
   #fav-list-tools { display:flex; flex-wrap:wrap; gap:6px; margin-inline-start:auto; }
-  #fav-name { overflow-wrap:anywhere; } #fav-find { flex:1; min-width:110px; } #fav-source { margin:10px; }
+  #fav-name { overflow-wrap:anywhere; } #fav-find { flex:1; min-width:110px; } #fav-source, #fav-plugin { margin:10px; }
   #fav-ticked { background:color-mix(in srgb, var(--accent) 12%, transparent); }
   .fav-scroll { flex:1; min-height:0; overflow-y:auto; position:relative; }
   .fav-row { display:flex; align-items:center; gap:8px; padding:0 10px 0 0; border-bottom:1px solid var(--line); min-height:38px; cursor:pointer; }
@@ -360,6 +360,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
           <button class="secondary fav-own" onclick="favRenameList()">Rename</button><button class="secondary" onclick="favDuplicate()">Duplicate</button><button class="secondary" id="fav-hide" onclick="favHide()"></button><button class="danger fav-own" onclick="favDeleteList()">Delete</button></span>
         </div>
         <p class="hint" id="fav-source" hidden>This list comes from an IPTV source, which writes it again every day. You can place it, hide it and copy its channels to your lists. Its categories are chosen on the IPTV sources screen.</p>
+        <p class="hint" id="fav-plugin" hidden></p>
         <div class="fav-tools" id="fav-item-tools">
           <label><input type="checkbox" id="fav-all" onchange="favTickAll(this.checked)" aria-label="All"></label>
           <input type="search" id="fav-find" placeholder="Search in this list" aria-label="Search in this list" oninput="favFind(this.value)">
@@ -989,7 +990,7 @@ async function cancelJob() { try { await api('cancel', {}); } catch (e) { showEr
 // Favourites lists. Everything is changed here first: FAV.lists is what the page shows, each change makes a new array (the
 // lists and entries it doesn't touch stay the same objects), so undoing is taking the one before. Save sends the whole.
 const FAV = { kind: 'tv', version: '', base: [], lists: null, past: [], future: [], open: null, ticked: new Set(), last: null, shown: 0,
-              find: '', entries: new Map(), versions: {}, made: 0, busy: false };
+              find: '', entries: new Map(), versions: {}, made: 0, busy: false, plugins: {} };
 const FAV_ROWS = 300;  // drawn at a time: a list can have thousands
 const favEl = id => document.getElementById('fav-' + id);
 const favList = id => FAV.lists.find(l => l.id === id);
@@ -1005,8 +1006,20 @@ function favTake(answer) {
 }
 async function favLoad() {
   if (favDirty() || FAV.busy) return;
-  try { favTake(await api('lists?kind=' + FAV.kind)); await favOpen(FAV.lists.some(l => l.id === FAV.open) ? FAV.open : null); }
+  try { favTake(await api('lists?kind=' + FAV.kind)); await favOpen(FAV.lists.some(l => l.id === FAV.open) ? FAV.open : null); favPlugins(); }
   catch (e) { showError(e, 'favourites'); }
+}
+// Which lists a plugin writes: the receiver reads the plugins' code for that, a few seconds the first time
+async function favPlugins() {
+  for (let i = 0; i < 20; i++) {
+    let d;
+    try { d = await api('lists/plugins'); } catch (e) { return; }  // only a mark is missing
+    if (d.ready && !FAV.drag) {  // never drawn again under a row being dragged
+      if (JSON.stringify(d.lists) !== JSON.stringify(FAV.plugins)) { FAV.plugins = d.lists; favDrawLists(); favDrawItems(); }
+      return;
+    }
+    await new Promise(r => setTimeout(r, 1500));
+  }
 }
 function favKind(kind) { if (!favDirty() && kind !== FAV.kind) { FAV.kind = kind; FAV.open = null; favLoad(); } }
 // The entries of a list, read when first needed; false if they can't be
@@ -1097,7 +1110,7 @@ function favDrawLists() {
     const items = favItems(l), channels = items ? items.filter(favCounts).length : l.channels, dead = items ? items.filter(e => e.missing === 'dead').length : l.dead;
     return el('div', { class: 'fav-row' + (l.id === FAV.open ? ' on' : '') + (l.hidden ? ' hid' : ''), 'data-i': i, onclick: () => favOpen(l.id) },
       favGrip(e => favDrag(e, 'lists', i)), el('div', { class: 'name' }, el('button', {}, isolate(l.name)),
-        l.hidden || l.source ? el('div', { class: 'side', style: 'text-align:start' }, [l.source ? T`IPTV source` : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).join(' · ')) : null),
+        l.hidden || l.source || FAV.plugins[l.file] ? el('div', { class: 'side', style: 'text-align:start' }, [l.source ? T`IPTV source` : FAV.plugins[l.file] ? T`Managed by ${isolate(FAV.plugins[l.file])}` : '', l.hidden ? T`Hidden on the TV` : ''].filter(Boolean).join(' · ')) : null),
       el('div', { class: 'side' }, fmtNumber(channels), dead ? el('div', { class: 'warn' }, T`${fmtNumber(dead)} dead`) : null));
   }));
   box.scrollTop = top;
@@ -1108,6 +1121,9 @@ function favDrawItems() {
   const l = favList(FAV.open), items = favItems(l), box = favEl('items'), top = box.scrollTop;
   favEl('list-tools').hidden = favEl('item-tools').hidden = !l;
   favEl('source').hidden = !l || !l.source;
+  const plugin = l && !l.source && FAV.plugins[l.file];
+  favEl('plugin').hidden = !plugin;
+  favEl('plugin').textContent = plugin ? T`This list comes from the plugin ${isolate(plugin)}, which may write it again when it updates: changes made here, or deleting it, may not last. To remove it for good, use the plugin's own settings.` : '';
   for (const b of document.querySelectorAll('.fav-own')) b.classList.toggle('off', !!l && l.source);
   favEl('name').textContent = l ? isolate(l.name) : '';
   favEl('ticked').hidden = !FAV.ticked.size;

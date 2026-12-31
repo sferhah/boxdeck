@@ -2,9 +2,12 @@
 them as a job (backups first), restoring and deleting backups, restarting the GUI, and the API.
 The tests build a box tree with opkg's info files and status in a temporary root; the commands
 are recorded by FakeContainer, and the tests play their output."""
+import importlib.util
 import json
+import marshal
 import os
 import sys
+import time
 import types
 import unittest
 
@@ -315,6 +318,52 @@ class Backups(Base):
         r = plugins.delete_backup("vavoo-20261222-101500.tar.gz")
         self.assertEqual([b["file"] for b in r["backups"]], ["permanentclock-20261223-090000.tar.gz"])
         self.assertEqual(sorted(os.listdir(self.dir)), ["permanentclock-20261223-090000.json", "permanentclock-20261223-090000.tar.gz"])
+
+
+class ListsWritten(Base):
+    """Which plugin writes a favourites list: from the file names in the plugins' code."""
+
+    def code(self, pid, source, magic=importlib.util.MAGIC_NUMBER):
+        self.tree.write("%s/%s/plugin.pyc" % (P, pid), magic + b"\0" * 12 + marshal.dumps(compile(source, "plugin.py", "exec")))
+
+    def answer(self):
+        for _ in range(200):
+            data = plugins.lists_written()
+            if data["ready"]:
+                return data["lists"]
+            time.sleep(0.02)
+        self.fail("never ready")
+
+    def lists(self, *names):
+        for n in names:
+            self.box.favourites(n, n, [])
+
+    def test_from_compiled_code_source_and_libraries(self):
+        self.code("Extensions/Alpha", "def f(c):\n def g():\n  return f'userbouquet.alpha_{c}.tv'\n return g")
+        self.tree.write("%s/Extensions/Beta/lib/a.py" % P, b"NAME = 'userbouquet.beta_%s.tv'\n")
+        self.tree.write("%s/SystemPlugins/Gamma/g.so" % P, b"\x7fELF\0\xffuserbouquet.gamma.\0more\0")
+        self.lists("userbouquet.alpha_fr.tv", "userbouquet.beta_x.tv", "userbouquet.gamma.main.radio", "userbouquet.mine.tv")
+        self.assertFalse(plugins.lists_written()["ready"])  # read on a thread
+        self.assertEqual(self.answer(), {"userbouquet.alpha_fr.tv": "Alpha", "userbouquet.beta_x.tv": "Beta", "userbouquet.gamma.main.radio": "Gamma"})
+        self.tree.plugin("Extensions/New")  # a plugin more: read again
+        self.assertFalse(plugins.lists_written()["ready"])
+        self.answer()
+
+    def test_never_a_plugin_that_only_mentions_a_list(self):
+        self.code("Extensions/Alpha", "a = 'userbouquet.favourites.tv', 'userbouquet.LastScanned.tv', 'userbouquet.', 'userbouquet.%s.tv', 'userbouquet.*.tv'")
+        self.code("Extensions/Old", "a = 'userbouquet.old_'", magic=b"old!")  # another Python's: not read
+        self.tree.write("%s/Extensions/Broken/plugin.pyc" % P, importlib.util.MAGIC_NUMBER + b"\0" * 12 + b"userbouquet.broken_")
+        self.code("Extensions/One", "a = 'userbouquet.both_'")
+        self.code("Extensions/Two", "a = 'userbouquet.both_'")
+        self.code("Extensions/BoxDeck", "a = 'userbouquet.boxdeck_'")
+        self.lists("userbouquet.favourites.tv", "userbouquet.LastScanned.tv", "userbouquet.old_a.tv", "userbouquet.broken_a.tv", "userbouquet.both_a.tv", "userbouquet.boxdeck_1_2.tv")
+        self.assertEqual(self.answer(), {})
+
+    def test_the_most_precise_name_wins(self):
+        self.code("Extensions/Tool", "a = 'userbouquet.tv_'")
+        self.code("Extensions/Maker", "a = 'userbouquet.tv_maker_'")
+        self.lists("userbouquet.tv_maker_fr.tv")
+        self.assertEqual(self.answer(), {"userbouquet.tv_maker_fr.tv": "Maker"})
 
 
 class Restart(Base):

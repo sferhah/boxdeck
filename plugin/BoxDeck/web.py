@@ -321,6 +321,9 @@ class Api(resource.Resource):
             kind = str(body.get("kind") or "tv")
             if route == ("GET", "lists"):  # ?kind=radio
                 return lists.summary(kind)
+            if route == ("GET", "lists/plugins"):  # which a plugin writes
+                from . import plugins
+                return plugins.lists_written()
             if route == ("GET", "lists/open"):  # ?file=userbouquet.x.tv
                 return lists.contents(str(body.get("file") or ""))
             if route == ("POST", "lists/save"):  # {"kind", "version", "versions", "lists", "deleted"}: see lists.save()
