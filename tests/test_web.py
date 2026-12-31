@@ -298,6 +298,7 @@ class PageScreens(unittest.TestCase):
         # scrolling a long list while dragging draws more of it: the pointer is held by the box, and the rows are found again
         self.assertIn("box.setPointerCapture(pointer)", self.text)
         self.assertNotIn("grip.setPointerCapture", self.text)
+        self.assertNotRegex(self.text, r"cursor: ?grab")  # the browser's own hand, always white: not the system's, as on the rest of the row
         for what in ("lists", "items"):
             self.assertIn("  box.scrollTop = top;\n  if (FAV.drag) FAV.drag('%s');" % what, self.text)
 

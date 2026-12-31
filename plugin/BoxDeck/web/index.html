@@ -194,14 +194,14 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .fav-row .name button { all:unset; cursor:pointer; } .fav-row .name button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .fav-row .side { color:var(--muted); font-size:13px; text-align:end; } .fav-row .nr { color:var(--muted); font-size:13px; min-width:3ch; text-align:end; font-variant-numeric:tabular-nums; }
   .fav-row.title .name { font-weight:600; color:var(--accent); } .fav-row.hid .name { color:var(--muted); }
-  .fav-grip { flex:none; width:30px; align-self:stretch; display:grid; place-items:center; color:var(--muted); cursor:grab; touch-action:none; user-select:none; }
+  .fav-grip { flex:none; width:30px; align-self:stretch; display:grid; place-items:center; color:var(--muted); touch-action:none; user-select:none; }
   .fav-row.into { box-shadow:inset 0 0 0 2px var(--accent); background:color-mix(in srgb, var(--accent) 15%, transparent); }
   /* A row being dragged: a copy of it follows the pointer, the others slide to leave its place open */
   .sorting .fav-row { transition:transform .18s ease; } .fav-row.along { opacity:.4; } .fav-row.gone { visibility:hidden; }
   .fav-row.fav-ghost { position:fixed; left:0; top:0; z-index:30; margin:0; pointer-events:none; background:var(--card); border:1px solid var(--accent); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.28); }
   .fav-ghost.settling { transition:transform .16s ease, opacity .16s ease; } .fav-ghost.small .side, .fav-ghost.small input { display:none; }
   .fav-many { background:var(--accent); color:var(--on); border-radius:10px; padding:1px 8px; font-size:13px; }
-  body.fav-dragging, body.fav-dragging * { cursor:grabbing !important; user-select:none; }
+  body.fav-dragging, body.fav-dragging * { cursor:pointer !important; user-select:none; }
   @media (prefers-reduced-motion:reduce) { .sorting .fav-row, .fav-ghost.settling { transition:none; } }
   #fav-back { display:none; }
   @media (max-width: 800px) {
