@@ -301,6 +301,8 @@ class PageScreens(unittest.TestCase):
         popup = popup[:popup.index("</dialog>")]
         for button in ('id="account-logout" hidden onclick="logout(false)"', 'id="account-logout-all" hidden onclick="logout(true)"'):
             self.assertIn(button, popup)
+        # always there, greyed when this browser has no login
+        self.assertIn("show('account-logout', true); document.getElementById('account-logout').disabled = !sec.logged_in;", self.text)
 
     def test_a_dragged_row_survives_the_rows_being_drawn_again(self):
         # scrolling a long list while dragging draws more of it: the pointer is held by the box, and the rows are found again

@@ -2631,7 +2631,7 @@ function loginFacts(s) {
     : s.lan_login ? T`needed: asked for inside the home network too`
     : T`needed: the box was opened by a name that isn't local (use its address, ${location.hostname} isn't one)`;
   return [[T`This browser`, `${s.client}, ${where} (${s.https ? 'HTTPS' : 'HTTP'})`],
-                [T`Root password`, need + (s.login_needed ? (s.logged_in ? T`; logged in` : T`; not logged in`) : '')],
+                [T`Root password`, need + (s.logged_in ? T`; logged in` : T`; not logged in`)],
                 [T`Logged in`, T`${s.sessions} (browsers)`]].map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v)));
 }
 // Its own request, without drawing the Security screen again: something may be changed there and not saved yet
@@ -2640,7 +2640,8 @@ async function openAccount() {
   try {
     sec = await api('security');
     document.getElementById('account-facts').replaceChildren(...loginFacts(sec));
-    show('account-logout', sec.logged_in); show('account-logout-all', sec.sessions);
+    show('account-logout', true); document.getElementById('account-logout').disabled = !sec.logged_in;  // greyed: the facts above say why
+    show('account-logout-all', sec.sessions);
   } catch (e) {
     document.getElementById('account-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message)));
     show('account-logout', false); show('account-logout-all', false);
