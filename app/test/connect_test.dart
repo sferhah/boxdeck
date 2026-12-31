@@ -320,6 +320,54 @@ void main() {
     expect((fields.evaluate().length, arrow.evaluate().length), (3, 0));
   }, variant: TargetPlatformVariant.desktop());
 
+  testWidgets('on a computer Tab goes from the address to the user, however soon', (tester) async {
+    SharedPreferences.setMockInitialValues({'places': ['http://box:8099'], 'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.tap(find.text('Another user or server'));
+    await tester.pumpAndSettle();
+    List<bool> on() => [for (final f in find.byType(EditableText).evaluate()) (f.widget as EditableText).focusNode.hasFocus];
+    Future<void> tab([Duration wait = Duration.zero]) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump(wait);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> type(String text) async {
+      await tester.tap(find.byType(TextField).first);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.pump();
+    }
+
+    const address = [true, false, false], user = [false, true, false];
+    expect(on(), address);
+    await tab(); // nothing typed: nowhere to go yet
+    expect(on(), address);
+    await type('nobody.example');
+    await tab();
+    expect(on(), address);
+    expect(find.text('Nobody there'), findsOneWidget);
+    await type('tv.example');
+    await tab(); // before it is asked by itself
+    expect(on(), user);
+    await type('slow.example');
+    await tab();
+    expect(on(), address);
+    expect(find.text('Asking this address…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(on(), user);
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump();
+    await tab(); // it answered already
+    expect(on(), user);
+    await type('new.example');
+    await tab();
+    await tab(); // a certificate to accept or not
+    expect(Focus.of(tester.element(find.text('They are the same: trust it'))).hasFocus, true);
+  }, variant: TargetPlatformVariant.desktop());
   testWidgets('those known are one click away', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://tv.example:8443': 'AA:BB', 'places': ['https://tv.example:8443 kids', 'http://box:8099']});
     final logins = _Logins(await SharedPreferences.getInstance())..saved = 'secret-1';

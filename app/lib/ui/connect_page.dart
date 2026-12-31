@@ -254,7 +254,7 @@ class _ConnectPageState extends State<ConnectPage> {
     if (!_ready) await _ask();
     if (!mounted) return;
     if (!_ready) {
-      if (!tv && _certificate != null) here?.unfocus(); // a phone's keyboard would hide the question
+      if (touch && !tv && _certificate != null) here?.unfocus(); // a phone's keyboard would hide the question
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be used
@@ -443,7 +443,11 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// A field takes the arrows for itself: with a remote one would never leave it.
   Widget _remote(TextEditingController text, Widget field) {
-    if (!tv) return field;
+    if (!tv) {
+      // the user can't be typed yet, and Tab would pass over it, to the arrow at the top: as Enter, it waits for the answer
+      final waits = text == _address && !_ready && _certificate == null;
+      return CallbackShortcuts(bindings: {if (waits) const SingleActivator(LogicalKeyboardKey.tab): () => unawaited(_next(text))}, child: field);
+    }
     return Builder(builder: (context) => _written(context, text, field));
   }
 
