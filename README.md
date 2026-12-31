@@ -406,6 +406,7 @@ ticked. IPTV addresses keep their profile logins either way; channel logos and i
   so they survive TV interface restarts, and end when the root password changes. 5 wrong passwords
   from one address lock it out for 15 minutes. The password is checked against `/etc/shadow`
   (SHA-512 crypt, written in `auth.py` since the box's Python has no `crypt` module).
+  The icon beside the name, at the top of the menu, says whether this browser is logged in, and logs it out, or every browser.
 - Users who only watch (`viewers.py`): an IPTV profile's name and password also open BoxDeck TV, its app (`app/`). Such a
   user gets the profile's lists and qualities, the guide and the streams; every other address of the page and API
   refuses them, even inside the home network. They are not accounts of the box: no SSH. From outside, HTTPS only,

@@ -39,6 +39,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   #menu .links > * { flex:none; }
   #menu .foot { border-top:1px solid var(--line); padding:8px 10px 10px; color:var(--muted); font-size:13px; }
   #menu h1 { font-size:19px; margin:0 10px 2px; }
+  #menu .head { position:relative; } #account-open { position:absolute; inset-inline-end:12px; top:14px; margin:0; } #menu .head h1 { padding-inline-end:40px; }
   #menu .sub { color:var(--muted); font-size:13px; margin:0 10px; }
   #menu a { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; color:var(--ink); text-decoration:none; }
   #menu a:hover { background:var(--bg); }
@@ -214,7 +215,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
 <div class="layout">
 <!-- The screens: each section names its screen in data-screen, each menu link the screen it shows -->
 <nav id="menu" aria-label="Screens">
-  <div class="head"><h1>BoxDeck</h1><p class="sub" id="box-name">&nbsp;</p></div>
+  <div class="head"><h1>BoxDeck</h1><button class="icon secondary" id="account-open" title="Logins" aria-label="Logins" aria-haspopup="dialog" onclick="openAccount()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button><p class="sub" id="box-name">&nbsp;</p></div>
   <div class="links">
   <a href="#tuners" data-screen="tuners">Tuners and channels</a>
   <a href="#signal" data-screen="signal">Dish signal</a>
@@ -629,6 +630,17 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   <div class="row" style="justify-content:flex-end; margin-top:14px">
     <button class="danger" id="cam-d-abort" onclick="abortCam()" title="Stops at the next step and starts the previous softcam again">Abort</button>
     <button class="secondary" id="cam-d-close" onclick="closeCamDialog()">Hide</button>
+  </div>
+</dialog>
+
+<!-- the icon beside the name: whether this browser is logged in, and logging out -->
+<dialog id="account" aria-labelledby="account-title">
+  <h2 id="account-title">Logins</h2>
+  <table><tbody id="account-facts"></tbody></table>
+  <div class="row" style="justify-content:flex-end; margin:18px 0 0">
+    <button class="secondary" id="account-logout" hidden onclick="logout(false)">Log out</button>
+    <button class="danger" id="account-logout-all" hidden onclick="logout(true)">Log out everywhere</button>
+    <button class="secondary" onclick="this.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
@@ -2612,18 +2624,33 @@ async function loadSecurity() {
   try { sec = await api('security'); renderSecurity(); }
   catch (e) { document.getElementById('cert-state').textContent = document.getElementById('pw-state').textContent = ''; document.getElementById('sec-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message))); }
 }
-function renderSecurity() {
-  const s = sec;
-  if (!s) return;
+function loginFacts(s) {
   const where = s.inside ? T`inside the home network` : T`outside the home network`;
   const need = !s.login_needed ? T`not needed here`
     : !s.inside ? T`needed: this browser is outside the home network`
     : s.lan_login ? T`needed: asked for inside the home network too`
     : T`needed: the box was opened by a name that isn't local (use its address, ${location.hostname} isn't one)`;
-  const rows = [[T`This browser`, `${s.client}, ${where} (${s.https ? 'HTTPS' : 'HTTP'})`],
+  return [[T`This browser`, `${s.client}, ${where} (${s.https ? 'HTTPS' : 'HTTP'})`],
                 [T`Root password`, need + (s.login_needed ? (s.logged_in ? T`; logged in` : T`; not logged in`) : '')],
-                [T`Logged in`, T`${s.sessions} (browsers)`]];
-  document.getElementById('sec-facts').replaceChildren(...rows.map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v))));
+                [T`Logged in`, T`${s.sessions} (browsers)`]].map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v)));
+}
+// Its own request, without drawing the Security screen again: something may be changed there and not saved yet
+async function openAccount() {
+  const d = document.getElementById('account'), show = (id, on) => { document.getElementById(id).hidden = !on; };
+  try {
+    sec = await api('security');
+    document.getElementById('account-facts').replaceChildren(...loginFacts(sec));
+    show('account-logout', sec.logged_in); show('account-logout-all', sec.sessions);
+  } catch (e) {
+    document.getElementById('account-facts').replaceChildren(el('tr', {}, el('td', { class: 'bad' }, e.message)));
+    show('account-logout', false); show('account-logout-all', false);
+  }
+  if (!d.open) d.showModal();
+}
+function renderSecurity() {
+  const s = sec;
+  if (!s) return;
+  document.getElementById('sec-facts').replaceChildren(...loginFacts(s));
   document.getElementById('sec-lan').checked = s.lan_login;
   document.getElementById('sec-save-row').hidden = true;
   document.querySelector(`input[name="sec-out"][value="${s.outside}"]`).checked = true;
@@ -2859,7 +2886,8 @@ async function logout(everywhere) {
     await api(everywhere ? 'logout/all' : 'logout', {});
     if (sec.login_needed) { toLogin(); return; }
     loadSecurity();
-  } catch (e) { showError(e); }
+    if (document.getElementById('account').open) openAccount();
+  } catch (e) { document.getElementById('account').close(); showError(e); }
 }
 
 translatePage();

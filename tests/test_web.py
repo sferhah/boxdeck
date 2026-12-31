@@ -294,6 +294,14 @@ class PageScreens(unittest.TestCase):
         note = self.text.index('<p class="sig-note">With the TV on, only the satellite of the channel being watched is read.')
         self.assertLess(note, self.text.index('<div id="sig-charts"'))
 
+    def test_the_icon_beside_the_name_opens_the_logins(self):
+        head = self.text[self.text.index('<div class="head">'):self.text.index('<div class="links">')]
+        self.assertIn('onclick="openAccount()"', head)
+        popup = self.text[self.text.index('<dialog id="account"'):]
+        popup = popup[:popup.index("</dialog>")]
+        for button in ('id="account-logout" hidden onclick="logout(false)"', 'id="account-logout-all" hidden onclick="logout(true)"'):
+            self.assertIn(button, popup)
+
     def test_a_dragged_row_survives_the_rows_being_drawn_again(self):
         # scrolling a long list while dragging draws more of it: the pointer is held by the box, and the rows are found again
         self.assertIn("box.setPointerCapture(pointer)", self.text)
