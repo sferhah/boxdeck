@@ -186,7 +186,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .fav-tools button, #fav-list-tools button { padding:5px 10px; font-size:14px; }
   #fav-list-tools { display:flex; flex-wrap:wrap; gap:6px; margin-inline-start:auto; }
   #fav-name { overflow-wrap:anywhere; } #fav-find { flex:1; min-width:110px; } #fav-source, #fav-plugin { margin:10px; }
-  #fav-ticked { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  #fav-ticked { position:sticky; bottom:0; border-bottom:0; border-top:1px solid var(--line); border-radius:0 0 8px 8px; background:color-mix(in srgb, var(--accent) 12%, var(--card)); }  /* sticky: on a phone the pane is taller than the screen */
   .fav-scroll { flex:1; min-height:0; overflow-y:auto; position:relative; }
   .fav-row { display:flex; align-items:center; gap:8px; padding:0 10px 0 0; border-bottom:1px solid var(--line); min-height:38px; cursor:pointer; }
   [dir=rtl] .fav-row { padding:0 0 0 10px; }
@@ -208,7 +208,7 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   #fav-back { display:none; }
   @media (max-width: 800px) {
     #fav-panes { grid-template-columns:minmax(0, 1fr); } #fav-panes.open #fav-left, #fav-panes:not(.open) #fav-right { display:none; } #fav-back { display:block; }
-    .fav-pane { height:calc(100dvh - 80px); } #fav-right:has(#fav-ticked:not([hidden])) #fav-list-tools { display:none; }
+    .fav-pane { height:calc(100dvh - 80px); } section:has(#fav-panes) { overflow-x:visible; }  /* or #fav-ticked wouldn't stick */
   }
 </style>
 </head>
@@ -369,13 +369,14 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
           <button class="danger fav-own" id="fav-dead" onclick="favRemoveDead()"></button>
           <button class="danger fav-own" id="fav-twice" onclick="favRemoveTwice()"></button>
         </div>
+        <div class="fav-scroll" id="fav-items"></div>
+        <!-- below the channels: above them it would push them down at the first tick -->
         <div class="fav-tools" id="fav-ticked" hidden>
           <span id="fav-count"></span>
           <button class="secondary fav-own" onclick="favPlaceTicked(false)">Move</button><button class="secondary" onclick="favPlaceTicked(true)">Copy</button>
           <button class="secondary fav-own" id="fav-rename" onclick="favRename()">Rename</button><button class="danger fav-own" onclick="favRemove()">Remove</button>
           <button class="secondary" onclick="favTickAll(false)">Untick</button>
         </div>
-        <div class="fav-scroll" id="fav-items"></div>
       </div>
     </div>
   </section>

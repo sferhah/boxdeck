@@ -247,6 +247,9 @@ class PageScreens(unittest.TestCase):
         cls.page = Collect()
         cls.page.feed(cls.text)
 
+    def test_ticking_a_channel_moves_no_row(self):
+        self.assertLess(self.page.ids.index("fav-items"), self.page.ids.index("fav-ticked"))  # the bar opens below them
+
     def test_watch_opens_in_its_own_tab(self):
         # a named target: clicking again goes back to the same tab, not a second stream on the tuner
         self.assertRegex(self.text, r'<a href="watch"[^>]* target="boxdeck-watch"')
