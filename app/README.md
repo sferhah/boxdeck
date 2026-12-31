@@ -31,9 +31,10 @@ click on the channel, a click on the picture or Esc puts them away; a click, Lef
 down change the channel. A channel's number, typed at any time but in the search, plays it after a short pause, or with Enter; Esc forgets it. F or a double click is the full screen. The window has no bar
 of its own: its buttons come over the picture with the mouse, and its top, or the lists' titles, move it. On a phone or a tablet, the second click is the full screen.
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back asks before it leaves the app. The first screen has two pages:
-the server (those found on the home network, or an address typed; its certificate to accept, if no known authority vouches for it), then its user. The only server found is
-chosen by itself; "Change" returns to that page. "Another user or server" opens the user's page, for the server used last. Back, or the arrow and Esc on a computer, returns from the user to the
-server, then to the users known here (`lib/ui/connect_page.dart`). In the background the
+the servers (those used here, those found on the home network, and "Add a server" for an address typed, with its certificate to accept if no known authority vouches for it),
+then the users of the one chosen, and "Add a user". A login without a user name is shown as "Everything". The first page is skipped when there is only one server; "Change" returns to it.
+Each line has a button that logs out and forgets: a user, or a server with all its users. A server stays listed without any. "Another user or server" opens the users of the server
+used last. Back, or the arrow and Esc on a computer, returns to the page before (`lib/ui/connect_page.dart`). In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back. The screen stays on while a channel plays, and a computer doesn't go to sleep.
 
 **My favourites**, the first list once it has a channel: the star beside the channel's name on a phone; on a computer the star among the controls, B, or the one at

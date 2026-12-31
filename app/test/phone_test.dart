@@ -197,8 +197,8 @@ void main() {
       ..devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final logins = Logins(await SharedPreferences.getInstance());
-    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {})));
-    await tester.pump();
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pumpAndSettle();
     expect(find.text('Next'), findsOneWidget);
   }, variant: android);
 
@@ -263,28 +263,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
-  testWidgets('another user: a page of its own, without the keyboard; Back returns to the server, then to those known', (tester) async {
+  testWidgets('another user: without the keyboard; Back returns to the users, then to the servers', (tester) async {
     SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
     await first(tester, Logins(await SharedPreferences.getInstance()), found: true);
     final fields = find.byType(EditableText);
     for (var again = 0; again < 2; again++) {
-      expect((find.text('192.168.1.20').evaluate().length, fields.evaluate().length), (1, 0));
-      await tester.tap(find.text('Another user or server'));
+      expect((find.text('Everything').evaluate().length, fields.evaluate().length), (1, 0));
+      await tester.tap(find.text('Add a user'));
       await settle(tester);
       expect((find.text('192.168.1.20').evaluate().length, fields.evaluate().length, tester.testTextInput.isVisible), (1, 2, false));
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect((find.text('192.168.1.30').evaluate().length, fields.evaluate().length, tester.testTextInput.isVisible), (1, 1, false));
+      expect(find.text('Add a user'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect(leave, findsNothing);
+      expect((find.text('192.168.1.30').evaluate().length, find.text('Add a server').evaluate().length, leave.evaluate().length), (1, 1, 0));
+      await tester.tap(find.text('192.168.1.20'));
+      await settle(tester);
     }
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
   testWidgets('forgetting someone asks first', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.21:8099/ kids']});
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.20:8099/ kids']});
     final logins = Logins(await SharedPreferences.getInstance()), question = find.text('Log out and forget kids?');
     await first(tester, logins);
     Future<void> tap(Finder what) async {
@@ -306,6 +308,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final logins = Asked(await SharedPreferences.getInstance());
     await first(tester, logins);
+    await settle(tester);
     bool on(int i) => tester.widget<EditableText>(find.byType(EditableText).at(i)).focusNode.hasFocus;
     Future<void> write(int i, String text, TextInputAction ok) async {
       await tester.enterText(find.byType(EditableText).at(i), text);

@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20، یا از بیرون https://…",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "کاربر فقط می‌تواند تماشا کند و چیزی را می‌بیند که برایش انتخاب شده است. بدون کاربر، همه‌چیز نشان داده می‌شود.",
+  "Add a server": "افزودن سرور",
+  "Add a user": "افزودن کاربر",
   "Add to My favourites": "افزودن به علاقه‌مندی‌های من",
   "Add to My favourites (B)": "افزودن به علاقه‌مندی‌های من (B)",
   "Added to My favourites": "به علاقه‌مندی‌های من افزوده شد",
@@ -18,6 +20,8 @@
   "Copied": "کپی شد",
   "Copy log": "کپی گزارش",
   "Empty: everything": "خالی: همه‌چیز",
+  "Everything": "همه چیز",
+  "Forget {0} and log out its users?": "{0} فراموش شود و کاربرانش خارج شوند؟",
   "Found on this network": "پیداشده در این شبکه",
   "Full screen (F)": "تمام‌صفحه (F)",
   "Get it": "دریافت",

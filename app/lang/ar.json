@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20، أو https://… من الخارج",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "لا يمكن للمستخدم إلا المشاهدة، ويرى ما اختير له. من دون مستخدم، يظهر كل شيء.",
+  "Add a server": "إضافة خادم",
+  "Add a user": "إضافة مستخدم",
   "Add to My favourites": "إضافة إلى قنواتي المفضلة",
   "Add to My favourites (B)": "إضافة إلى قنواتي المفضلة (B)",
   "Added to My favourites": "أضيفت إلى قنواتي المفضلة",
@@ -18,6 +20,8 @@
   "Copied": "تم النسخ",
   "Copy log": "نسخ السجل",
   "Empty: everything": "فارغ: كل شيء",
+  "Everything": "كل شيء",
+  "Forget {0} and log out its users?": "هل تريد نسيان {0} وتسجيل خروج مستخدميه؟",
   "Found on this network": "وُجد في هذه الشبكة",
   "Full screen (F)": "ملء الشاشة (F)",
   "Get it": "الحصول عليه",

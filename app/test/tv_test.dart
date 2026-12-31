@@ -466,47 +466,43 @@ void main() {
     final logins = Logins(await SharedPreferences.getInstance());
     expect(logins.places, isNotEmpty);
     // in the same place as the page before, as in the app
-    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {})));
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, from: logins.servers.single, onConnected: (_) {})));
     await tester.pump();
-    expect(Focus.of(tester.element(find.text('192.168.1.20'))).hasFocus, true);
+    expect(Focus.of(tester.element(find.text('Everything'))).hasFocus, true);
     await press(tester, LogicalKeyboardKey.arrowRight); // the button that forgets them
     expect(Focus.of(tester.element(find.byIcon(Icons.close_rounded))).hasFocus, true);
     await press(tester, LogicalKeyboardKey.arrowLeft);
-    expect(Focus.of(tester.element(find.text('192.168.1.20'))).hasFocus, true);
+    expect(Focus.of(tester.element(find.text('Everything'))).hasFocus, true);
   });
 
   testWidgets('the field being written is above the keyboard, which doesn\'t say its height', (tester) async {
     screen(tester);
     final fields = find.byType(EditableText);
-    for (final known in [<String>[], ['http://192.168.1.20:8099/', 'http://192.168.1.21:8099/ kids', 'http://192.168.1.22:8099/']]) {
-      SharedPreferences.setMockInitialValues({'places': known});
-      final logins = Logins(await SharedPreferences.getInstance());
-      await tester.pumpWidget(MaterialApp(
-          theme: Look.theme(),
-          home: ConnectPage(logins, key: UniqueKey(), onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/')))));
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.20:8099/ kids', 'http://192.168.1.20:8099/ salon']});
+    final logins = Logins(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pump();
+    for (final (button, count) in [('Add a user', 2), ('Add a server', 1)]) {
+      Focus.of(tester.element(find.text(button))).requestFocus();
       await tester.pump();
-      if (known.isNotEmpty) {
-        await press(tester, LogicalKeyboardKey.arrowDown, known.length);
+      await press(tester, LogicalKeyboardKey.select);
+      expect(fields.evaluate().length, count);
+      for (var i = 0; i < count; i++) {
+        tester.widget<EditableText>(fields.at(i)).focusNode.requestFocus();
+        await tester.pump();
         await press(tester, LogicalKeyboardKey.select);
+        await tester.pump(const Duration(milliseconds: 300));
+        final at = tester.getRect(fields.at(i));
+        expect((tester.testTextInput.isVisible, at.top > 20, at.bottom < 200), (true, true, true), reason: '$button, $i: $at');
+        tester.testTextInput.hide(); // Back
+        expect(tester.testTextInput.isVisible, false);
+        await press(tester, LogicalKeyboardKey.select);
+        expect(tester.testTextInput.isVisible, true);
+        await press(tester, LogicalKeyboardKey.arrowUp); // the page is as before
+        await tester.pump(const Duration(milliseconds: 300));
       }
-      await tester.pump(const Duration(milliseconds: 300));
-      for (final count in [2, 1]) { // the user's page, then the server's
-        expect(fields.evaluate().length, count);
-        for (var i = 0; i < count; i++) {
-          tester.widget<EditableText>(fields.at(i)).focusNode.requestFocus();
-          await tester.pump();
-          await press(tester, LogicalKeyboardKey.select);
-          await tester.pump(const Duration(milliseconds: 300));
-          final at = tester.getRect(fields.at(i));
-          expect((tester.testTextInput.isVisible, at.top > 20, at.bottom < 200), (true, true, true), reason: '$i of $count, ${known.length}: $at');
-          tester.testTextInput.hide(); // Back
-          expect(tester.testTextInput.isVisible, false);
-          await press(tester, LogicalKeyboardKey.select);
-          expect(tester.testTextInput.isVisible, true);
-          await press(tester, LogicalKeyboardKey.arrowUp); // the page is as before
-          await tester.pump(const Duration(milliseconds: 300));
-        }
-        if (count == 2) await tester.binding.handlePopRoute();
+      for (var i = 0; i < 2 && count == 2; i++) { // the users, the servers
+        await tester.binding.handlePopRoute();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }
@@ -519,7 +515,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final logins = Asked(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
-    await tester.pump();
+    await tester.pumpAndSettle();
     final text = tester.widget<EditableText>(find.byType(EditableText).first).controller;
     Future<void> toTheEnd() async { // what Google TV's keyboard does
       tester.testTextInput.updateEditingValue(TextEditingValue(text: text.text, selection: TextSelection.collapsed(offset: text.text.length)));
@@ -553,7 +549,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final logins = Asked(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
-    await tester.pump();
+    await tester.pumpAndSettle();
     bool on(int i) => tester.widgetList<EditableText>(find.byType(EditableText)).elementAt(i).focusNode.hasFocus;
     Future<void> write(int i, String text) async {
       await press(tester, LogicalKeyboardKey.select);
@@ -627,14 +623,14 @@ void main() {
   testWidgets('the button that forgets someone is not on the way, and asks', (tester) async {
     screen(tester);
     FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.21:8099/ kids']});
+    SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.20:8099/ kids']});
     final logins = Logins(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
     await tester.pump();
     bool on(Finder what) => Focus.of(tester.element(what)).hasFocus;
     final forget = find.byIcon(Icons.close_rounded), question = find.text('Log out and forget kids?');
     await press(tester, LogicalKeyboardKey.arrowDown, 2);
-    expect(on(find.text('Another user or server')), true);
+    expect(on(find.text('Add a user')), true);
     await press(tester, LogicalKeyboardKey.arrowUp);
     expect((on(find.text('kids')), on(forget.last)), (true, false));
     await press(tester, LogicalKeyboardKey.arrowRight);
@@ -653,14 +649,14 @@ void main() {
     await press(tester, LogicalKeyboardKey.select);
     await tester.pump(const Duration(milliseconds: 300));
     expect(logins.places.single.host, '192.168.1.20');
-    expect(on(find.text('192.168.1.20')), true);
+    expect(on(find.text('Everything')), true);
     await end(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('another user: a page of its own; Back returns to the server, then to those known', (tester) async {
+  testWidgets('another user: Back returns to the users, then to the servers, then leaves', (tester) async {
     screen(tester);
     SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
-    final logins = Logins(await SharedPreferences.getInstance()), known = find.text('192.168.1.20'), fields = find.byType(EditableText);
+    final logins = Logins(await SharedPreferences.getInstance()), known = find.text('Everything'), fields = find.byType(EditableText);
     bool on(Finder what) => Focus.of(tester.element(what)).hasFocus;
     Future<void> back() async {
       await tester.binding.handlePopRoute();
@@ -668,31 +664,35 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    for (final found in [false, true]) {
-      await tester.pumpWidget(MaterialApp(
-          theme: Look.theme(),
-          home: ConnectPage(logins, key: UniqueKey(), onConnected: (_) {}, find: (take, {required stop, known = const []}) async => found ? take(Uri.parse('http://192.168.1.30:8099/')) : null)));
-      await tester.pump();
-      for (var again = 0; again < 2; again++) {
-        await tester.pump(const Duration(milliseconds: 300));
-        expect((on(known), fields.evaluate().length), (true, 0));
-        // and it shows (once a key was pressed: before, there may be no remote)
-        final ink = tester.allRenderObjects.where((o) => '${o.runtimeType}' == '_RenderInkFeatures');
-        final color = Theme.of(tester.element(known)).focusColor;
-        final drawn = (paints..something((call, what) => call == #drawRect && (what[1] as Paint).color.toARGB32() == color.toARGB32())) as Matcher;
-        if (again > 0) expect(ink.any((o) => drawn.matches(o, {})), true, reason: 'highlight, found: $found, $again');
-        await press(tester, LogicalKeyboardKey.arrowDown);
-        await press(tester, LogicalKeyboardKey.select);
-        expect((known.evaluate().length, fields.evaluate().length, on(fields.first)), (1, 2, true)); // the same server: who is left to say
-        await press(tester, LogicalKeyboardKey.arrowUp);
-        expect(on(find.text('Change')), true);
-        await back();
-        expect((fields.evaluate().length, on(found ? find.text('192.168.1.30') : fields)), (1, true), reason: 'found: $found, $again');
-        await back();
-        expect(find.text('Press Back again to leave'), findsNothing);
-      }
+    await tester.pumpWidget(MaterialApp(
+        theme: Look.theme(),
+        home: ConnectPage(logins, onConnected: (_) {}, find: (take, {required stop, known = const []}) async => take(Uri.parse('http://192.168.1.30:8099/')))));
+    await tester.pump();
+    for (var again = 0; again < 2; again++) {
+      await tester.pump(const Duration(milliseconds: 300));
+      expect((on(known), fields.evaluate().length), (true, 0));
+      // and it shows (once a key was pressed: before, there may be no remote)
+      final ink = tester.allRenderObjects.where((o) => '${o.runtimeType}' == '_RenderInkFeatures');
+      final color = Theme.of(tester.element(known)).focusColor;
+      final drawn = (paints..something((call, what) => call == #drawRect && (what[1] as Paint).color.toARGB32() == color.toARGB32())) as Matcher;
+      if (again > 0) expect(ink.any((o) => drawn.matches(o, {})), true, reason: 'highlight, $again');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(on(find.text('Change')), true);
+      await press(tester, LogicalKeyboardKey.arrowDown, 2);
+      await press(tester, LogicalKeyboardKey.select);
+      expect((fields.evaluate().length, on(fields.first)), (2, true));
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(on(find.text('Change')), true);
+      await back();
+      expect(on(known), true);
+      await back();
+      expect((on(find.text('192.168.1.20')), find.text('192.168.1.30').evaluate().length), (true, 1));
+      await press(tester, LogicalKeyboardKey.arrowDown, 2);
+      expect(on(find.text('Add a server')), true);
+      await press(tester, LogicalKeyboardKey.arrowUp, 2);
+      expect(find.text('Press Back again to leave'), findsNothing);
+      if (again == 0) await press(tester, LogicalKeyboardKey.select);
     }
-    expect(on(known), true);
     await tester.binding.handlePopRoute(); // there, it leaves
     await tester.pump();
     expect(find.text('Press Back again to leave'), findsOneWidget);
@@ -716,7 +716,7 @@ void main() {
     screen(tester);
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(Logins(await SharedPreferences.getInstance()), onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
-    await tester.pump();
+    await tester.pumpAndSettle();
     bool mayLeave() => tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope)).canPop;
     final question = find.text('Press Back again to leave');
     expect((mayLeave(), question.evaluate().length), (false, 0));
@@ -738,7 +738,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final logins = Logins(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
-    await tester.pump();
+    await tester.pumpAndSettle();
     bool writing() => tester.testTextInput.hasAnyClients && tester.testTextInput.isVisible;
     bool on(String text) => Focus.of(tester.element(find.text(text))).hasFocus;
     EditableText field(int i) => tester.widgetList<EditableText>(find.byType(EditableText)).elementAt(i);
@@ -766,7 +766,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown, 3);
     expect(on('192.168.1.50'), true); // out of sight before
     await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(field(0).focusNode.hasFocus, true);
+    expect(on('Add a server'), true);
     await press(tester, LogicalKeyboardKey.arrowUp);
     expect(on('192.168.1.50'), true);
     await press(tester, LogicalKeyboardKey.select);

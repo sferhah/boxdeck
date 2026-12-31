@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20, of https://… van buitenaf",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Een gebruiker kan alleen kijken en ziet wat voor hem is gekozen. Zonder gebruiker wordt alles getoond.",
+  "Add a server": "Server toevoegen",
+  "Add a user": "Gebruiker toevoegen",
   "Add to My favourites": "Toevoegen aan Mijn favorieten",
   "Add to My favourites (B)": "Toevoegen aan Mijn favorieten (B)",
   "Added to My favourites": "Toegevoegd aan Mijn favorieten",
@@ -18,6 +20,8 @@
   "Copied": "Gekopieerd",
   "Copy log": "Logboek kopiëren",
   "Empty: everything": "Leeg: alles",
+  "Everything": "Alles",
+  "Forget {0} and log out its users?": "{0} vergeten en de gebruikers afmelden?",
   "Found on this network": "Gevonden op dit netwerk",
   "Full screen (F)": "Volledig scherm (F)",
   "Get it": "Downloaden",

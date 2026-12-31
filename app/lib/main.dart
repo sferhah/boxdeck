@@ -83,6 +83,7 @@ class BoxDeckApp extends StatefulWidget {
 class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
   WatchController? _watch;
   Place? _place, _again;
+  Uri? _from;
   AppLifecycleListener? _life;
 
   @override
@@ -125,12 +126,13 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
     setState(() => _start(place));
   }
 
-  /// To the first screen, to choose another user or server; [again]: the one to ask for a password.
+  /// To the first screen, to choose another user of this server, or another one; [again]: the one to ask for a password.
   void _leave({Place? again}) {
     final old = _watch;
     setState(() {
       _watch = null;
       _again = again;
+      _from = _place?.base;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
@@ -151,7 +153,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
       theme: Look.theme(tv: tv),
       builder: (_, page) => TvSized(child: UpdateCard(widget.updates, child: page!)),
       home: watch == null
-          ? _framed(ConnectPage(widget.logins, again: _again, onConnected: _connected))
+          ? _framed(ConnectPage(widget.logins, again: _again, from: _from, onConnected: _connected))
           : tv
               ? _framed(TvPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave))
               : WatchPage(watch, _place!, key: ObjectKey(watch), onSwitch: _leave),

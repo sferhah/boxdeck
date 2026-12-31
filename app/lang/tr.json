@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20 veya dışarıdan https://…",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Kullanıcı yalnızca izleyebilir ve kendisi için seçilenleri görür. Kullanıcı olmadan her şey gösterilir.",
+  "Add a server": "Sunucu ekle",
+  "Add a user": "Kullanıcı ekle",
   "Add to My favourites": "Favorilerime ekle",
   "Add to My favourites (B)": "Favorilerime ekle (B)",
   "Added to My favourites": "Favorilerime eklendi",
@@ -18,6 +20,8 @@
   "Copied": "Kopyalandı",
   "Copy log": "Günlüğü kopyala",
   "Empty: everything": "Boş: her şey",
+  "Everything": "Her şey",
+  "Forget {0} and log out its users?": "{0} unutulsun ve kullanıcılarının oturumu kapatılsın mı?",
   "Found on this network": "Bu ağda bulundu",
   "Full screen (F)": "Tam ekran (F)",
   "Get it": "Edinin",

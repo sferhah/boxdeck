@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20, neɣ https://… seg berra",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Aseqdac yezmer kan ad iwali, yettwali ayen i as-d-yettwaxtaṛen. Mebla aseqdac, kullec ad d-iban.",
+  "Add a server": "Rnu aqeddac",
+  "Add a user": "Rnu aseqdac",
   "Add to My favourites": "Rnu ɣer yimenyifen-iw",
   "Add to My favourites (B)": "Rnu ɣer yimenyifen-iw (B)",
   "Added to My favourites": "Yettwarna ɣer yimenyifen-iw",
@@ -18,6 +20,8 @@
   "Copied": "Yettwanɣel",
   "Copy log": "Nɣel aɣmis",
   "Empty: everything": "D ilem : kullec",
+  "Everything": "Kullec",
+  "Forget {0} and log out its users?": "Ttu {0} udiɣ ssufeɣ iseqdacen-is ?",
   "Found on this network": "Yettwaf deg uẓeṭṭa-agi",
   "Full screen (F)": "Agdil aččuran (F)",
   "Get it": "Awi-t-id",

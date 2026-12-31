@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20 alebo https://… zvonka",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Používateľ môže iba sledovať a vidí to, čo preňho bolo vybrané. Bez používateľa sa zobrazí všetko.",
+  "Add a server": "Pridať server",
+  "Add a user": "Pridať používateľa",
   "Add to My favourites": "Pridať do mojich obľúbených",
   "Add to My favourites (B)": "Pridať do mojich obľúbených (B)",
   "Added to My favourites": "Pridané do mojich obľúbených",
@@ -18,6 +20,8 @@
   "Copied": "Skopírované",
   "Copy log": "Kopírovať protokol",
   "Empty: everything": "Prázdne: všetko",
+  "Everything": "Všetko",
+  "Forget {0} and log out its users?": "Zabudnúť {0} a odhlásiť jeho používateľov?",
   "Found on this network": "Nájdené v tejto sieti",
   "Full screen (F)": "Celá obrazovka (F)",
   "Get it": "Získať",

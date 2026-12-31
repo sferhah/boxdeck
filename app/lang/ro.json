@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20 sau https://… din afară",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Un utilizator poate doar să urmărească și vede ce s-a ales pentru el. Fără utilizator, se afișează totul.",
+  "Add a server": "Adăugați un server",
+  "Add a user": "Adăugați un utilizator",
   "Add to My favourites": "Adăugați la favoritele mele",
   "Add to My favourites (B)": "Adăugați la favoritele mele (B)",
   "Added to My favourites": "Adăugat la favoritele mele",
@@ -18,6 +20,8 @@
   "Copied": "Copiat",
   "Copy log": "Copiați jurnalul",
   "Empty: everything": "Gol: totul",
+  "Everything": "Tot",
+  "Forget {0} and log out its users?": "Uitați {0} și deconectați utilizatorii săi?",
   "Found on this network": "Găsit în această rețea",
   "Full screen (F)": "Ecran complet (F)",
   "Get it": "Descărcați",

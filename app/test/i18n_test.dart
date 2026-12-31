@@ -67,16 +67,18 @@ void main() {
       await show(tester, ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {}), const Size(360, 740));
       expect(tester.takeException(), null, reason: '$code, first screen');
       expect(find.text(appVersion), findsOneWidget);
-      for (final large in [false, true]) { // a phone, a television: the only server is chosen, then its page
+      SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/', 'http://192.168.1.20:8099/ kids']});
+      final known = Logins(await SharedPreferences.getInstance());
+      for (final large in [false, true]) { // a phone, a television: the users, the login, the servers, the address
         tv = large;
-        await show(tester, ConnectPage(logins, onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/'))),
+        await show(tester, ConnectPage(known, onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.30:8099/'))),
             large ? const Size(1920, 1080) : const Size(360, 740), large ? 2 : 1);
-        for (final button in ['Connect', 'Next']) {
+        for (final (here, next) in [('Add a user', 'Add a user'), ('Connect', 'Change'), ('Add a server', 'Add a server'), ('Next', '')]) {
           await tester.pump();
-          expect(find.text(tr(button)), findsOneWidget, reason: '$code, $button, television: $large');
-          if (large) expect(tester.getRect(find.byType(FilledButton)).bottom, lessThanOrEqualTo(540 * .95), reason: '$code, $button');
-          expect(tester.takeException(), null, reason: '$code, $button, television: $large');
-          if (button == 'Connect') await tester.tap(find.text(tr('Change')));
+          expect(find.text(tr(here)), findsOneWidget, reason: '$code, $here, television: $large');
+          if (large) expect(tester.getRect(find.text(tr(here))).bottom, lessThanOrEqualTo(540 * .95), reason: '$code, $here');
+          expect(tester.takeException(), null, reason: '$code, $here, television: $large');
+          if (next.isNotEmpty) await tester.tap(find.text(tr(next)));
           await tester.pump(const Duration(milliseconds: 300));
         }
       }

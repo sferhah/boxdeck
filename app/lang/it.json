@@ -3,6 +3,8 @@
  "texts": {
   "192.168.1.20, or https://… from outside": "192.168.1.20, o https://… da fuori",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Un utente può solo guardare, e vede ciò che è stato scelto per lui. Senza utente, viene mostrato tutto.",
+  "Add a server": "Aggiungi un server",
+  "Add a user": "Aggiungi un utente",
   "Add to My favourites": "Aggiungi a I miei preferiti",
   "Add to My favourites (B)": "Aggiungi a I miei preferiti (B)",
   "Added to My favourites": "Aggiunto a I miei preferiti",
@@ -18,6 +20,8 @@
   "Copied": "Copiato",
   "Copy log": "Copia il registro",
   "Empty: everything": "Vuoto: tutto",
+  "Everything": "Tutto",
+  "Forget {0} and log out its users?": "Dimenticare {0} e disconnettere i suoi utenti?",
   "Found on this network": "Trovato in questa rete",
   "Full screen (F)": "Schermo intero (F)",
   "Get it": "Ottieni",

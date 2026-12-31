@@ -70,6 +70,24 @@ class Logins {
   Future<void> _write(Iterable<Place> places) => settings.setStringList('places', [for (final p in places) '$p']);
   Future<void> opened(Place place) => _write([place, ...places.where((p) => p != place)]);
 
+  /// The servers used here, the last one first, also those nobody is logged in to any more.
+  List<Uri> get servers => {for (final p in places) Place(p.base), for (final s in settings.getStringList('servers') ?? const <String>[]) ?Place.read(s)}.map((s) => s.base).toList();
+
+  /// Who was logged in to this one here, the last one first.
+  List<Place> usersOf(Uri server) => [for (final p in places) if (Place(p.base) == Place(server)) p];
+
+  /// Keeps it among the [servers], with or without users.
+  Future<void> addServer(Uri server) => settings.setStringList('servers', [for (final s in {Place(server), ...servers.map(Place.new)}) '$s']);
+
+  /// Its users and its certificate too.
+  Future<void> forgetServer(Uri server) async {
+    final left = [for (final s in servers) if (Place(s) != Place(server)) '${Place(s)}'];
+    await Future.wait([for (final p in usersOf(server)) forget(p)]);
+    await _write(places.where((p) => Place(p.base) != Place(server)).toList()); // forgotten together, they may have written each other back
+    await settings.setStringList('servers', left);
+    await settings.remove(_certificate(server));
+  }
+
   BoxDeckApi api(Place place) => BoxDeckApi(place.base, user: place.user, token: _tokens[_login(place)], trusted: certificate(place.base));
 
   Future<void> save(Place place, String token) async {
