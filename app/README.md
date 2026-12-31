@@ -30,8 +30,10 @@ A click on a channel plays it. On a computer the picture fills the window, as on
 click on the channel, a click on the picture or Esc puts them away; a click, Left or Enter brings them back. Without them, up and
 down change the channel. A channel's number, typed at any time but in the search, plays it after a short pause, or with Enter; Esc forgets it. F or a double click is the full screen. The window has no bar
 of its own: its buttons come over the picture with the mouse, and its top, or the lists' titles, move it. On a phone or a tablet, the second click is the full screen.
-On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back asks before it leaves the app. Another user or server has a screen of its own:
-Back returns from it, or its arrow and Esc on a computer. In the background the
+On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back asks before it leaves the app. The first screen has two pages:
+the server (those found on the home network, or an address typed; its certificate to accept, if no known authority vouches for it), then its user. The only server found is
+chosen by itself; "Change" returns to that page. "Another user or server" opens the user's page, for the server used last. Back, or the arrow and Esc on a computer, returns from the user to the
+server, then to the users known here (`lib/ui/connect_page.dart`). In the background the
 app stops the stream, so the receiver's tuner is free; it starts again when the app comes back. The screen stays on while a channel plays, and a computer doesn't go to sleep.
 
 **My favourites**, the first list once it has a channel: the star beside the channel's name on a phone; on a computer the star among the controls, B, or the one at

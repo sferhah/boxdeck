@@ -11,7 +11,10 @@ import 'press_back_again.dart';
 import 'theme.dart';
 import 'window.dart';
 
-/// Who watches, and on which server: those known here, one click each, and a form for another one.
+/// Those known here, one click each. For another one: the server, then who watches.
+enum _Step { known, server, user }
+
+/// Who watches, and on which server.
 class ConnectPage extends StatefulWidget {
   const ConnectPage(this.logins, {super.key, this.again, required this.onConnected, this.find = findServers});
   final Logins logins;
@@ -27,16 +30,14 @@ class ConnectPage extends StatefulWidget {
 
 class _ConnectPageState extends State<ConnectPage> {
   final _address = TextEditingController(), _user = TextEditingController(), _password = TextEditingController();
-  final _userFocus = FocusNode(), _passwordFocus = FocusNode(), _question = GlobalKey();
 
-  /// The first user, or the address: where a remote starts. (autofocus does nothing while the screen before still has the focus.)
+  /// Where a remote starts, and where Enter goes. (autofocus does nothing while the screen before still has the focus.)
   /// One each: a line that takes over a focus it didn't see coming isn't highlighted.
-  final _firstFocus = FocusNode(), _addressFocus = FocusNode(), _connectFocus = FocusNode();
+  final _firstFocus = FocusNode(), _foundFocus = FocusNode(), _addressFocus = FocusNode();
+  final _changeFocus = FocusNode(), _userFocus = FocusNode(), _passwordFocus = FocusNode(), _connectFocus = FocusNode();
 
-  /// The buttons of the fields: to show the password, to choose among the servers found. With a remote they are beside the
-  /// field, on its side only: up and down go through the fields.
-  final _eyeFocus = FocusNode(skipTraversal: tv), _moreFocus = FocusNode(skipTraversal: tv);
-  final _addressPlace = GlobalKey();
+  /// The button that shows the password. With a remote it is beside the field, on its side only: up and down go through the fields.
+  final _eyeFocus = FocusNode(skipTraversal: tv);
 
   /// The buttons that forget, beside each of those known: on the right of their line only, so that nobody meets one on the way.
   final _forgetFocus = <Place, FocusNode>{};
@@ -47,11 +48,10 @@ class _ConnectPageState extends State<ConnectPage> {
   /// On a television: the field being written, with the keyboard on the screen. The arrows only go through the others.
   TextEditingController? _writing;
   _Opening? _opening;
-  late bool _form = widget.logins.places.isEmpty;
+  late _Step _step = widget.logins.places.isEmpty ? _Step.server : _Step.known;
 
-  /// The form is a screen of its own. Whether there are some known to go back to: with Back, else with its arrow or Esc.
-  bool get _returns => _form && widget.logins.places.isNotEmpty;
-  FocusNode get _start => _form ? _addressFocus : _firstFocus;
+  /// Whether there is a page to go back to: with Back, else with its arrow or Esc.
+  bool get _returns => _certificate != null || _step == _Step.user || _step == _Step.server && widget.logins.places.isNotEmpty;
 
   /// Back was pressed: once more leaves the app.
   bool _leaving = false;
@@ -61,91 +61,131 @@ class _ConnectPageState extends State<ConnectPage> {
   final _found = <Uri>[];
   bool? _looking;
 
-  /// The fingerprint of a certificate to accept or not; [_resume]: then connects, as was asked.
-  String? _certificate;
-  bool _resume = false;
+  /// The server chosen: whoever is typed is one of its users.
+  Uri? _server;
 
-  /// The server that answered: a user and a password can be typed only while the address is its own.
-  Uri? _answered;
-  bool get _ready => _answered != null && parseAddress(_address.text) == _answered;
+  /// Nobody chose yet: the only server there is needs no choice.
+  bool _untouched = true;
+
+  /// The fingerprint of a certificate to accept or not, in place of the address, and whose it is; [_resume]: then connects, as was asked.
+  String? _certificate;
+  Uri? _asked;
+  Place? _resume;
 
   /// Whether the address typed is being asked, and why it won't do.
   bool _checking = false;
   String? _wrong;
   int _check = 0;
-  Timer? _soon;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_otherKey);
     final again = widget.again;
-    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null);
+    if (tv) _then(_start);
     if (tv) _connectFocus.addListener(_offTheBorder);
-    if (_form && again == null) unawaited(_look());
+    if (_step == _Step.server && again == null) unawaited(_look());
     if (again != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(again));
   }
 
   @override
   void dispose() {
-    _soon?.cancel();
     _stay?.cancel();
     _opening?.cancel();
     HardwareKeyboard.instance.removeHandler(_otherKey);
-    for (final c in [_address, _user, _password, _userFocus, _passwordFocus, _firstFocus, _addressFocus, _connectFocus, _eyeFocus, _moreFocus, ..._forgetFocus.values]) {
+    for (final c in [_address, _user, _password, _firstFocus, _foundFocus, _addressFocus, _changeFocus, _userFocus, _passwordFocus, _connectFocus, _eyeFocus, ..._forgetFocus.values]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  /// Fills the address in, unless one is typed already.
+  /// Once what was just asked for is on the screen.
+  void _then(VoidCallback act) => WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? act() : null);
+
+  /// Where a remote starts.
+  void _start() => (_step == _Step.known ? _firstFocus : _found.isEmpty ? _addressFocus : _foundFocus).requestFocus();
+
+  // ---------------------------------------------------------------- the server
+
   Future<void> _look() async {
     if (_looking != null) return;
     _looking = true;
     await widget.find((base) {
       if (!mounted) return;
       setState(() => _found.add(base));
-      if (_address.text.isEmpty) _take(base);
+      final waiting = tv && _step == _Step.server && _certificate == null && _found.length == 1 && _address.text.isEmpty && _writing == null;
+      if (waiting) _then(_foundFocus.requestFocus);
     }, stop: () => !mounted, known: [for (final p in widget.logins.places) p.base]);
-    if (mounted) setState(() => _looking = false);
+    if (!mounted) return;
+    setState(() => _looking = false);
+    _onlyOne();
   }
 
-  void _take(Uri base) {
+  /// The search is over: with one server only there is nothing to choose.
+  void _onlyOne() {
+    final waiting = _untouched && _looking == false && _step == _Step.server && !_checking && _certificate == null && _address.text.isEmpty && _writing == null;
+    if (waiting && _found.length == 1) _toUser(_found.single);
+  }
+
+  /// To the page of the server, from the one of its user.
+  void _toServer() {
+    final server = _server;
     setState(() {
-      _address.text = Place(base).host;
-      _certificate = _error = _wrong = null;
-      _soon?.cancel();
-      _check++;
-      _checking = false;
-      _answered = base; // it was found because it answers
+      _step = _Step.server;
+      _shown = false;
+      _error = _wrong = _certificate = null;
+      _resume = null;
+      _writing = null;
+      _password.clear(); // it is for the server that was chosen
+      if (server != null && !_found.contains(server) && _address.text.isEmpty) _address.text = _written(server);
     });
-    if (!tv || _writing != null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be pressed
-      if (!mounted) return;
-      if (widget.logins.places.isNotEmpty) return _userFocus.requestFocus(); // who else?
-      _connectFocus.requestFocus(); // often there is nothing else to say
-      _showConnect();
+    unawaited(_look());
+    if (tv) return _then(_start);
+    if (touch) return; // the keyboard would hide the rest
+    _then(() {
+      _addressFocus.requestFocus();
+      _address.selection = TextSelection(baseOffset: 0, extentOffset: _address.text.length);
     });
   }
 
-  void _showConnect() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        final button = _connectFocus.context;
-        if (mounted && button != null) Scrollable.ensureVisible(button, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-      });
+  static String _written(Uri base) => base.isScheme('https') ? 'https://${Place(base).host}' : Place(base).host;
 
-  /// Asks the address typed whether a server is there.
-  Future<void> _ask() async {
-    _soon?.cancel();
+  /// To the page of the user; [typed]: with the keyboard, which stays.
+  void _toUser(Uri base, {bool typed = false}) {
+    setState(() {
+      if (base != _server) _password.clear();
+      _server = base;
+      _step = _Step.user;
+      _untouched = _checking = false;
+      _error = _wrong = _certificate = null;
+      _writing = null;
+      _check++;
+    });
+    _then(() {
+      if (tv && !typed && widget.logins.places.isEmpty) { // often there is nothing else to say
+        _connectFocus.requestFocus();
+        final button = _connectFocus.context;
+        if (button != null) unawaited(Scrollable.ensureVisible(button, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd));
+        return;
+      }
+      if (touch && !tv && !typed) return;
+      _userFocus.requestFocus();
+      if (tv && typed) _write(_user, _userFocus.context!);
+    });
+  }
+
+  /// Asks the address typed whether a server is there: then it is chosen.
+  Future<void> _ask({bool typed = false}) async {
     final base = parseAddress(_address.text), check = ++_check;
     if (base == null) {
       return setState(() {
         _checking = false;
-        _wrong = _address.text.trim().isEmpty ? null : tr('Type an address such as 192.168.1.20');
+        _wrong = tr('Type an address such as 192.168.1.20');
       });
     }
     setState(() {
       _checking = true;
-      _wrong = _certificate = _error = null;
+      _wrong = null;
     });
     final api = widget.logins.api(Place(base));
     String? wrong, certificate;
@@ -157,111 +197,45 @@ class _ConnectPageState extends State<ConnectPage> {
     } finally {
       api.close();
     }
-    if (!mounted || check != _check) return; // another address was typed meanwhile
+    if (!mounted || check != _check) return; // another address was typed meanwhile, or another page opened
+    if (wrong == null) return _toUser(base, typed: typed);
     setState(() {
       _checking = false;
       _wrong = wrong;
       _certificate = certificate;
-      _resume = false;
-      if (wrong == null) _answered = base;
+      _asked = base;
+      _resume = null;
     });
-    if (certificate != null) _showQuestion();
+    if (certificate != null) _question();
   }
 
-  void _showQuestion() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        final shown = _question.currentContext;
-        if (shown != null) Scrollable.ensureVisible(shown, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-      });
-
-  /// Under the address: whether a server answers there, or how the search goes. It keeps its room, two lines, when
-  /// there is nothing to say: what is under it must not move while one types.
-  Widget _state() {
-    final wrong = _wrong;
-    final text = _checking
-        ? tr('Asking this address…')
-        : wrong ?? (_ready ? (_found.contains(_answered) ? tr('Found on this network') : tr('The server answers')) : _searching());
-    return Container(
-      constraints: const BoxConstraints(minHeight: 38),
-      margin: const EdgeInsets.only(bottom: 10),
-      alignment: Alignment.center,
-      child: Text(text ?? '', textAlign: TextAlign.center, style: TextStyle(color: wrong != null ? Look.bad : _ready ? Look.accent : Look.muted, fontSize: 12.5)),
-    );
-  }
-
-  /// How the search goes, until an address is typed.
-  String? _searching() => switch (_looking) {
-        final looking? when _found.isEmpty && _address.text.trim().isEmpty =>
-          looking ? tr('Looking for the server on this network…') : tr('No server found on this network: type its address'),
-        _ => null,
-      };
-
-  /// The list of the servers found, under the address, as wide as it.
-  Future<void> _choose() async {
-    final field = _addressPlace.currentContext!.findRenderObject()! as RenderBox, page = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final at = field.localToGlobal(Offset.zero, ancestor: page) & field.size;
-    final base = await showMenu<Uri>(
-      context: context,
-      color: Look.raised,
-      constraints: BoxConstraints.tightFor(width: at.width),
-      position: RelativeRect.fromLTRB(at.left, at.bottom + 4, page.size.width - at.right, 0),
-      items: [
-        for (final base in _found)
-          PopupMenuItem(
-            value: base,
-            child: Row(children: [
-              Expanded(child: Line(Place(base).host)),
-              if (_ready && base == _answered) const Icon(Icons.check_rounded, size: 18, color: Look.accent),
-            ]),
-          ),
-      ],
-    );
-    if (base != null && mounted) _take(base);
-  }
-
-  Widget _more() => IconButton(
-      focusNode: _moreFocus, onPressed: _busy ? null : _choose, tooltip: tr('Found on this network'), icon: const Icon(Icons.arrow_drop_down_rounded, size: 26), color: Look.muted);
+  /// A certificate is asked about. On a computer Enter would accept it unread: Tab goes to that button.
+  void _question() => touch || tv ? null : _then(_changeFocus.requestFocus);
 
   void _edited(TextEditingController text) {
     if (text != _address) {
       if (_error != null) setState(() => _error = null);
       return;
     }
-    _soon?.cancel();
     _check++;
     setState(() {
-      _certificate = _error = _wrong = null;
+      _wrong = null;
       _checking = false;
     });
-    if (!_ready) _soon = Timer(const Duration(milliseconds: 700), _ask); // once the typing stops
   }
 
-  Place? _typed() {
-    final base = parseAddress(_address.text), user = _user.text.trim();
-    return base == null ? null : Place(base, user);
-  }
+  // ---------------------------------------------------------------- who
 
-  Future<void> _submit() async {
-    final place = _typed();
-    if (place == null || !_ready) return _ask();
-    await _connect(place, _password.text);
-  }
+  Future<void> _submit() async => _busy ? null : await _connect(Place(_server!, _user.text.trim()), _password.text);
 
   /// OK or Enter, a field was written: the next one is, and only the password connects. The address first has to answer.
   Future<void> _next(TextEditingController text) async {
-    final here = FocusManager.instance.primaryFocus;
     setState(() => _writing = null);
     if (text == _password) return _submit();
-    if (!_ready) await _ask();
-    if (!mounted) return;
-    if (!_ready) {
-      if (touch && !tv && _certificate != null) here?.unfocus(); // a phone's keyboard would hide the question
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) { // once it can be used
-      if (!mounted || here == null || !here.hasPrimaryFocus) return;
-      final (next, focus) = text == _address ? (_user, _userFocus) : (_password, _passwordFocus);
-      focus.requestFocus();
-      if (tv) _write(next, focus.context!); // a phone's keyboard is open already
+    if (text == _address) return _ask(typed: true);
+    _then(() {
+      _passwordFocus.requestFocus();
+      if (tv) _write(_password, _passwordFocus.context!); // a phone's keyboard is open already
     });
   }
 
@@ -285,20 +259,23 @@ class _ConnectPageState extends State<ConnectPage> {
       });
 
   Future<void> _trust(String fingerprint) async {
-    final place = _typed();
-    if (place == null) return;
-    await widget.logins.trust(place.base, fingerprint);
-    if (!mounted) return;
     final resume = _resume;
+    await widget.logins.trust(_asked!, fingerprint);
+    if (!mounted) return;
+    setState(() {
+      _certificate = _wrong = _resume = null;
+      if (resume != null) _step = _Step.user;
+    });
+    if (resume != null) return _connect(resume, _password.text);
     await _ask();
-    if (resume && mounted && _ready) await _submit();
+    if (mounted && tv && _step == _Step.server && _certificate == null) _then(_addressFocus.requestFocus); // the button is gone
   }
 
   Future<void> _connect(Place place, [String password = '']) async {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _error = _certificate = null;
+      _error = null;
     });
     final api = widget.logins.api(place);
     String? error, certificate;
@@ -324,17 +301,20 @@ class _ConnectPageState extends State<ConnectPage> {
     setState(() {
       _busy = false;
       _error = certificate == null ? error : null;
-      _certificate = certificate;
-      _resume = certificate != null;
-      if (ask) _answered = place.base;
       if (ask || certificate != null) {
-        _form = true;
-        _wrong = certificate == null ? null : error;
-        _address.text = place.base.isScheme('https') ? '${place.base.scheme}://${place.host}' : place.host;
+        _step = certificate == null ? _Step.user : _Step.server;
+        _untouched = false;
+        _server = place.base;
         _user.text = place.user;
       }
+      if (certificate != null) {
+        _certificate = certificate;
+        _wrong = error;
+        _asked = place.base;
+        _resume = place;
+      }
     });
-    if (certificate != null) _showQuestion();
+    if (certificate != null) _question();
     if (ask) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -388,13 +368,17 @@ class _ConnectPageState extends State<ConnectPage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _form = _form || widget.logins.places.isEmpty;
+      if (widget.logins.places.isEmpty) _step = _Step.server;
+      _untouched = true;
     });
-    if (_form) unawaited(_look());
-    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null); // the button is gone
+    if (_step == _Step.server) {
+      unawaited(_look());
+      _onlyOne(); // looked for before
+    }
+    if (tv && _step != _Step.user) _then(_start); // the button is gone
   }
 
-  Widget _field(TextEditingController text, String label, String hint, {bool secret = false, FocusNode? focus, Widget? button}) {
+  Widget _field(TextEditingController text, String label, String hint, {bool secret = false, required FocusNode focus, Widget? button}) {
     final field = _box(text, label, hint, secret, focus, tv ? null : button);
     if (!tv || button == null) return field;
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -403,15 +387,15 @@ class _ConnectPageState extends State<ConnectPage> {
     ]);
   }
 
-  Widget _box(TextEditingController text, String label, String hint, bool secret, FocusNode? focus, Widget? button) => Padding(
+  Widget _box(TextEditingController text, String label, String hint, bool secret, FocusNode focus, Widget? button) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: _remote(text, TextField(
           controller: text,
           textDirection: text == _user ? null : TextDirection.ltr, // an address in an Arabic screen too
-          focusNode: focus ?? (tv && text == _address ? _addressFocus : null),
+          focusNode: focus,
           readOnly: tv && !appleTv && _writing != text,
           autofocus: text == _address && !touch && !tv, // a phone's keyboard would hide the rest
-          enabled: !_busy && (text == _address || _ready),
+          enabled: !_busy,
           obscureText: secret && !_shown,
           enableSuggestions: false,
           autocorrect: false,
@@ -436,22 +420,18 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Widget _eye() => IconButton(
       focusNode: _eyeFocus,
-      onPressed: _busy || !_ready ? null : () => setState(() => _shown = !_shown),
+      onPressed: _busy ? null : () => setState(() => _shown = !_shown),
       tooltip: _shown ? tr('Hide the password') : tr('Show the password'),
       icon: Icon(_shown ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 20),
       color: Look.muted);
 
   /// A field takes the arrows for itself: with a remote one would never leave it.
   Widget _remote(TextEditingController text, Widget field) {
-    if (!tv) {
-      // the user can't be typed yet, and Tab would pass over it, to the arrow at the top: as Enter, it waits for the answer
-      final waits = text == _address && !_ready && _certificate == null;
-      return CallbackShortcuts(bindings: {if (waits) const SingleActivator(LogicalKeyboardKey.tab): () => unawaited(_next(text))}, child: field);
-    }
-    return Builder(builder: (context) => _written(context, text, field));
+    if (!tv) return field;
+    return Builder(builder: (context) => _withArrows(context, text, field));
   }
 
-  Widget _written(BuildContext context, TextEditingController text, Widget field) {
+  Widget _withArrows(BuildContext context, TextEditingController text, Widget field) {
     void write() => _write(text, context);
     return Focus(
       canRequestFocus: false,
@@ -459,17 +439,9 @@ class _ConnectPageState extends State<ConnectPage> {
       onKeyEvent: (_, e) => _letter(text, e),
       onFocusChange: (on) => !on && _writing == text ? setState(() => _writing = null) : null,
       child: CallbackShortcuts(bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () {
-          if (text != _address || _ready || _certificate != null) {
-            FocusScope.of(context).nextFocus();
-            return;
-          }
-          setState(() => _writing = null); // nothing below can be used yet: the address is written, then asked
-          unawaited(_ask());
-        },
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => FocusScope.of(context).nextFocus(),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => FocusScope.of(context).previousFocus(),
-        if (text == _password || text == _address && _found.length > 1)
-          SingleActivator(rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight): (text == _password ? _eyeFocus : _moreFocus).requestFocus,
+        if (text == _password) SingleActivator(rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight): _eyeFocus.requestFocus,
         if (appleTv) ...{} else if (_writing != text) ...{
           const SingleActivator(LogicalKeyboardKey.select): write,
           const SingleActivator(LogicalKeyboardKey.enter): write,
@@ -558,7 +530,77 @@ class _ConnectPageState extends State<ConnectPage> {
           ),
         );
 
-  Widget _trustBox(String fingerprint) => Column(key: _question, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  static ButtonStyle get _main => FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))
+      .copyWith(side: tv ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : null) : null);
+
+  /// The servers of this network, or how the search goes. Always as high, however many there are: what is under it must
+  /// not move while one types.
+  Widget _servers() => SizedBox(
+        height: 150,
+        child: _found.isEmpty
+            ? Center(
+                child: Text(_looking == false ? tr('No server found on this network: type its address') : tr('Looking for the server on this network…'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 13.5, height: 1.4)))
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6), child: Text(tr('Found on this network'), style: const TextStyle(color: Look.muted, fontSize: 12.5))),
+                Expanded(
+                  child: SingleChildScrollView(child: Column(children: [for (final base in _found) _foundLine(base)])),
+                ),
+              ]),
+      );
+
+  Widget _foundLine(Uri base) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          color: Look.raised,
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            dense: true,
+            focusNode: base == _found.first ? _foundFocus : null,
+            onTap: () => _toUser(base),
+            leading: const Icon(Icons.tv_rounded, color: Look.accent, size: 22),
+            title: Line(Place(base).host, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            trailing: base == _server ? const Icon(Icons.check_rounded, size: 18, color: Look.accent) : null,
+          ),
+        ),
+      );
+
+  /// Under the address: whether it is being asked, or why it won't do. It keeps its room, two lines, when there is nothing to say.
+  Widget _state() => Container(
+        constraints: const BoxConstraints(minHeight: 38),
+        margin: const EdgeInsets.only(bottom: 10),
+        alignment: Alignment.center,
+        child: Text(_checking ? tr('Asking this address…') : _wrong ?? '',
+            textAlign: TextAlign.center, style: TextStyle(color: _checking ? Look.muted : Look.bad, fontSize: 12.5)),
+      );
+
+  List<Widget> _serverPage() => [
+        _servers(),
+        const SizedBox(height: 14),
+        _field(_address, tr('Server'), tr('192.168.1.20, or https://… from outside'), focus: _addressFocus),
+        _state(),
+        FilledButton(onPressed: () => _checking ? null : _ask(), style: _main, child: Text(tr('Next'))), // never disabled: a remote would be nowhere
+      ];
+
+  /// The server chosen, and the way to another one.
+  Widget _chosen(Uri base) => Container(
+        margin: const EdgeInsets.only(bottom: 18),
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 5, 6, 5),
+        decoration: BoxDecoration(border: Border.all(color: Look.line), borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          const Icon(Icons.tv_rounded, color: Look.accent, size: 22),
+          const SizedBox(width: 12),
+          Expanded(child: Line(Place(base).host, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+          TextButton(focusNode: _changeFocus, onPressed: _busy ? null : _toServer, child: Text(tr('Change'))),
+        ]),
+      );
+
+  List<Widget> _trustPage(String fingerprint) => [
+        _chosen(_asked!),
+        Text(_wrong ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Look.bad, fontSize: 13.5, height: 1.4)),
+        const SizedBox(height: 14),
         Text(tr('Compare it with the fingerprint the server shows in its own settings, from the home network. Trust it only if they are the same:'),
             textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 13, height: 1.45)),
         const SizedBox(height: 10),
@@ -566,52 +608,52 @@ class _ConnectPageState extends State<ConnectPage> {
           Text(fingerprint, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 12.5, height: 1.5))
         else
           SelectableText(fingerprint, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 12.5, height: 1.5)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         OutlinedButton(autofocus: tv, onPressed: () => _trust(fingerprint), child: Text(tr('They are the same: trust it'))),
-      ]);
+      ];
 
-  Widget _who() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  List<Widget> _userPage() => [
+        _chosen(_server!),
         _field(_user, tr('User'), tr('Empty: everything'), focus: _userFocus),
         _field(_password, tr('Password'), tr('If the server asks for one'), secret: true, focus: _passwordFocus, button: _eye()),
         Text(tr('A user can only watch, and sees what was chosen for them. Without a user, everything is shown.'),
             textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 12.5, height: 1.4)),
         const SizedBox(height: 14),
-        FilledButton(
-          focusNode: _connectFocus,
-          onPressed: _busy || !_ready ? null : _submit,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))
-              .copyWith(side: tv ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : null) : null),
-          child: Text(tr('Connect')),
-        ),
-      ]);
+        FilledButton(focusNode: _connectFocus, onPressed: _submit, style: _main, child: Text(tr('Connect'))),
+      ];
 
-  /// "Another user or server".
+  List<Widget> _knownPage() => [
+        for (final p in widget.logins.places) _known(p),
+        TextButton.icon(onPressed: _busy ? null : _another, icon: const Icon(Icons.add_rounded, size: 18), label: Text(tr('Another user or server'))),
+      ];
+
+  /// "Another user or server": mostly another user of the same one.
   void _another() {
-    setState(() => _form = true);
-    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _start.requestFocus() : null); // on a phone the keyboard would hide the rest
-    if (_found.isNotEmpty) return _take(_found.first);
-    unawaited(_look());
+    unawaited(_look()); // ready when the server is to be changed
+    _toUser(_server ?? widget.logins.places.first.base);
   }
 
-  /// From the form to those known.
   void _toKnown() {
-    _soon?.cancel();
-    _check++;
     for (final c in [_address, _user, _password]) {
       c.clear();
     }
     setState(() {
-      _form = _checking = _shown = false;
-      _error = _wrong = _certificate = null;
-      _answered = null;
+      _check++;
+      _step = _Step.known;
+      _checking = _shown = false;
+      _error = _wrong = null;
+      _server = null;
       _writing = null;
     });
-    if (tv) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _firstFocus.requestFocus() : null);
+    if (tv) _then(_start);
   }
 
+  /// From the user to the server, and from there to those known.
+  void _return() => _certificate != null || _step == _Step.user ? _toServer() : _toKnown();
+
   void _back() {
-    if (_busy && _form) return;
-    if (_returns) return _toKnown();
+    if (_busy && _step != _Step.known) return;
+    if (_returns) return _return();
     _stay?.cancel();
     _stay = Timer(const Duration(seconds: 4), () => setState(() => _leaving = false));
     setState(() => _leaving = true);
@@ -620,7 +662,7 @@ class _ConnectPageState extends State<ConnectPage> {
   /// Any other key: staying. On a computer, Esc is Back, unless something open over the page takes it.
   bool _otherKey(KeyEvent e) {
     if (!hasBack && _returns && !_busy && e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape && (ModalRoute.of(context)?.isCurrent ?? true)) {
-      _toKnown();
+      _return();
       return true;
     }
     if (_leaving && e is KeyDownEvent && e.logicalKey != LogicalKeyboardKey.goBack) {
@@ -652,7 +694,7 @@ class _ConnectPageState extends State<ConnectPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (tv && _form) // beside the name: some televisions cut the borders, and "Connect" would be on the lower one
+                  if (tv && _step != _Step.known) // beside the name: some televisions cut the borders, and "Connect" would be on the lower one
                     const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Icon(Icons.live_tv_rounded, size: 32, color: Look.accent),
                       SizedBox(width: 12),
@@ -665,42 +707,24 @@ class _ConnectPageState extends State<ConnectPage> {
                         Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: IconButton(
-                              onPressed: _busy ? null : _toKnown, tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back_rounded), color: Look.muted),
+                              onPressed: _busy ? null : _return, tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back_rounded), color: Look.muted),
                         ),
                     ]),
                     const SizedBox(height: 16),
                     _title,
                   ],
                   const VersionLine(align: TextAlign.center),
-                  if (_form) ...[
+                  if (_step == _Step.server && _certificate == null) ...[
                     const SizedBox(height: 8),
-                    Text(_returns ? tr('Another user or server') : tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin'),
+                    Text(tr('Requires a server for BoxDeck TV, such as the BoxDeck plugin'),
                         textAlign: TextAlign.center, style: const TextStyle(color: Look.muted, fontSize: 13.5, height: 1.4)),
                   ],
-                  const SizedBox(height: 26),
-                  if (!_form) ...[
-                    for (final p in widget.logins.places) _known(p),
-                    TextButton.icon(
-                        onPressed: _busy ? null : _another,
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: Text(tr('Another user or server'))),
-                  ] else ...[
-                    KeyedSubtree(
-                        key: _addressPlace,
-                        child: _field(_address, tr('Server'), tr('192.168.1.20, or https://… from outside'), button: _found.length > 1 ? _more() : null)),
-                    _state(),
-                    // a certificate to accept or not takes the place of what can't be used until then: nothing moves
-                    Stack(alignment: Alignment.topCenter, children: [
-                      Visibility(
-                        visible: _certificate == null,
-                        maintainState: true,
-                        maintainAnimation: true,
-                        maintainSize: true,
-                        child: ExcludeFocus(excluding: _certificate != null, child: _who()),
-                      ),
-                      if (_certificate case final print?) _trustBox(print),
-                    ]),
-                  ],
+                  SizedBox(height: _step == _Step.server ? 16 : 26),
+                  ...switch (_step) {
+                    _Step.known => _knownPage(),
+                    _Step.server => _certificate == null ? _serverPage() : _trustPage(_certificate!),
+                    _Step.user => _userPage(),
+                  },
                   ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 64),
                     child: Center(

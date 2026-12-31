@@ -199,7 +199,7 @@ void main() {
     final logins = Logins(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(theme: Look.theme(), home: ConnectPage(logins, onConnected: (_) {})));
     await tester.pump();
-    expect(find.text('Connect'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
   }, variant: android);
 
   Future<void> first(WidgetTester tester, Logins logins, {bool found = false}) async {
@@ -263,16 +263,18 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   }, variant: android);
 
-  testWidgets('another user: a screen of its own, without the keyboard; Back returns to those known', (tester) async {
+  testWidgets('another user: a page of its own, without the keyboard; Back returns to the server, then to those known', (tester) async {
     SharedPreferences.setMockInitialValues({'places': ['http://192.168.1.20:8099/']});
     await first(tester, Logins(await SharedPreferences.getInstance()), found: true);
+    final fields = find.byType(EditableText);
     for (var again = 0; again < 2; again++) {
-      expect((find.text('192.168.1.20').evaluate().length, find.byType(EditableText).evaluate().length), (1, 0));
+      expect((find.text('192.168.1.20').evaluate().length, fields.evaluate().length), (1, 0));
       await tester.tap(find.text('Another user or server'));
       await settle(tester);
-      expect((find.text('192.168.1.20').evaluate().length, find.byType(EditableText).evaluate().length), (0, 3));
-      expect(tester.widget<EditableText>(find.byType(EditableText).first).controller.text, '192.168.1.30');
-      expect(tester.testTextInput.isVisible, false);
+      expect((find.text('192.168.1.20').evaluate().length, fields.evaluate().length, tester.testTextInput.isVisible), (1, 2, false));
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect((find.text('192.168.1.30').evaluate().length, fields.evaluate().length, tester.testTextInput.isVisible), (1, 1, false));
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(leave, findsNothing);
@@ -304,9 +306,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final logins = Asked(await SharedPreferences.getInstance());
     await first(tester, logins);
-    for (final (name, hint) in [('User', 'Empty: everything'), ('Password', 'If the server asks for one')]) {
-      expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
-    }
     bool on(int i) => tester.widget<EditableText>(find.byType(EditableText).at(i)).focusNode.hasFocus;
     Future<void> write(int i, String text, TextInputAction ok) async {
       await tester.enterText(find.byType(EditableText).at(i), text);
@@ -318,10 +317,13 @@ void main() {
     await write(0, 'a b', TextInputAction.next);
     expect((on(0), tester.testTextInput.isVisible, logins.did), (true, true, '')); // to correct it
     await write(0, '192.168.1.20', TextInputAction.next);
+    for (final (name, hint) in [('User', 'Empty: everything'), ('Password', 'If the server asks for one')]) {
+      expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
+    }
+    expect((on(0), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
+    await write(0, 'kids', TextInputAction.next);
     expect((on(1), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
-    await write(1, 'kids', TextInputAction.next);
-    expect((on(2), tester.testTextInput.isVisible, logins.did), (true, true, 'session '));
-    await write(2, 'right', TextInputAction.done);
+    await write(1, 'right', TextInputAction.done);
     expect(logins.did, 'session login kids ');
     await tester.pumpWidget(const SizedBox());
   }, variant: everywhere);

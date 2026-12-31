@@ -51,72 +51,85 @@ class _Logins extends Logins {
   Future<void> save(Place place, String token) async => saved = token;
 }
 
-/// Whether the user and the password can be typed, and Connect pressed.
-List<bool> usable(WidgetTester tester) => [
-      for (final f in tester.widgetList<TextField>(find.byType(TextField)).skip(1)) f.enabled!,
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Connect')).enabled,
-    ];
-
-/// The address, and the moment after which it is asked.
+/// The address, then Next.
 Future<void> address(WidgetTester tester, String text) async {
   await tester.enterText(find.byType(TextField).first, text);
-  await tester.pump(const Duration(milliseconds: 750));
-  await tester.pump();
+  await press(tester, 'Next');
 }
 
+Future<void> press(WidgetTester tester, String button) async {
+  await tester.ensureVisible(find.text(button));
+  await tester.tap(find.text(button));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+/// Which page is shown: the one with the address, or the one with the user and the password.
+String step(WidgetTester tester) => switch (find.byType(TextField).evaluate().length) {
+      1 when find.text('Next').evaluate().length == 1 => 'server',
+      2 when find.text('Connect').evaluate().length == 1 => 'user',
+      0 when find.text('They are the same: trust it').evaluate().length == 1 => 'certificate',
+      0 when find.text('Another user or server').evaluate().length == 1 => 'known',
+      _ => '?',
+    };
+
+Future<void> nobody(void Function(Uri) found, {required bool Function() stop, Iterable<Uri> known = const []}) async {}
+
 void main() {
-  testWidgets('a user and a password only once a server answers at the address', (tester) async {
+  testWidgets('the server first; the user and the password once it answers', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
     final logins = _Logins(await SharedPreferences.getInstance());
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
-    const no = [false, false, false], yes = [true, true, true];
-    expect(usable(tester), no);
-    await address(tester, 'not an address');
-    expect(find.textContaining('Type an address'), findsOneWidget);
-    expect(usable(tester), no);
-    await address(tester, 'nobody.example');
-    expect(find.text('Nobody there'), findsOneWidget);
-    expect(usable(tester), no);
-    await address(tester, 'slow.example');
-    expect(find.text('Asking this address…'), findsOneWidget);
-    expect(usable(tester), no);
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: nobody)));
+    expect(step(tester), 'server');
+    for (final (text, said) in const [('', 'Type an address'), ('not an address', 'Type an address'), ('nobody.example', 'Nobody there'), ('slow.example', 'Asking this address…')]) {
+      await address(tester, text);
+      expect((step(tester), find.textContaining(said).evaluate().length), ('server', 1), reason: text);
+    }
     await address(tester, 'nobody.example');
     await tester.pump(const Duration(seconds: 4)); // the slow one's answer comes too late to count
-    expect(usable(tester), no);
+    expect(step(tester), 'server');
     await address(tester, 'tv.example');
-    expect(find.text('The server answers'), findsOneWidget);
-    expect(usable(tester), yes);
-    await tester.enterText(find.byType(TextField).first, 'tv.exampl');
-    await tester.pump();
-    expect(usable(tester), no); // at once
+    expect((step(tester), find.text('tv.example').evaluate().length), ('user', 1));
+    await tester.enterText(find.byType(TextField).last, 'right');
+    await press(tester, 'Change');
+    expect((step(tester), tester.widget<TextField>(find.byType(TextField)).controller!.text), ('server', 'tv.example'));
+    await address(tester, 'tv.example');
+    expect(tester.widget<TextField>(find.byType(TextField).last).controller!.text, ''); // a password is for one server only
   });
 
   testWidgets('nothing moves while an address is typed, whatever is said about it', (tester) async {
-    SharedPreferences.setMockInitialValues({'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
+    SharedPreferences.setMockInitialValues({'certificate https://slow.example:8443': 'AA:BB'});
     final logins = _Logins(await SharedPreferences.getInstance()), looked = Completer<void>();
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) => looked.future)));
-    List<double> places() => [
-          for (final f in find.byType(TextField).evaluate()) tester.getTopLeft(find.byWidget(f.widget)).dy,
-          tester.getTopLeft(find.widgetWithText(FilledButton, 'Connect')).dy,
-        ];
+    tester.view.physicalSize = const Size(900, 900) * tester.view.devicePixelRatio; // all of the page: nothing scrolls
+    addTearDown(tester.view.reset);
+    late void Function(Uri) found;
+    await tester.pumpWidget(MaterialApp(
+        home: ConnectPage(logins, onConnected: (_) {}, find: (f, {required stop, known = const []}) {
+      found = f;
+      return looked.future;
+    })));
+    List<double> places() => [tester.getTopLeft(find.byType(TextField)).dy, tester.getTopLeft(find.widgetWithText(FilledButton, 'Next')).dy];
     expect(find.textContaining('Looking for'), findsOneWidget);
     final start = places();
-    await tester.enterText(find.byType(TextField).first, 'nobody');
+    await tester.enterText(find.byType(TextField), 'nobody');
     await tester.pump();
-    expect(places(), start); // nothing said
-    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('new.example', 'No known authority'), ('slow.example', 'Asking'), ('tv.example', 'The server answers')]) {
+    expect(places(), start);
+    for (final (text, said) in const [('?', 'Type an address'), ('nobody.example', 'Nobody there'), ('slow.example', 'Asking')]) {
       await address(tester, text);
       expect(find.textContaining(said), findsOneWidget);
       expect(places(), start, reason: said);
-      final trust = find.text('They are the same: trust it').hitTestable(), user = find.byType(TextField).at(1).hitTestable();
-      expect((trust.evaluate().length, user.evaluate().length), text == 'new.example' ? (1, 0) : (0, 1), reason: said);
     }
+    await tester.enterText(find.byType(TextField), 'tv');
     await tester.pump(const Duration(seconds: 4));
-    await tester.enterText(find.byType(TextField).first, '');
+    expect(step(tester), 'server'); // it answers, but isn't what is typed any more
+    for (var i = 20; i < 26; i++) {
+      found(Uri.parse('http://192.168.1.$i:8099/'));
+      await tester.pump();
+      expect(places(), start, reason: '$i');
+    }
     looked.complete();
     await tester.pump();
-    expect(find.textContaining('No server found'), findsOneWidget);
-    expect(places(), start);
+    expect((step(tester), places().join(' ')), ('server', start.join(' ')));
   });
 
   testWidgets('the certificate, then the password, then in', (tester) async {
@@ -124,44 +137,50 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());
     Place? connected;
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (place) => connected = place)));
-
-    Future<void> press(String button) async {
-      if (button == 'Connect') await tester.ensureVisible(find.text(button));
-      await tester.tap(find.text(button));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-    }
-
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (place) => connected = place, find: nobody)));
     await address(tester, 'tv.example');
-    expect(find.text('AA:BB'), findsOneWidget);
-    expect(usable(tester), [false, false, false]);
-
-    await tester.ensureVisible(find.text('They are the same: trust it'));
-    await press('They are the same: trust it');
-    expect(usable(tester), [true, true, true]);
-    await press('Connect');
+    expect((step(tester), find.text('AA:BB').evaluate().length, find.text('Nobody vouches for it').evaluate().length), ('certificate', 1, 1));
+    await press(tester, 'Change'); // no
+    expect((step(tester), tester.widget<TextField>(find.byType(TextField)).controller!.text), ('server', 'tv.example'));
+    await press(tester, 'Next');
+    await press(tester, 'They are the same: trust it');
+    expect(step(tester), 'user');
+    await press(tester, 'Connect');
     expect(find.text('Type the password of this server'), findsOneWidget);
     expect(connected, null);
 
     await tester.enterText(find.byType(TextField).last, 'wrong');
-    await press('Connect');
+    await press(tester, 'Connect');
     expect(find.text('Wrong password'), findsOneWidget);
     expect(connected, null);
 
     await tester.enterText(find.byType(TextField).last, 'right');
-    await press('Connect');
+    await press(tester, 'Connect');
     expect('$connected', 'https://tv.example:8443');
     expect(logins.saved, 'secret-1');
   });
+
+  testWidgets('someone known whose server has another certificate: once accepted, it goes on with them', (tester) async {
+    SharedPreferences.setMockInitialValues({'places': ['https://tv.example:8443 kids'], 'certificate https://tv.example:8443': 'CC'});
+    final logins = _Logins(await SharedPreferences.getInstance());
+    Place? connected;
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (place) => connected = place, find: nobody)));
+    await press(tester, 'kids');
+    expect(step(tester), 'certificate');
+    await press(tester, 'They are the same: trust it');
+    expect((step(tester), find.text('Type the password of kids').evaluate().length), ('user', 1));
+    await tester.enterText(find.byType(TextField).last, 'right');
+    await press(tester, 'Connect');
+    expect('$connected', 'https://tv.example:8443 kids');
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows}));
 
   testWidgets('a wrong password is refused even where none is asked; without one, in', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance(), open: true);
     var connected = 0;
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) => connected++, find: (_, {required stop, known = const []}) async {})));
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) => connected++, find: nobody)));
+    await address(tester, '192.168.1.20');
     Future<void> connect(String password) async {
-      await address(tester, '192.168.1.20');
       await tester.enterText(find.byType(TextField).last, password);
       await tester.ensureVisible(find.text('Connect'));
       await tester.tap(find.text('Connect'));
@@ -179,9 +198,8 @@ void main() {
   testWidgets('the password can be shown, once it can be typed', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance(), open: true);
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: nobody)));
     bool hidden() => tester.widget<TextField>(find.byType(TextField).last).obscureText;
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.visibility_rounded)).onPressed, null);
     await address(tester, '192.168.1.20');
     await tester.enterText(find.byType(TextField).last, 'right');
     expect(hidden(), true);
@@ -193,54 +211,50 @@ void main() {
     expect(hidden(), true);
   });
 
-  testWidgets('the server is found: its address is filled in, unless one is typed', (tester) async {
+  testWidgets('the only server found is chosen by itself, unless one is being typed', (tester) async {
+    for (final typed in [false, true]) {
+      SharedPreferences.setMockInitialValues({});
+      final logins = _Logins(await SharedPreferences.getInstance()), done = Completer<void>();
+      late void Function(Uri) found;
+      await tester.pumpWidget(MaterialApp(
+          home: ConnectPage(logins, key: UniqueKey(), onConnected: (_) {}, find: (f, {required stop, known = const []}) {
+        found = f;
+        return done.future;
+      })));
+      expect(find.textContaining('Looking for the server'), findsOneWidget);
+      found(Uri.parse('http://192.168.1.20:8099/'));
+      await tester.pump();
+      expect((step(tester), find.text('192.168.1.20').evaluate().length), ('server', 1)); // there may be more
+      if (typed) await tester.enterText(find.byType(TextField), 'tv.example');
+      done.complete();
+      await tester.pump();
+      await tester.pump();
+      expect((step(tester), find.text('192.168.1.20').evaluate().length), (typed ? 'server' : 'user', 1));
+      if (typed) continue;
+      await press(tester, 'Change'); // and doesn't come back by itself
+      await tester.pump(const Duration(seconds: 1));
+      expect((step(tester), find.byIcon(Icons.check_rounded).evaluate().length), ('server', 1));
+    }
+  });
+
+  testWidgets('several servers found: one is chosen', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());
-    late void Function(Uri) found;
-    final done = Completer<void>();
     await tester.pumpWidget(MaterialApp(
-        home: ConnectPage(logins, onConnected: (_) {}, find: (f, {required stop, known = const []}) {
-      found = f;
-      return done.future;
+        home: ConnectPage(logins, onConnected: (_) {}, find: (found, {required stop, known = const []}) async {
+      found(Uri.parse('http://192.168.1.20:8099/'));
+      found(Uri.parse('http://192.168.1.30:8099/'));
     })));
-    String typed() => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
-    expect(find.textContaining('Looking for the server'), findsOneWidget);
-    found(Uri.parse('http://192.168.1.20:8099/'));
     await tester.pump();
-    expect(typed(), '192.168.1.20');
-    expect(find.text('Found on this network'), findsOneWidget);
-
-    // a second one doesn't replace it, but can be chosen; nothing moves, however many there are
-    List<double> places() => [
-          for (final f in find.byType(TextField).evaluate()) tester.getTopLeft(find.byWidget(f.widget)).dy,
-          tester.getTopLeft(find.widgetWithText(FilledButton, 'Connect')).dy,
-        ];
-    final before = places();
-    for (final last in [30, 31, 32, 33, 34]) {
-      found(Uri.parse('http://192.168.1.$last:8099/'));
-      await tester.pump();
-      expect(places(), before);
-    }
-    expect(typed(), '192.168.1.20');
-    await tester.tap(find.byTooltip('Found on this network'));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    await tester.tap(find.text('192.168.1.30'));
-    await tester.pumpAndSettle();
-    expect(typed(), '192.168.1.30');
-    expect(places(), before);
-
-    await tester.enterText(find.byType(TextField).first, 'tv.example');
-    found(Uri.parse('http://192.168.1.40:8099/'));
-    done.complete();
-    await tester.pump();
-    expect(typed(), 'tv.example');
+    expect((step(tester), find.text('Found on this network').evaluate().length), ('server', 1));
+    await press(tester, '192.168.1.30');
+    expect((step(tester), find.text('192.168.1.30').evaluate().length, find.text('192.168.1.20').evaluate().length), ('user', 1, 0));
   });
 
   testWidgets('no server found: it says so; on a television, a found one leaves only OK to press', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: nobody)));
     await tester.pump();
     expect(find.textContaining('No server found'), findsOneWidget);
     expect(find.textContaining('Requires a server'), findsOneWidget);
@@ -255,9 +269,13 @@ void main() {
         home: ConnectPage(logins, key: const Key('tv'), onConnected: (_) {}, find: (found, {required stop, known = const []}) async {
       await Future<void>.delayed(const Duration(seconds: 1));
       found(Uri.parse('http://192.168.1.20:8099/'));
-      found(Uri.parse('http://192.168.1.30:8099/'));
+      await Future<void>.delayed(const Duration(seconds: 1));
     })));
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump();
+    expect(Focus.of(tester.element(find.text('192.168.1.20'))).hasFocus, true); // no need to wait for the end
+    expect(tester.getBottomLeft(find.widgetWithText(FilledButton, 'Next')).dy, lessThanOrEqualTo(540 * .95));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     await tester.pump();
     expect(Focus.of(tester.element(find.text('Connect'))).hasFocus, true);
@@ -276,98 +294,73 @@ void main() {
     expect(logins.places, isNotEmpty); // asked first
     await tester.tap(find.text('Log out and forget'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '192.168.1.20');
+    expect((step(tester), find.text('192.168.1.20').evaluate().length), ('user', 1)); // the only one
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows}));
 
-  testWidgets('on a computer another user has a screen of its own; its arrow and Esc return to those known', (tester) async {
-    SharedPreferences.setMockInitialValues({'places': ['http://box:8099']});
+  testWidgets('on a computer: another user of the same server; the arrow and Esc return to the server, then to those known', (tester) async {
+    SharedPreferences.setMockInitialValues({'places': ['http://box:8099', 'http://other:8099']});
     final logins = _Logins(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(
-        home: ConnectPage(logins, onConnected: (_) {}, find: (found, {required stop, known = const []}) async {
-      found(Uri.parse('http://192.168.1.20:8099/'));
-      found(Uri.parse('http://192.168.1.30:8099/'));
-    })));
-    final arrow = find.byIcon(Icons.arrow_back_rounded), known = find.text('box'), fields = find.byType(TextField);
+        home: ConnectPage(logins, onConnected: (_) {}, find: (found, {required stop, known = const []}) async => found(Uri.parse('http://192.168.1.20:8099/')))));
+    final arrow = find.byIcon(Icons.arrow_back_rounded), fields = find.byType(TextField);
     for (final back in ['arrow', 'Esc', 'arrow']) {
-      expect((known.evaluate().length, fields.evaluate().length, arrow.evaluate().length), (1, 0, 0), reason: back);
+      expect((step(tester), arrow.evaluate().length), ('known', 0), reason: back);
       await tester.tap(find.text('Another user or server'));
       await tester.pumpAndSettle();
-      expect((known.evaluate().length, fields.evaluate().length, arrow.evaluate().length), (0, 3, 1), reason: back);
-      expect(tester.widget<TextField>(fields.first).controller!.text, '192.168.1.20');
+      expect((step(tester), arrow.evaluate().length, find.text('box').evaluate().length), ('user', 1, 1), reason: back); // the last one used
+      expect(tester.widget<TextField>(fields.first).focusNode!.hasFocus, true);
       for (final (name, hint) in [('User', 'Empty: everything'), ('Password', 'If the server asks for one')]) { // seen to be empty
         expect(tester.getBottomLeft(find.text(name)).dy, lessThan(tester.getTopLeft(find.text(hint)).dy));
         expect(tester.widget<AnimatedOpacity>(find.ancestor(of: find.text(hint), matching: find.byType(AnimatedOpacity)).first).opacity, 1);
       }
-      if (back == 'Esc') {
-        await tester.tap(find.byTooltip('Found on this network'));
+      for (final to in ['server', 'known']) {
+        back == 'Esc' ? await tester.sendKeyEvent(LogicalKeyboardKey.escape) : await tester.tap(arrow);
         await tester.pumpAndSettle();
-        expect(find.text('192.168.1.30'), findsOneWidget);
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape); // the menu alone goes
-        await tester.pumpAndSettle();
-        expect((find.text('192.168.1.30').evaluate().length, fields.evaluate().length), (0, 3));
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      } else {
-        await tester.tap(arrow);
+        expect(step(tester), to, reason: back);
+        if (to == 'server') expect((tester.widget<TextField>(fields).controller!.text, find.text('192.168.1.20').evaluate().length), ('box', 1));
       }
-      await tester.pumpAndSettle();
     }
-    expect(known, findsOneWidget);
 
     SharedPreferences.setMockInitialValues({}); // nobody known: nowhere to return to
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(_Logins(await SharedPreferences.getInstance()), key: const Key('none'), onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(_Logins(await SharedPreferences.getInstance()), key: const Key('none'), onConnected: (_) {}, find: nobody)));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect((fields.evaluate().length, arrow.evaluate().length), (3, 0));
+    expect((step(tester), arrow.evaluate().length), ('server', 0));
   }, variant: TargetPlatformVariant.desktop());
 
-  testWidgets('on a computer Tab goes from the address to the user, however soon', (tester) async {
-    SharedPreferences.setMockInitialValues({'places': ['http://box:8099'], 'certificate https://slow.example:8443': 'AA:BB', 'certificate https://tv.example:8443': 'AA:BB'});
+  testWidgets('on a computer, with the keyboard only', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     final logins = _Logins(await SharedPreferences.getInstance());
-    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (_) {}, find: (_, {required stop, known = const []}) async {})));
-    await tester.tap(find.text('Another user or server'));
+    Place? connected;
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(logins, onConnected: (place) => connected = place, find: nobody)));
+    await tester.pump();
+    bool on(Finder what) => Focus.of(tester.element(what)).hasFocus;
+    bool writes(int i) => tester.widget<TextField>(find.byType(TextField).at(i)).focusNode!.hasFocus;
+    Future<void> key(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    expect(writes(0), true);
+    await key(LogicalKeyboardKey.tab);
+    expect(on(find.text('Next')), true);
+    await tester.enterText(find.byType(TextField), 'tv.example');
+    await tester.testTextInput.receiveAction(TextInputAction.next); // Enter
     await tester.pumpAndSettle();
-    List<bool> on() => [for (final f in find.byType(EditableText).evaluate()) (f.widget as EditableText).focusNode.hasFocus];
-    Future<void> tab([Duration wait = Duration.zero]) async {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump(wait);
-      await tester.pump();
-      await tester.pump();
-    }
-
-    Future<void> type(String text) async {
-      await tester.tap(find.byType(TextField).first);
-      await tester.pump();
-      await tester.enterText(find.byType(TextField).first, text);
-      await tester.pump();
-    }
-
-    const address = [true, false, false], user = [false, true, false];
-    expect(on(), address);
-    await tab(); // nothing typed: nowhere to go yet
-    expect(on(), address);
-    await type('nobody.example');
-    await tab();
-    expect(on(), address);
-    expect(find.text('Nobody there'), findsOneWidget);
-    await type('tv.example');
-    await tab(); // before it is asked by itself
-    expect(on(), user);
-    await type('slow.example');
-    await tab();
-    expect(on(), address);
-    expect(find.text('Asking this address…'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
+    expect((step(tester), on(find.text('Change')), on(find.text('They are the same: trust it'))), ('certificate', true, false)); // not accepted by one Enter too many
+    await key(LogicalKeyboardKey.tab);
+    expect(on(find.text('They are the same: trust it')), true);
+    await key(LogicalKeyboardKey.enter);
+    expect((step(tester), writes(0)), ('user', true));
+    await key(LogicalKeyboardKey.tab);
+    expect(writes(1), true);
+    await tester.enterText(find.byType(TextField).last, 'right');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(on(), user);
-    await tester.tap(find.byType(TextField).first);
     await tester.pump();
-    await tab(); // it answered already
-    expect(on(), user);
-    await type('new.example');
-    await tab();
-    await tab(); // a certificate to accept or not
-    expect(Focus.of(tester.element(find.text('They are the same: trust it'))).hasFocus, true);
+    expect('$connected', 'https://tv.example:8443');
   }, variant: TargetPlatformVariant.desktop());
+
   testWidgets('those known are one click away', (tester) async {
     SharedPreferences.setMockInitialValues({'certificate https://tv.example:8443': 'AA:BB', 'places': ['https://tv.example:8443 kids', 'http://box:8099']});
     final logins = _Logins(await SharedPreferences.getInstance())..saved = 'secret-1';
