@@ -8,6 +8,7 @@ import 'package:boxdeck_app/models.dart';
 import 'package:boxdeck_app/trace.dart' show appVersion;
 import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/lists.dart';
+import 'package:boxdeck_app/ui/privacy.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/tv_page.dart';
 import 'package:boxdeck_app/ui/watch_page.dart';
@@ -82,9 +83,15 @@ void main() {
           await tester.sendKeyEvent(key);
           await tester.pump();
         }
-        tv = false;
         expect(find.text(tr('Another user or server')), findsOneWidget, reason: code);
         expect(tester.takeException(), null, reason: '$code, television, settings');
+        for (final key in [LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.enter]) { // the last line: Privacy
+          await tester.sendKeyEvent(key);
+          await tester.pump();
+        }
+        tv = false;
+        expect(find.byType(PrivacyPanel), findsOneWidget, reason: code);
+        expect(tester.takeException(), null, reason: '$code, television, privacy');
       }
     }
     await tester.pumpWidget(const SizedBox());

@@ -76,8 +76,7 @@ class _TvPageState extends State<TvPage> {
     if (watch.choosesQuality) (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
     (icon: Icons.swap_horiz_rounded, text: () => tr('Another user or server'), run: widget.onSwitch),
     (icon: Icons.article_outlined, text: () => watch.showLog ? tr('Hide the log') : tr('Show the log'), run: watch.toggleLog),
-    // most televisions have no browser: the address is for a phone
-    (icon: Icons.privacy_tip_outlined, text: () => _privacy ? privacyAddress : tr('Privacy'), run: () => setState(() => _privacy = !_privacy)),
+    (icon: Icons.privacy_tip_outlined, text: () => tr('Privacy'), run: () => setState(() => _privacy = !_privacy)),
   ];
 
   @override
@@ -190,6 +189,7 @@ class _TvPageState extends State<TvPage> {
     int moved(int from, int count) => again || step.abs() > 1 ? (from + step).clamp(0, count - 1) : (from + step) % count;
     if (_open == _Column.settings) {
       _option = moved(_chosenOption, _options.length);
+      _privacy = false;
     } else if (_open == _Column.gear) {
       if (step > 0 && watch.lists.isNotEmpty) _open = _Column.lists;
     } else if (_open == _Column.lists) {
@@ -477,6 +477,7 @@ class _TvPageState extends State<TvPage> {
                 ]),
               ),
             ),
+          if (_privacy) const Padding(padding: EdgeInsets.fromLTRB(10, 16, 10, 0), child: PrivacyPanel()),
         ]),
       );
 

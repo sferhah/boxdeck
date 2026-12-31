@@ -56,7 +56,8 @@ It starts in the lists, over the last channel's picture:
 The quality, another user or server, and the log are in the settings: the button above the lists, left of them, then OK; Back, left or right leaves them. Up and down in the
 lists never lead there, so nobody gets in by accident. On a computer or a phone they are under the lists.
 
-"Privacy", in the same places, opens [PRIVACY.md](../PRIVACY.md) in the browser (`lib/ui/privacy.dart`); on a television, or without a browser, it shows the address. Google
+"Privacy", in the same places, opens [PRIVACY.md](../PRIVACY.md) in the browser (`lib/ui/privacy.dart`); without a browser it shows the address, and on a television
+a QR code with it (`python tools/make_privacy_code.py` writes the code, if the address ever changes). Google
 wants it in the app too: never move or rename that file, published apps point to it.
 
 With BoxDeck, a user is one of its IPTV profiles: they get its lists and qualities, and can only watch. Without a user, everything is

@@ -4,6 +4,7 @@ import 'package:boxdeck_app/logins.dart';
 import 'package:boxdeck_app/models.dart';
 import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/number.dart';
+import 'package:boxdeck_app/ui/privacy.dart';
 import 'package:boxdeck_app/ui/theme.dart';
 import 'package:boxdeck_app/ui/tv_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
@@ -310,7 +311,7 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('the settings: Privacy shows the address, for a phone', (tester) async {
+  testWidgets('the settings: Privacy shows a QR code and the address, for a phone', (tester) async {
     await show(tester);
     await press(tester, LogicalKeyboardKey.arrowLeft, 3);
     await press(tester, LogicalKeyboardKey.select);
@@ -318,9 +319,13 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown, 3);
     expect((find.text('Privacy').evaluate().length, address.evaluate().length), (1, 0));
     await press(tester, LogicalKeyboardKey.select);
-    expect(address, findsOneWidget);
+    expect((find.text('Privacy').evaluate().length, address.evaluate().length), (1, 1));
+    expect(tester.getRect(find.byType(PrivacyPanel)).bottom, lessThan(540 - 20)); // all of it on the screen
     await press(tester, LogicalKeyboardKey.select);
     expect((find.text('Privacy').evaluate().length, address.evaluate().length), (1, 0));
+    await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.arrowUp); // another line: put away
+    expect(address, findsNothing);
     await end(tester);
   });
 

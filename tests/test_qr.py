@@ -2,7 +2,9 @@
 `qrcode` package bit for bit (all 8 masks, versions 1-10), and that OpenCV decoded, when qr.py
 was written."""
 import hashlib
+import os
 import struct
+import sys
 import unittest
 import zlib
 
@@ -51,6 +53,18 @@ class Encode(unittest.TestCase):
             self.assertTrue(all(ring))
             self.assertTrue(m[y0 + 3][x0 + 3])  # the centre
             self.assertFalse(m[y0 + 1][x0 + 1])  # the light ring
+
+
+class PrivacyCode(unittest.TestCase):
+
+    def test_the_apps_code_is_its_privacy_pages(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if not os.path.isdir(os.path.join(root, "app")):
+            self.skipTest("the app isn't here (on the receiver)")
+        sys.path.insert(0, os.path.join(root, "tools"))
+        import make_privacy_code
+        with open(make_privacy_code.CODE, encoding="utf-8") as f:
+            self.assertEqual(f.read(), make_privacy_code.source(), "run python tools/make_privacy_code.py")
 
 
 class Png(unittest.TestCase):
