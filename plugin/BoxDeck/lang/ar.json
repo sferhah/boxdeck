@@ -144,6 +144,7 @@
   "Fast forward": "تقديم سريع",
   "Favourites list": "قائمة المفضلة",
   "Favourites lists": "قوائم المفضلة",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "قياسات قليلة أو لا قياسات في هذه الفترة. عندما يكون التلفاز مشغلًا، يُقاس القمر الصناعي للقناة المشاهَدة فقط. وتُقاس الأقمار الأخرى في وضع الاستعداد كل 10 دقائق، أو عند الضغط على «القياس الآن».",
   "File (.zip)": "ملف (.zip)",
   "For": "المدة",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "لاسم من duckdns.org يقود بالفعل إلى منزلك. يمكن توجيه أي منفذ خارجي إلى BoxDeck. يُحفظ الرمز في الجهاز ويمكنه تغيير كل أسماء حساب DuckDNS، لذلك من الأسلم استخدام حساب مستقل.",

@@ -144,6 +144,7 @@
   "Fast forward": "İleri sar",
   "Favourites list": "Favori listesi",
   "Favourites lists": "Favori listeleri",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "Bu aralıkta çok az ölçüm var ya da hiç yok. TV açıkken yalnızca izlenen kanalın uydusu ölçülür. Diğerleri bekleme modunda 10 dakikada bir ya da “Şimdi ölç” düğmesine bastığınızda ölçülür.",
   "File (.zip)": "Dosya (.zip)",
   "For": "Süre",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "Evinize zaten yönlenen bir duckdns.org adı içindir. Dışarıdaki herhangi bir port BoxDeck'e yönlendirilebilir. Token alıcıda saklanır ve ait olduğu DuckDNS hesabındaki tüm adları değiştirebilir; bu yüzden ayrı bir hesap kullanmak daha güvenlidir.",

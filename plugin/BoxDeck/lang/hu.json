@@ -144,6 +144,7 @@
   "Fast forward": "Előretekerés",
   "Favourites list": "Kedvenclista",
   "Favourites lists": "Kedvenclisták",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "Ebben az időszakban kevés mérés van, vagy egy sem. Bekapcsolt TV mellett csak az éppen nézett csatorna műholdjának mérése történik. A többié készenlétben, 10 percenként, vagy a „Mérés most” gomb megnyomásakor.",
   "File (.zip)": "Fájl (.zip)",
   "For": "Időtartam",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "Olyan duckdns.org-névhez, amely már az Ön otthonára mutat. Bármelyik külső port továbbítható a BoxDeckhez. A token a vevőegységen marad, és a DuckDNS-fiók összes nevét módosíthatja, ezért biztonságosabb egy külön fiók.",

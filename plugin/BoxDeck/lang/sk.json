@@ -144,6 +144,7 @@
   "Fast forward": "Rýchlo dopredu",
   "Favourites list": "Zoznam obľúbených",
   "Favourites lists": "Zoznamy obľúbených",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "V tomto období je málo meraní alebo žiadne. Keď je TV zapnutá, meria sa len satelit sledovaného kanála. Ostatné sa merajú v pohotovostnom režime každých 10 minút, alebo keď stlačíte „Zmerať teraz“.",
   "File (.zip)": "Súbor (.zip)",
   "For": "Trvanie",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "Pre názov duckdns.org, ktorý už vedie k vám domov. Na BoxDeck možno presmerovať ľubovoľný vonkajší port. Token sa uchováva v prijímači a dá sa ním zmeniť každý názov daného účtu DuckDNS, preto je bezpečnejší samostatný účet.",

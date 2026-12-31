@@ -144,6 +144,7 @@
   "Fast forward": "Schneller Vorlauf",
   "Favourites list": "Favoritenliste",
   "Favourites lists": "Favoritenlisten",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "Wenige oder keine Messungen in diesem Zeitraum. Bei eingeschaltetem TV wird nur der Satellit des laufenden Senders gemessen. Die anderen werden im Standby alle 10 Minuten gemessen oder wenn Sie auf „Jetzt messen“ drücken.",
   "File (.zip)": "Datei (.zip)",
   "For": "Dauer",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "Für einen duckdns.org-Namen, der bereits zu Ihnen nach Hause führt. Jeder äußere Port kann an BoxDeck weitergeleitet werden. Das Token bleibt auf dem Receiver und kann jeden Namen seines DuckDNS-Kontos ändern, ein eigenes Konto ist daher sicherer.",

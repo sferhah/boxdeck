@@ -144,6 +144,7 @@
   "Fast forward": "جلو بردن سریع",
   "Favourites list": "فهرست علاقه‌مندی",
   "Favourites lists": "فهرست‌های علاقه‌مندی",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "در این بازه اندازه‌گیری کم است یا اصلاً نیست. وقتی تلویزیون روشن است، فقط ماهوارهٔ کانالی که تماشا می‌شود اندازه‌گیری می‌شود. بقیه در حالت آماده‌به‌کار هر ۱۰ دقیقه، یا با زدن «اندازه‌گیری»، اندازه‌گیری می‌شوند.",
   "File (.zip)": "فایل (.zip)",
   "For": "مدت",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "برای یک نام duckdns.org که از قبل به خانه شما می‌رسد. هر پورت بیرونی را می‌توان به BoxDeck هدایت کرد. توکن روی رسیور نگه داشته می‌شود و می‌تواند همه نام‌های حساب DuckDNS خود را تغییر دهد، پس یک حساب جداگانه امن‌تر است.",

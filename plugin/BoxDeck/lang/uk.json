@@ -144,6 +144,7 @@
   "Fast forward": "Перемотати вперед",
   "Favourites list": "Список обраного",
   "Favourites lists": "Списки обраного",
+  "Few or no readings in this period. With the TV on, only the satellite of the channel being watched is read. The others are read in standby, every 10 minutes, or when you press \"Measure now\".": "За цей період вимірювань мало або немає зовсім. Коли телевізор увімкнено, вимірюється лише супутник каналу, який дивляться. Інші вимірюються в режимі очікування кожні 10 хвилин або після натискання «Виміряти зараз».",
   "File (.zip)": "Файл (.zip)",
   "For": "Тривалість",
   "For a duckdns.org name that already leads to your home. Any outside port can be forwarded to BoxDeck. The token is kept on the box and can change every name of its DuckDNS account, so an account of its own is safer.": "Для імені duckdns.org, яке вже веде до вашого дому. До BoxDeck можна переспрямувати будь-який зовнішній порт. Токен зберігається на ресивері й дає змогу змінити кожне ім'я свого облікового запису DuckDNS, тому безпечніше мати для цього окремий обліковий запис.",
