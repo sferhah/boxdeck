@@ -294,6 +294,13 @@ class PageScreens(unittest.TestCase):
         note = self.text.index('<p class="sig-note">With the TV on, only the satellite of the channel being watched is read.')
         self.assertLess(note, self.text.index('<div id="sig-charts"'))
 
+    def test_a_dragged_row_survives_the_rows_being_drawn_again(self):
+        # scrolling a long list while dragging draws more of it: the pointer is held by the box, and the rows are found again
+        self.assertIn("box.setPointerCapture(pointer)", self.text)
+        self.assertNotIn("grip.setPointerCapture", self.text)
+        for what in ("lists", "items"):
+            self.assertIn("  box.scrollTop = top;\n  if (FAV.drag) FAV.drag('%s');" % what, self.text)
+
     def test_the_root_password_is_asked_for_in_the_window(self):
         # one field for every action, in the question's window; only changing the password has its own form
         fields = re.findall(r'<input type="password" id="([^"]+)"', self.text)

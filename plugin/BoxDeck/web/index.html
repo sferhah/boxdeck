@@ -195,7 +195,14 @@ window.addEventListener('storage', applyTheme);  // chosen in another tab
   .fav-row .side { color:var(--muted); font-size:13px; text-align:end; } .fav-row .nr { color:var(--muted); font-size:13px; min-width:3ch; text-align:end; font-variant-numeric:tabular-nums; }
   .fav-row.title .name { font-weight:600; color:var(--accent); } .fav-row.hid .name { color:var(--muted); }
   .fav-grip { flex:none; width:30px; align-self:stretch; display:grid; place-items:center; color:var(--muted); cursor:grab; touch-action:none; user-select:none; }
-  .fav-row.moving { opacity:.4; } .fav-row.before { box-shadow:inset 0 3px 0 var(--accent); } .fav-row.after { box-shadow:inset 0 -3px 0 var(--accent); } .fav-row.into { box-shadow:inset 0 0 0 2px var(--accent); }
+  .fav-row.into { box-shadow:inset 0 0 0 2px var(--accent); background:color-mix(in srgb, var(--accent) 15%, transparent); }
+  /* A row being dragged: a copy of it follows the pointer, the others slide to leave its place open */
+  .sorting .fav-row { transition:transform .18s ease; } .fav-row.along { opacity:.4; } .fav-row.gone { visibility:hidden; }
+  .fav-row.fav-ghost { position:fixed; left:0; top:0; z-index:30; margin:0; pointer-events:none; background:var(--card); border:1px solid var(--accent); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.28); }
+  .fav-ghost.settling { transition:transform .16s ease, opacity .16s ease; } .fav-ghost.small .side, .fav-ghost.small input { display:none; }
+  .fav-many { background:var(--accent); color:var(--on); border-radius:10px; padding:1px 8px; font-size:13px; }
+  body.fav-dragging, body.fav-dragging * { cursor:grabbing !important; user-select:none; }
+  @media (prefers-reduced-motion:reduce) { .sorting .fav-row, .fav-ghost.settling { transition:none; } }
   #fav-back { display:none; }
   @media (max-width: 800px) {
     #fav-panes { grid-template-columns:minmax(0, 1fr); } #fav-panes.open #fav-left, #fav-panes:not(.open) #fav-right { display:none; } #fav-back { display:block; }
@@ -1014,7 +1021,7 @@ function favChange(lists) {
 // Changes one list: more holds what is new in it
 const favSet = (id, more) => favChange(FAV.lists.map(l => l.id === id ? { ...l, ...more } : l));
 function favStep(from, to) {
-  if (!from.length || FAV.busy) return;
+  if (!from.length || FAV.busy || FAV.drag) return;
   to.push({ lists: FAV.lists, open: FAV.open });
   const s = from.pop();
   FAV.lists = s.lists;
@@ -1081,6 +1088,7 @@ function favDrawLists() {
       el('div', { class: 'side' }, fmtNumber(channels), dead ? el('div', { class: 'warn' }, T`${fmtNumber(dead)} dead`) : null));
   }));
   box.scrollTop = top;
+  if (FAV.drag) FAV.drag('lists');
 }
 const favSeen = items => { const f = FAV.find.trim().toLocaleLowerCase(LOCALE); return f ? items.filter(e => e.name.toLocaleLowerCase(LOCALE).includes(f)) : items; };
 function favDrawItems() {
@@ -1114,6 +1122,7 @@ function favDrawItems() {
   }), ...(seen.length > FAV.shown ? [el('div', { class: 'row', style: 'padding:0 10px' }, el('button', { class: 'secondary', onclick: favMore }, T`Show more`))] : []),
   ...(seen.length ? [] : [el('p', { class: 'hint', style: 'padding:12px' }, items.length ? T`Nothing found.` : T`This list is empty.`)]));
   box.scrollTop = top;
+  if (FAV.drag) FAV.drag('items');
 }
 function favMore() { FAV.shown += FAV_ROWS; favDrawItems(); }
 favEl('items').addEventListener('scroll', e => {
@@ -1231,50 +1240,122 @@ function favSort(by) {
 }
 
 // ---- dragging, by a finger too: a list among the lists; channels in their list, or onto another list
+// A copy of the row follows the pointer; the others slide to leave its place open. Places are counted from the rows' own
+// tops, which sliding doesn't change. The rows can be drawn again meanwhile (more of a long list): FAV.drag finds them again.
 function favDrag(event, what, moved) {
-  if (event.button) return;
+  if (event.button || FAV.drag) return;
   event.preventDefault();
-  const grip = event.currentTarget, row = grip.closest('.fav-row'), box = favEl(what), open = favList(FAV.open);
+  const box = favEl(what), lists = favEl('lists'), open = favList(FAV.open), pointer = event.pointerId;
   const all = what === 'items' ? (FAV.ticked.has(moved) ? new Set(FAV.ticked) : new Set([moved])) : null;
-  let x = event.clientX, y = event.clientY, mark = null, side = '';
-  const clear = () => { if (mark) mark.classList.remove('before', 'after', 'into'); mark = null; };
+  const stays = what === 'items' && open.source;  // an IPTV source's own list: its channels are only copied elsewhere
+  const mine = what === 'items' ? favItems(open).indexOf(moved) : moved, rtl = document.documentElement.dir === 'rtl';
+  const picked = event.currentTarget.closest('.fav-row'), from = picked.getBoundingClientRect();
+  const ghost = picked.cloneNode(true), high = from.height;
+  let x = event.clientX, y = event.clientY, rest = [], tops = [], start = 0, at = 0, into = null;
+  const dx = x - from.left, dy = y - from.top;
+  const slide = k => { rest[k].style.transform = k < start ? (k >= at ? `translateY(${high}px)` : '') : k < at ? `translateY(${-high}px)` : ''; };
+  const measure = () => {  // the other rows, and where each is once the dragged one is taken out
+    const rows = [...box.querySelectorAll('.fav-row')], row = rows.find(r => +r.dataset.i === mine);
+    if (!row) return false;
+    start = rows.indexOf(row);
+    rest = rows.filter(r => r !== row);
+    tops = rest.map((r, k) => r.offsetTop - (k >= start ? high : 0));
+    row.classList.add(stays ? 'along' : 'gone');
+    if (all && all.size > 1) { const items = favItems(open); for (const r of rest) if (all.has(items[r.dataset.i])) r.classList.add('along'); }
+    return true;
+  };
+  const put = (left, top) => { ghost.style.transform = `translate(${left}px, ${top}px)`; };
+  const inside = r => r.height && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   const look = () => {
-    clear();
-    const over = document.elementFromPoint(x, y), found = over && over.closest('.fav-row');
-    if (!found) return;
-    const r = found.getBoundingClientRect();
-    if (found.parentNode === box && !(what === 'items' && open.source)) side = y < r.top + r.height / 2 ? 'before' : 'after';
-    else if (what === 'items' && found.parentNode === favEl('lists') && !FAV.lists[found.dataset.i].source && FAV.lists[found.dataset.i] !== open) side = 'into';
-    else return;
-    mark = found; mark.classList.add(side);
+    const r = box.getBoundingClientRect(), over = what === 'items' && inside(lists.getBoundingClientRect());
+    if (into) into.classList.remove('into');
+    into = null;
+    if (over) {
+      const found = document.elementFromPoint(x, y), row = found && found.closest('.fav-row'), l = row && FAV.lists[row.dataset.i];
+      if (l && !l.source && l !== open) { into = row; row.classList.add('into'); }
+    }
+    ghost.classList.toggle('small', over);  // beside the pointer: it would hide the lists' names
+    ghost.style.width = (over ? 220 : from.width) + 'px';
+    if (over) put(rtl ? x - 234 : x + 14, y + 12); else put(what === 'lists' ? from.left : x - dx, y - dy);
+    let to = start;
+    if (!stays && !over && (what === 'lists' || x >= r.left && x <= r.right)) {
+      const top = Math.max(r.top, Math.min(r.bottom - high, y - dy)) - r.top - box.clientTop + box.scrollTop;
+      to = tops.findIndex((t, k) => top <= t + rest[k].offsetHeight / 2);
+      if (to < 0) to = rest.length;
+    }
+    const was = at;
+    at = to;
+    for (let k = Math.min(was, at); k < Math.max(was, at); k++) slide(k);
   };
   const timer = setInterval(() => {  // near an edge, the list under the pointer scrolls
-    for (const b of [favEl('lists'), favEl('items')]) {
+    for (const b of [lists, favEl('items')]) {
       const r = b.getBoundingClientRect();
-      if (x < r.left || x > r.right || !r.height) continue;
+      if (!r.height || (what === 'lists' ? b !== lists : x < r.left || x > r.right)) continue;
       const by = y < r.top + 40 ? -14 : y > r.bottom - 40 ? 14 : 0;
       if (by) { b.scrollTop += by; look(); }
     }
   }, 30);
-  const move = e => { x = e.clientX; y = e.clientY; look(); };
-  const end = e => {
-    clearInterval(timer);
-    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', end);
-    row.classList.remove('moving');
-    const on = mark, where = side;
-    clear();
-    if (!on || e.type === 'pointercancel') return;
-    const i = +on.dataset.i;
-    if (what === 'lists') { const to = i + (where === 'after' ? 1 : 0); favPutList(moved, to > moved ? to - 1 : to); return; }
-    if (where === 'into') { favPlace(all, FAV.lists[i].id, null, false); return; }
-    const items = favItems(open);
-    let at = i + (where === 'after' ? 1 : 0);
-    while (at < items.length && all.has(items[at])) at++;
-    if (!all.has(items[i])) favPlace(all, open.id, items[at] || null, false);
+  const move = e => { if (e.pointerId === pointer) { x = e.clientX; y = e.clientY; look(); } };
+  const clean = () => {
+    box.classList.remove('sorting'); document.body.classList.remove('fav-dragging');
+    for (const r of box.querySelectorAll('.fav-row')) { r.style.transform = ''; r.classList.remove('gone', 'along'); }
+    if (into) into.classList.remove('into');
+    ghost.remove(); FAV.drag = null;
   };
-  row.classList.add('moving');
-  grip.setPointerCapture(event.pointerId);
-  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  const stop = () => {
+    clearInterval(timer);
+    box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', end); box.removeEventListener('pointercancel', end);
+    document.removeEventListener('keydown', escape, true);
+    if (box.hasPointerCapture(pointer)) box.releasePointerCapture(pointer);
+  };
+  const end = e => {
+    if (e && e.pointerId !== pointer) return;
+    stop();
+    if (!e || e.type === 'pointercancel') {  // back to where it was
+      if (into) into.classList.remove('into');
+      into = null;
+      const was = at;
+      at = start;
+      for (let k = Math.min(was, at); k < Math.max(was, at); k++) slide(k);
+    }
+    // it glides into its place, then the change is made
+    ghost.classList.add('settling');
+    if (into) { ghost.style.opacity = 0; put(into.getBoundingClientRect().left + 14, into.getBoundingClientRect().top); }
+    else {
+      const top = at < rest.length ? tops[at] : at ? tops[at - 1] + rest[at - 1].offsetHeight : 0;
+      ghost.classList.remove('small'); ghost.style.width = from.width + 'px';
+      put(from.left, box.getBoundingClientRect().top + box.clientTop - box.scrollTop + top);
+    }
+    setTimeout(() => {
+      const target = into && FAV.lists[into.dataset.i], next = rest[at], last = rest[at - 1], same = at === start;
+      clean();
+      if (target) { favPlace(all, target.id, null, false); return; }
+      if (same) return;
+      if (what === 'lists') { favPutList(moved, at); return; }
+      const items = favItems(open);
+      let i = next ? +next.dataset.i : +last.dataset.i + 1;
+      while (i < items.length && all.has(items[i])) i++;
+      favPlace(all, open.id, items[i] || null, false);
+    }, 170);
+  };
+  const escape = e => { if (e.key === 'Escape') { e.preventDefault(); end(null); } };
+  FAV.drag = drawn => {
+    if (drawn !== what) return;
+    if (!measure()) { stop(); clean(); return; }
+    rest.forEach((r, k) => slide(k));
+  };
+  ghost.classList.add('fav-ghost');
+  ghost.style.height = high + 'px';
+  if (all && all.size > 1) ghost.append(el('b', { class: 'fav-many' }, fmtNumber(all.size)));
+  measure();
+  at = start;
+  document.body.append(ghost);
+  document.body.classList.add('fav-dragging');
+  box.classList.add('sorting');
+  look();
+  box.setPointerCapture(pointer);  // the list's box, not the row: the row can be drawn again
+  box.addEventListener('pointermove', move); box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  document.addEventListener('keydown', escape, true);
 }
 document.addEventListener('keydown', e => {
   if (currentScreen !== 'favourites' || !(e.ctrlKey || e.metaKey) || e.altKey || e.target.matches('input:not([type=checkbox]), textarea') || document.querySelector('dialog[open]')) return;
