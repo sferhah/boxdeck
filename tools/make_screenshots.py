@@ -122,6 +122,7 @@ def answer(path, query):
         "signal": signal(),
         "bouquets": {"bouquets": bouquets},
         "watch/channels": {"items": channels()},
+        "session": {"logged_in": False, "login_needed": False, "capabilities": ["epg", "iptv", "log", "logos", "transcoding", "users"]},
         "watch/qualities": {"qualities": [{"id": "fhd", "label": "FHD 1080p"}, {"id": "hd", "label": "HD 720p"}, {"id": "sd", "label": "SD 576p"}, {"id": "low", "label": "Low 360p"}]},
         "profiles": {"server": ADDRESS, "bouquets": bouquets, "qualities": ["raw", "fhd", "hd", "sd", "low"], "profiles": [
             {"username": "livingroom", "password": "example-1", "bouquets": [b[0] for b in LISTS], "qualities": ["raw"]},

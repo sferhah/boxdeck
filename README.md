@@ -573,6 +573,8 @@ directly (by `id`, else by name), and back/forward move between channels.
   - All but Original: `/usr/lib/enigma.info` has both `transcoding=False` and `multitranscoding=False`, and no encoder is found. Both lines count:
     the Multibox 4K PRO and the GTX convert, with `transcoding=False` and `multitranscoding=True`.
   - FHD: the driver lists its sizes (`/proc/stb/encoder/0/display_format_choices`), without 1080p.
+  - Where only Original is left, the Watch page says why. It knows it from `capabilities` in `GET session` (no `transcoding`), not from the list: an IPTV
+    profile can be allowed Original only.
   - Read on 2027-01-01 in images, not tried on these receivers: openATV 8.1 for the Zgemma H17 Combo and Twin (the first rule; a tester's H17 refused to
     convert), OpenPLi 10.0 for the Vu+ Ultimo 4K and GigaBlue Quad 4K (`480p 576p 720p`).
 - Channels on openATV's stream relay list (`/etc/enigma2/whitelist_streamrelay`) are decrypted by the softcam's stream relay, not by

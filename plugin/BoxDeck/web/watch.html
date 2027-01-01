@@ -71,7 +71,7 @@
   .info .right { margin-inline-start:auto; display:flex; gap:10px; align-items:center; }
   .info select { width:auto; }
   #original-note { flex-basis:100%; color:var(--muted); }
-  #no-sound { flex-basis:100%; }
+  #no-sound, #no-convert { flex-basis:100%; }
   .err { color:var(--bad); }
   @media (max-width: 760px) {
     .layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
@@ -119,6 +119,7 @@
         <select id="quality"></select>
       </div>
       <div id="no-sound" role="status" hidden>The receiver sends this channel without its sound at the moment. Choosing it again can help.</div>
+      <div id="no-convert" hidden>This receiver can't convert video, so only Original is offered.</div>
       <div id="original-note" hidden>Use the BoxDeck TV app for this quality: a browser can have trouble with its picture or sound.</div>
     </div>
     <div id="debug-panel" hidden>
@@ -391,6 +392,7 @@ async function showEpg() {
 }
 
 // The broadcast as it is: browsers manage it more or less well, so the page says what does it better
+let converts = true;  // whether this receiver can, as it says itself
 const original = it => !isIptv(it) && document.getElementById('quality').value === 'raw';
 
 function play(it) {
@@ -404,6 +406,7 @@ function play(it) {
   clearInterval(epgTimer); epgTimer = setInterval(showEpg, 60000);
   stopPlayer();
   document.getElementById('quality-row').style.display = isIptv(it) ? 'none' : '';  // IPTV is passed on as it is
+  document.getElementById('no-convert').hidden = converts || isIptv(it);
   document.getElementById('original-note').hidden = !original(it);
   document.getElementById('no-sound').hidden = true;
   if (isIptv(it)) playIptv(it); else playTs(it);
@@ -611,7 +614,9 @@ translatePage();
 document.title = T`Watch` + ' — BoxDeck';
 (async () => {
   try {
-    const { qualities: qs, original: asBroadcast } = await api('watch/qualities');
+    const [{ qualities: qs, original: asBroadcast }, { capabilities }] = await Promise.all([api('watch/qualities'), api('session')]);
+    converts = capabilities.includes('transcoding') || qs.length > 0;  // not from the list alone: a user may be allowed Original only
+    document.getElementById('no-convert').hidden = converts;
     const qsel = document.getElementById('quality');
     for (const q of qs) qsel.append(new Option(tr(q.label), q.id));
     if (asBroadcast) qsel.prepend(new Option(T`Original`, 'raw'));
