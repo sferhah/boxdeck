@@ -68,7 +68,7 @@ class Contents(unittest.TestCase):
 
 class Relayed(unittest.TestCase):
     def test_nothing_is_sent_until_the_picture_is_clear(self):
-        relay = watch.Relay(mock.Mock(), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
+        relay = watch.Relay(mock.Mock(transport=None), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
         locked, clear = stream(0x1B, scrambled=8), stream(0x1B)
         for _ in range(3):
             relay.feed(locked * (watch.PREBUFFER // len(locked) + 1))
@@ -78,7 +78,7 @@ class Relayed(unittest.TestCase):
         self.assertTrue(relay.flowing)
 
     def test_a_partly_encrypted_start_is_looked_at_again(self):
-        relay = watch.Relay(mock.Mock(), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
+        relay = watch.Relay(mock.Mock(transport=None), "1:0:19:1:440:1:C00000:0:0:0:", "raw")
         partly, clear = stream(0x1B, scrambled=4), stream(0x1B)
         relay.feed(partly * (watch.PREBUFFER // len(partly) + 1))
         self.assertIn("encrypted", watchlog._steps[-1])

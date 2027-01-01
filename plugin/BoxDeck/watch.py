@@ -338,6 +338,9 @@ class Relay(object):
 
     def feed(self, data: bytes) -> None:
         if self.flowing:
+            if core.left_unnoticed(self.request):
+                self._client_gone(None)
+                return
             self.sent += len(data)
             self.request.write(data)
             if self.sample is not None:

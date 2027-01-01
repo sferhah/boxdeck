@@ -673,6 +673,9 @@ class Transfer(object):
         self._whole(502, "application/json" if self.only_kind else "text/plain; charset=utf-8", body.encode("utf-8"))
 
     def _write(self, data: bytes) -> None:
+        if core.left_unnoticed(self.request):
+            self.stopProducing()
+            return
         self.request.write(data)
         if self.watched:
             self.watched.add(len(data))

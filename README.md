@@ -527,6 +527,9 @@ directly (by `id`, else by name), and back/forward move between channels.
   streams. This only detects it: the TV is never switched because of it, so of a channel the TV isn't on, nothing is said about the TV:
   the answer is 428 then, and suggests "Always zap" (a channel can be decrypted for its stream only once the TV is on it: M6, that day).
   A missing sound is only told in the log.
+- Over HTTPS, a browser that left while the receiver was waiting for a slow line wasn't noticed: its stream went on for nobody, kept the tuner, and the
+  next channel said "Someone else is watching" (2027-01-01, changing channels and qualities fast from outside). Twisted never closes such a connection:
+  `core.left_unnoticed()` is asked at each piece sent, and closes it. IPTV streams ask it too.
 - "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
   Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD, Berbere TV:
   pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which

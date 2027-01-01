@@ -212,6 +212,21 @@ class ChangingChannel(unittest.TestCase):
         self.later.pop()()
         self.assertEqual((self.nav.calls, self.ctl.active_streams, len(watch._open)), ([self.B], 1, 1))
 
+    def test_a_browser_that_left_while_the_line_was_slow(self):
+        """Its HTTPS session has ended, the connection never closes and nothing says so: the tuner is given back all the same."""
+        old = self.relay(self.A)
+        old.flowing, old.upstream = True, mock.Mock()
+        link = mock.Mock(disconnecting=False)
+        old.request.transport = mock.Mock(transport=link)
+        old.feed(b"x")
+        self.assertEqual((old.request.body, old.closed, link.abortConnection.called), (b"x", False, False))
+        link.disconnecting = True
+        old.feed(b"y")
+        self.assertEqual((old.request.body, old.closed, link.abortConnection.call_count), (b"x", True, 1))
+        self.assertEqual((old.upstream.loseConnection.called, self.ctl.active_streams, len(watch._open)), (True, 0, 0))
+        old._client_gone(None)  # the web server says so after all
+        self.assertEqual(self.ctl.active_streams, 0)
+
     def test_streams_once_locked(self):
         r = self.relay(self.B)
         self.nav.ref, self.nav.locked = self.B, False

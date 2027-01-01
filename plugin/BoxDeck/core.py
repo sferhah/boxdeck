@@ -66,6 +66,17 @@ class Later(object):
         Later._pending.discard(self)
 
 
+def left_unnoticed(request: Any) -> bool:
+    """Whether the browser ended its HTTPS session without the web server saying so; the connection is dropped then. To be asked
+    while a stream is sent. Seen on 2027-01-01: if the browser ends it while the server waits for a slow line, Twisted means to close
+    the connection but never does, and throws away what is written. The stream went on for nobody and kept the tuner."""
+    link: Any = getattr(getattr(request, "transport", None), "transport", None)  # under the encryption; None without it
+    if not getattr(link, "disconnecting", False):
+        return False
+    link.abortConnection()
+    return True
+
+
 def _read_lines(path: str) -> list[str]:
     """The lines of an Enigma2 text file (without line ends); the file is closed before returning."""
     with open(path, encoding="utf-8", errors="replace") as f:

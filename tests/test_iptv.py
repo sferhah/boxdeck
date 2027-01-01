@@ -169,6 +169,18 @@ class Lists(Base):
         self.assertEqual(self.get(name).code, 404)
 
 
+class Left(unittest.TestCase):
+    def test_a_browser_that_left_while_the_line_was_slow(self):
+        for gone in (False, True):
+            request = mock.Mock(getHeader=lambda name: None)
+            request.transport.transport.disconnecting = gone
+            transfer = iptv.Transfer(request, "http://tv.example/1", iptv.Source("http://tv.example/1", ()))
+            transfer.answer = mock.Mock()
+            transfer._write(b"x")
+            self.assertEqual((transfer.closed, transfer.answer.abort.called, request.write.called, request.transport.transport.abortConnection.called),
+                             (gone, gone, not gone, gone))
+
+
 class Numbers(Base):
     def test_on_from_list_to_list_with_the_missing_ones_but_not_the_titles(self):
         self.box.favourites("userbouquet.a.tv", "A", [ref(0x9999), FR2], markers=[(1, "Title")])
