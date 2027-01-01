@@ -421,6 +421,9 @@ def start_stream(request: Request, ref: str, quality: str) -> object:
     request.setHeader(b"Content-Type", b"video/mp2t")
     request.setHeader(b"Cache-Control", b"no-store")
     relay = watch.Relay(request, ref, quality)
+    if not core.only_stream(request, relay):
+        relay.replaced()
+        return server.NOT_DONE_YET
     try:
         relay.start()
     except Exception as e:  # else the browser gets a bare "Internal Server Error", and the reason is lost

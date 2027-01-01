@@ -77,6 +77,32 @@ def left_unnoticed(request: Any) -> bool:
     return True
 
 
+VIEWER = re.compile(r"^([0-9a-f]{32})-([0-9]{1,9})$")
+MAX_VIEWERS = 100
+_last_stream: dict[str, tuple[int, Any]] = {}  # {a page's own number: (which of its requests, what it opened)}
+
+
+def only_stream(request: Any, stream: Any = None) -> bool:
+    """A page watches one thing at a time: what it opened before is ended, without waiting for its browser to leave it. Pages say
+    who they are with X-Viewer, a random number of their own and the request's: not a login, which two televisions can share.
+    stream: has replaced(); None: nothing stays open. False: this request comes after a newer one of the same page, and isn't wanted any more."""
+    said = request.getHeader(b"x-viewer") or b""
+    m = VIEWER.match(said.decode("latin-1") if isinstance(said, bytes) else str(said))
+    if not m:
+        return True
+    page, number = m.group(1), int(m.group(2))
+    before, old = _last_stream.pop(page, (0, None))
+    if number < before:
+        _last_stream[page] = before, old
+        return False
+    _last_stream[page] = number, stream  # at the end: the page heard of last
+    while len(_last_stream) > MAX_VIEWERS:
+        del _last_stream[next(iter(_last_stream))]
+    if old is not None:
+        old.replaced()
+    return True
+
+
 def _read_lines(path: str) -> list[str]:
     """The lines of an Enigma2 text file (without line ends); the file is closed before returning."""
     with open(path, encoding="utf-8", errors="replace") as f:

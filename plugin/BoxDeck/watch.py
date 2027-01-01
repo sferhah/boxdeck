@@ -566,6 +566,12 @@ class Relay(object):
             self.upstream.loseConnection()
         self._uncount()
 
+    def replaced(self) -> None:
+        """The same page asks for something else (core.only_stream())."""
+        if not self.closed:
+            watchlog.step("ended after %d kB: the same page asks for another" % (self.sent // 1000))
+            self._finish()
+
     def _finish(self) -> None:
         if self.watchdog:
             self.watchdog.cancel()

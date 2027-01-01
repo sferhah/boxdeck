@@ -180,6 +180,14 @@ class Left(unittest.TestCase):
             self.assertEqual((transfer.closed, transfer.answer.abort.called, request.write.called, request.transport.transport.abortConnection.called),
                              (gone, gone, not gone, gone))
 
+    def test_the_same_page_asks_for_another(self):
+        request = mock.Mock(getHeader=lambda name: None)
+        transfer = iptv.Transfer(request, "http://tv.example/1", iptv.Source("http://tv.example/1", ()))
+        transfer.answer = mock.Mock()
+        for _ in range(2):  # once is enough
+            transfer.replaced()
+        self.assertEqual((transfer.closed, request.finish.call_count, transfer.answer.abort.call_count), (True, 1, 1))
+
 
 class Numbers(Base):
     def test_on_from_list_to_list_with_the_missing_ones_but_not_the_titles(self):

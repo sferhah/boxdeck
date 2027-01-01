@@ -364,6 +364,12 @@ async function loadBouquet(file) {
   setHash();
 }
 
+// Sent with each stream asked for: the receiver ends this page's stream before, even if it didn't see the browser leave it.
+// Of this page alone: not of the person, who can watch on two devices. (No randomUUID: it needs HTTPS.)
+const viewer = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+let streamsAsked = 0;
+const asViewer = () => ({ 'X-Viewer': `${viewer}-${++streamsAsked}` });
+
 let native = false;  // the browser plays the address by itself (HLS, radio), without mpegts.js
 let hls = null;  // the hls.js player, in a browser that can't play HLS by itself (Firefox)
 function stopPlayer() {
@@ -407,7 +413,7 @@ async function playIptv(it) {
   const address = 'iptv/' + it.ref.slice(5);
   let d;
   try {
-    const r = await fetch(address + '?kind=1', { headers: { 'Accept-Language': 'en' } });
+    const r = await fetch(address + '?kind=1', { headers: { 'Accept-Language': 'en', ...asViewer() } });
     d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(tr(d.error) || 'HTTP ' + r.status);
   } catch (e) {
@@ -464,7 +470,7 @@ function playTs(it, iptvUrl) {
   const url = iptvUrl || new URL('stream?ref=' + encodeURIComponent(it.ref) + '&q=' + q, location.href).href;
   const source = { type: 'mpegts', isLive: true, url };
   const config = { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
-                   liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1 };
+                   liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1, headers: asViewer() };
   // with the log on, experiments for a browser that fails: watch?fixgap=0&worker=0&chase=0 (mpegts.js ignores hasAudio/hasVideo for MPEG-TS)
   const tries = [];
   if (DEBUG) {

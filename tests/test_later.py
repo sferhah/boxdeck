@@ -227,6 +227,27 @@ class ChangingChannel(unittest.TestCase):
         old._client_gone(None)  # the web server says so after all
         self.assertEqual(self.ctl.active_streams, 0)
 
+    def test_a_page_has_one_stream(self):
+        """What a page opened before ends when it asks for more; another page's stream, and one that says nothing, go on."""
+        self.addCleanup(core._last_stream.clear)
+        me, other = "a" * 32, "b" * 32
+
+        def ask(said, ref=self.A):
+            r = self.relay(ref)
+            r.request.getHeader = lambda name: said.encode() if name == b"x-viewer" else None
+            return r, core.only_stream(r.request, r)
+        theirs, silent, wrong = ask(other + "-1")[0], ask("")[0], ask("x-1")[0]
+        first, _ = ask(me + "-1")
+        third, _ = ask(me + "-3")
+        self.assertEqual((first.closed, first.request.finished, third.closed), (True, True, False))
+        self.assertEqual(ask(me + "-2")[1], False)  # it was overtaken on its way
+        self.assertFalse(third.closed)
+        self.assertTrue(core.only_stream(mock.Mock(getHeader=lambda name: (me + "-4").encode())))  # asks what an IPTV entry is
+        self.assertEqual([r.closed for r in (third, theirs, silent, wrong)], [True, False, False, False])
+        for n in range(core.MAX_VIEWERS):
+            core.only_stream(mock.Mock(getHeader=lambda name: b"%032x-1" % n))
+        self.assertEqual(len(core._last_stream), core.MAX_VIEWERS)
+
     def test_streams_once_locked(self):
         r = self.relay(self.B)
         self.nav.ref, self.nav.locked = self.B, False

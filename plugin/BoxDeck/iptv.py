@@ -561,6 +561,15 @@ class Transfer(object):
         if self.answer is not None:
             self.answer.abort()
 
+    def replaced(self) -> None:
+        """The same page asks for something else (core.only_stream())."""
+        if not self.closed:
+            try:
+                self._end()
+            except Exception:  # its browser has just left
+                pass
+            self.stopProducing()
+
     # the thread's side
     def _loop(self, fn: Callable[..., None], *args: object) -> None:
         from twisted.internet import reactor
@@ -729,7 +738,11 @@ def serve(request: Request, name: str, only_kind: bool = False, hls_address: str
     entry = entries().get(name.split(".")[0])
     if entry:
         _names[what[1]] = entry[1]
-    Transfer(request, what[0], what[1], only_kind, hls_address).start()
+    transfer = Transfer(request, what[0], what[1], only_kind, hls_address)
+    if core.only_stream(request, transfer):
+        transfer.start()
+    else:
+        transfer.replaced()
     return 0
 
 
