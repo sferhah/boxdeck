@@ -1,3 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
 project(pictures C)
 add_library(pictures SHARED pictures.c)
+if(ANDROID)
+  add_library(sound SHARED sound.c)
+  target_link_libraries(sound dl)
+endif()

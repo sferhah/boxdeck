@@ -150,7 +150,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   In simulators (`--dart-define=player=media_kit`): on Android sound but a black picture, which the app doesn't notice; on iPhone it plays, but 1080i can't be corrected there. On the user's real Android phone it plays, 1080i without teeth (our correction stays off there: the pictures don't say they are interlaced). No real iPhone, television or Mac yet:
   don't make it the default on a system before it has shown a picture on a real one.
   Its mpv is of 2023 and ignores an option it doesn't know without a word: look for the name in `libmpv-2.dll`.
-  The third, ExoPlayer, Android only (2027-01-01; the user wants "as many players as possible"): `Exo.kt` and `lib/players/exo_engine.dart`, `--dart-define=player=exoplayer`. Lighter than mpv on the user's phone; no Dolby sound there.
+  The third, ExoPlayer, Android only (2027-01-01; the user wants "as many players as possible"): `Exo.kt` and `lib/players/exo_engine.dart`, `--dart-define=player=exoplayer`. Lighter than mpv on the user's phone. Dolby and DTS go through fvp's own FFmpeg (`Sound.kt`, `sound.c`), which is checked by its version: look at it after each update of fvp.
   The player is chosen in the app since the same day, in a row under the qualities (the user's request); their names aren't translated.
   Still to choose with the user: which player each system starts with (`app/README.md`, "The players compared": keep that table up to date). It is left out of the Linux and Apple TV builds today.
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app

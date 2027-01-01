@@ -23,7 +23,10 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -151,8 +154,17 @@ private class Exo(private val context: Context, private val textures: TextureReg
             val found = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
             if (mime in processor) found.sortedBy { !it.softwareOnly } else found
         }
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioRenderers(
+                context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
+                audioSink: AudioSink, eventHandler: Handler, eventListener: AudioRendererEventListener, out: ArrayList<Renderer>,
+            ) {
+                super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
+                out.add(FfmpegSound(eventHandler, eventListener, audioSink))
+            }
+        }
         val t = textures.createSurfaceProducer().also { texture = it }
-        return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true).setMediaCodecSelector(decoders))
+        return ExoPlayer.Builder(context, renderers.setEnableDecoderFallback(true).setMediaCodecSelector(decoders))
             // as the other players: half a second before it starts, 8 s at most
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8000, 8000, 500, 500).setPrioritizeTimeOverSizeThresholds(true).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)

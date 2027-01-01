@@ -144,7 +144,7 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directl
 | iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | |
 | Mac | in the app | not tried | |
 | Real iPhone, real television or stick | not tried | not tried | not tried |
-| Sound it can't play | none met | none met | what the device can't: Dolby (AC-3) on that phone. A channel with nothing else would be silent, and only the log says so (`can't play`) |
+| Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg |
 | A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | made to be noticed as with fvp; never seen happening |
 | Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows | fine, on Windows | fine, in the TV emulator |
 | Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already |
@@ -152,10 +152,14 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directl
 
 - **fvp**: the most tried, on every system. 1080i in Original keeps its teeth on Windows, or costs a whole core.
 - **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip, nor that it has no picture.
-- **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. Without that device's help it can do little: no Dolby where the maker didn't pay for it.
+- **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. For a picture it depends on that device; for sound it has FFmpeg to fall back on.
 
 A receiver's converted stream begins with four or five packets of sound that don't say when they are to be heard. Media3 gives up the whole stream at the first one (`Unexpected IllegalStateException`), so they are
 left out (`Timed` in `Exo.kt`). Try every quality after a change there, not Original alone.
+
+Sound the device can't decode goes to the FFmpeg that fvp brings (`Sound.kt`, `src/main/cpp/sound.c`), so the package has no second one. The device's own decoder always comes first, and a channel that has both kinds
+of sound keeps the usual one (Al Jazeera English on the phone: MP2, not AC-3). FFmpeg's version is checked when it is opened: after an update of fvp, if the log says `can't play` for `audio/ac3`, compare what
+`sound.c` declares with the new headers and raise `MAJOR`. Tried with AC-3, E-AC-3 and DTS in the television emulator, and the decoder alone on the phone; no real channel with Dolby only yet.
 
 The teeth are only in Original: the other qualities are converted by the receiver, and showed none in what was tried.
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
