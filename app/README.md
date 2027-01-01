@@ -148,14 +148,14 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directl
 | Mac | in the app | not tried | |
 | Real iPhone, real television or stick | not tried | not tried | not tried |
 | Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg |
-| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | noticed as with fvp (seen in the television emulator, whose chip refuses the test server's small picture) |
+| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) |
 | Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows | fine, on Windows | fine, in the TV emulator |
 | Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already |
 | The library's age | kept up to date | mpv of 2023 | 1.9.2, the version that comes with fvp |
 
 - **fvp**: the most tried, on every system. 1080i in Original keeps its teeth on Windows, or costs a whole core.
 - **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip, nor that it has no picture.
-- **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. For a picture it depends on that device; for sound it has FFmpeg to fall back on.
+- **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. For a picture it depends on that device: in the television emulator a real 1080i channel gave one picture with Android's decoder on the processor, and fvp plays it. That handover is not remembered: the next start tries ExoPlayer again, so such a device waits some 20 s for its first moving picture. For sound it has FFmpeg to fall back on.
 
 A receiver's converted stream begins with four or five packets of sound that don't say when they are to be heard. Media3 gives up the whole stream at the first one (`Unexpected IllegalStateException`), so they are
 left out (`Timed` in `Exo.kt`). Try every quality after a change there, not Original alone.

@@ -49,8 +49,15 @@ class WatchController extends ChangeNotifier {
   /// Another player, from now on and for everybody on this device. What is on goes on with it: a recording from the same place.
   void setPlayer(String name) {
     if (name == player || !players.containsKey(name) || _closed) return;
-    trace('the player: $name');
     unawaited(settings.setString('player', name));
+    _change(name);
+  }
+
+  /// The one with a decoder of its own on the processor, FFmpeg's: it takes over from another that has tried all it has.
+  static const _lastResort = 'fvp';
+
+  void _change(String name) {
+    trace('the player: $name');
     final old = engine, c = current;
     _stopStream();
     player = name;
@@ -781,7 +788,14 @@ class WatchController extends ChangeNotifier {
       _lost(_notStarting, soon: true);
     }
     if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
-    if (_pictureStuck() && engine.leaveChip()) _lost(null);
+    if (!_pictureStuck()) return;
+    if (engine.leaveChip()) {
+      _lost(null);
+    } else if (player != _lastResort && players.containsKey(_lastResort)) {
+      // Android's own decoder on the processor gives one picture of some 1080i channels. Not saved: at the next start it is the chosen one again
+      trace('the picture is stuck on the processor too; ${engine.state}');
+      _change(_lastResort);
+    }
   }
 
   /// The sound goes on, and the pictures don't, or hardly.

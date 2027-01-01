@@ -591,6 +591,24 @@ void main() {
       expect((engine.opened, watch.phase), (2, Phase.playing));
     });
 
+    for (final (from, others) in [('a', ['fvp']), ('fvp', <String>[])]) {
+      test('the picture is stuck on the processor too, with the player "$from": ${others.isEmpty ? 'left as it is' : 'the last resort takes over, and is not remembered'}', () async {
+        box.stream = send;
+        final made = <String>[];
+        final two = WatchController(watch.api, engine, watch.settings, player: from, players: const {'a': 'A', 'fvp': 'F'}, make: (name) {
+          made.add(name);
+          return FakeEngine()..frozen = true..always = true;
+        });
+        addTearDown(two.dispose);
+        engine.frozen = engine.always = true;
+        await two.start();
+        two.play(two.playable.first);
+        await until(() => engine.opened == 2 && two.phase == Phase.playing);
+        if (others.isNotEmpty) await until(() => two.player == 'fvp' && two.phase == Phase.playing);
+        await Future<void>.delayed(const Duration(seconds: 4)); // stuck there as well: no going round in circles
+        expect((made.join(), two.player, two.settings.getString('player'), two.phase), (others.join(), 'fvp', null, Phase.playing));
+      });
+    }
     test('in the background nothing is asked for; it comes back with the same channel', () async {
       box.stream = send;
       await watch.start();
