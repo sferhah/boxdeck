@@ -145,9 +145,10 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   plays (the user's request: muscle memory): right selects the time bar, and only then the arrows jump and OK pauses (`TrackKeys`). Paused for 30 s, its connection is closed (user). Jumps ask for the exact place: the library's
   default runs some MP4 to their end. Tried on Windows only, with short files; not on a phone or a television yet.
   Still to do: the login (outside use).
-  Once the app is finished (user, 2026-12-28: finish it first, then try media_kit and offer it as an alternative; don't start before they say so): try media_kit (mpv) for 1080i channels in Original. It may correct
-  them on the graphics card, where fvp's filters failed (`app/README.md`, "Interlaced channels"; until then `--deinterlace`, off by default).
-  If it works, choose with the user: mpv for 1080i only, or for everything (simpler to maintain). It is left out of the Linux build today.
+  The second player, media_kit (mpv), since 2027-01-01 (the user asked for it that day): `--player=media_kit`; fvp stays the default. It corrects 1080i on the graphics card with a program of
+  ours (`lib/players/interlaced.dart`; `app/README.md`, "Interlaced channels"). Tried on Windows only, with `tools/testserver.py` and eight of the receiver's 1080i channels; on no other system yet.
+  Its mpv is of 2023 and ignores an option it doesn't know without a word: look for the name in `libmpv-2.dll`.
+  Still to choose with the user: mpv for 1080i only, for everything (simpler to maintain), or a choice in the app. It is left out of the Linux and Apple TV builds today.
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
   asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver), in `tools/testserver-iis/` (the same in C#, 2026-12-26: the user hosts it in IIS
   for the stores' reviewers; its video must stay byte for byte the Python one's) and in `tests/test_protocol.py`, which checks all three. The app is in the Microsoft Store since 2026-12-27 (version 1.0.0), but it has no real users yet: they count as beta users, told to update (user, 2026-12-27), so no change is held back for 1.0.0 or 1.0.1.

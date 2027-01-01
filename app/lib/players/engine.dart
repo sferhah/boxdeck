@@ -11,6 +11,10 @@ abstract class PlayerEngine {
 
   static PlayerEngine create(String name) => name == 'media_kit' ? MediaKitEngine() : FvpEngine();
 
+  /// Corrects interlaced pictures (1080i in Original), whose moving parts have small teeth otherwise, where that costs next to
+  /// nothing: media_kit only (interlaced.dart). fvp has a switch of its own. README, "Interlaced channels".
+  static bool deinterlace = true;
+
   /// The players being stopped on a thread of their own, those stuck there included: an app that is closed in the usual way waits for them.
   static int stopping = 0;
 

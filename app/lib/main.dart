@@ -22,7 +22,8 @@ import 'watch.dart';
 
 /// Arguments, to try things: --player=media_kit (fvp otherwise), --decoders=FFmpeg (the processor only; see fvp_engine.dart),
 /// --sound=PulseAudio (what plays the sound; same file),
-/// --deinterlace (no teeth on what moves in 1080i, for more than one processor core), --server="ADDRESS USER", --muted, --tv (a television's screens),
+/// --deinterlace (fvp: no teeth on what moves in 1080i, for more than one processor core), --deinterlace=no (media_kit: leaves the teeth),
+/// --server="ADDRESS USER", --muted, --tv (a television's screens),
 /// --version=0.9.0 (as if the app were that old, to see what it says of a newer one).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,7 @@ Future<void> main(List<String> args) async {
     FvpEngine.deinterlace = true;
     FvpEngine.decoders = FvpEngine.deinterlacingDecoders;
   }
+  if (given('deinterlace') == 'no') PlayerEngine.deinterlace = false;
   if (given('decoders') case final names?) FvpEngine.decoders = names.split(',');
   if (given('sound') case final names?) FvpEngine.sound = names.split(',');
   final logins = Logins(settings);

@@ -13,7 +13,8 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
 - `lib/updates.dart`: at each start, whether a newer version is published where this system's comes from: GitHub's releases on Linux, the Microsoft
   Store on Windows (asked through Windows: `windows/runner/store_update.cpp`). `--version=0.9.0` shows what an old app would say (Linux).
-- `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
+- `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit, which is mpv (`--player=media_kit`, to try it; not in the Linux and Apple TV builds).
+  What follows is about fvp; media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it.
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
   Some chips and graphics cards get stuck: the picture stops and the sound goes on. After 5 s without a new picture, or 10 s with less than a quarter
@@ -83,7 +84,7 @@ own) must be accepted first: its fingerprint is on BoxDeck's Security screen.
 
 In 1080i, each picture mixes two moments: the odd lines of one, the even lines of the next. In Original quality, what moves (a news
 ticker) has small teeth. `--deinterlace` corrects it, with FFmpeg's `yadif` filter; it is off without that argument, since it is costly.
-Only fvp has it. A receiver's HD is converted before, and showed no teeth in what was tried.
+That is fvp; media_kit corrects it by itself, at almost no cost (below). A receiver's HD is converted before, and showed no teeth in what was tried.
 
 Measured on 2026-12-27 on Windows (Ryzen AI 9 HX 370, Radeon 890M), with 30 s of a 1080i channel, in processor cores used:
 
@@ -99,6 +100,21 @@ Measured on 2026-12-27 on Windows (Ryzen AI 9 HX 370, Radeon 890M), with 30 s of
 | `bwdif_vulkan`, after `FFmpeg:hwcontext=vulkan` or `hwupload` | | the app crashes |
 
 Not tried: `deinterlace_vaapi`, which could do it on the graphics card on Linux.
+
+With media_kit, a small program of ours does it on the graphics card (`lib/players/interlaced.dart`, a "user shader" of mpv), once the stream's pictures say they
+are interlaced (log: `mpv: interlaced, corrected`). 25 pictures a second; `--deinterlace=no` leaves the teeth, to compare. mpv's own corrections can't be used on Windows: the library
+comes without FFmpeg's `yadif`, and the decoded pictures are copied out of the graphics card (`d3d11va-copy`), which `d3d11vpp` doesn't take.
+Measured on 2027-01-01 on the same computer, with 9 s of a 1080i recording (H.264, 18 Mbit/s), on Windows only:
+
+| Tried | Cores | Moving edges |
+|---|---|---|
+| fvp, nothing corrected | 0.17 | teeth |
+| media_kit, `--deinterlace=no` | 0.20 | teeth |
+| **media_kit** | 0.24 | clean |
+
+The same day with a receiver's 1080i channels (QVC, HSE, sonnenklar.TV, Al Jazeera English, TRT World, Sky News Arabia, Al Arabiya, MBC Masr): all clean, 0.2 to 0.35 cores.
+A channel joined before its first whole picture gives errors at first; mpv would then leave the graphics card for good after 3 (Al Arabiya, about every second time), so it is
+given 150 (`vd-lavc-software-fallback`). Check in the log that `Using hardware decoding` comes.
 
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
 then `--server=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
