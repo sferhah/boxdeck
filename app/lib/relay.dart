@@ -66,6 +66,10 @@ class StreamRelay {
   /// Of what has an end: whether its server lets the player go to another place in it.
   bool seekable = false;
 
+  /// How many bytes this play has brought; [pieces]: a playlist's, which come a whole piece at a time.
+  int received = 0;
+  bool pieces = false;
+
   /// The last connection for the stream itself brought all it had announced: the player has the end of the file.
   bool get whole => _announced > 0 && _last?.bytes == _announced;
   _Watched? _last;
@@ -85,7 +89,8 @@ class StreamRelay {
   /// A new play of [path] (on the server): what the one before still had open is closed. The player's address for it.
   String play(int play, String path) {
     stop();
-    seekable = hasEnd = false;
+    seekable = hasEnd = pieces = false;
+    received = 0;
     _last = null;
     _play = play;
     _viewer = Viewer.next();
@@ -146,6 +151,7 @@ class StreamRelay {
       answer.statusCode = got.statusCode;
       answer.headers.set(HttpHeaders.contentTypeHeader, type);
       if (type.toLowerCase().contains('mpegurl')) {
+        if (play == _play) pieces = true;
         if (isMain && play == _play) seekable = true; // one piece or another: never a place inside one
         final text = await got.transform(const Utf8Decoder(allowMalformed: true)).join();
         if (play == _play && text.contains('#EXT-X-ENDLIST')) hasEnd = true; // the list of pieces, often behind a list of qualities
@@ -163,7 +169,7 @@ class StreamRelay {
       }
       answer.contentLength = got.contentLength;
       answer.bufferOutput = false;
-      final live = _Watched(got, silence);
+      final live = _Watched(got, silence, (bytes) => play == _play ? received += bytes : null);
       _open.add(live.end);
       if (isMain && play == _play) {
         _last = live;
@@ -218,13 +224,14 @@ class StreamRelay {
 
 /// A connection's bytes, ended when it brings nothing for [silence] while the player waits for them.
 class _Watched {
-  _Watched(Stream<List<int>> source, this.silence) {
+  _Watched(Stream<List<int>> source, this.silence, void Function(int) came) {
     _out = StreamController<List<int>>(
       onListen: () {
         _in = source.listen((data) {
           _wait();
           if (bytes == 0) trace('relay: first bytes');
           bytes += data.length;
+          came(data.length);
           _out.add(data);
         }, onError: (Object _) => end(), onDone: end);
         _wait();

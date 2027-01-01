@@ -975,6 +975,28 @@ void main() {
       await ended.future.timeout(const Duration(seconds: 5));
     });
 
+    test('how fast the channel comes is measured, and forgotten with it', () async {
+      box.stream = (r) async {
+        r.response
+          ..headers.set('Content-Type', 'video/mp2t')
+          ..bufferOutput = false;
+        final out = Stopwatch()..start();
+        for (var sent = 0; out.elapsed < const Duration(seconds: 20); sent += 25000) { // 2 Mbit/s
+          r.response.add(List.filled(25000, 1));
+          await r.response.flush();
+          await Future<void>.delayed(Duration(milliseconds: (sent + 25000) ~/ 250 - out.elapsedMilliseconds));
+        }
+      };
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      expect(watch.speed.value, null);
+      await until(() => watch.speed.value != null);
+      expect(watch.speed.value, closeTo(2, .4));
+      watch.hold();
+      expect(watch.speed.value, null);
+    });
+
     test('only this app may read the relay', () async {
       box.stream = send;
       await watch.start();

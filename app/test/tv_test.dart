@@ -157,6 +157,15 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('the channel\'s speed is beside its name, once it is known', (tester) async {
+    await show(tester);
+    expect(find.textContaining('Mbit/s'), findsNothing);
+    watch.speed.value = 5.84;
+    await tester.pump();
+    expect(find.text('5.8 Mbit/s'), findsOneWidget);
+    await end(tester);
+  });
+
   testWidgets('the number keys: after a pause or with OK; Back forgets them; the lists follow', (tester) async {
     await show(tester);
     await press(tester, LogicalKeyboardKey.digit2);

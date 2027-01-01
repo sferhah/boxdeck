@@ -157,6 +157,11 @@ class WatchController extends ChangeNotifier {
   /// Where it is, in milliseconds. Apart from the rest, which doesn't change four times a second.
   final ValueNotifier<int> at = ValueNotifier(0);
 
+  /// What the channel takes of the network, in Mbit/s, measured on what came in the last seconds; null: not known yet, or not live, since
+  /// a recording comes as fast as it can. Apart from the rest too: it changes each second.
+  final ValueNotifier<double?> speed = ValueNotifier(null);
+  final List<(int, int)> _came = []; // after how many ms, how many bytes
+
   /// Goes up each time the person pauses it, changes its place or asks what is on: the screen says so for a moment.
   int touched = 0;
 
@@ -658,6 +663,8 @@ class WatchController extends ChangeNotifier {
     _again?.cancel();
     _zap?.cancel();
     _sinceStart.stop();
+    _came.clear();
+    speed.value = null;
     _notSeeking();
     relay.stop();
     unawaited(engine.stop());
@@ -719,8 +726,20 @@ class WatchController extends ChangeNotifier {
     _changed();
   }
 
+  void _measure() {
+    final ms = _sinceStart.elapsedMilliseconds, bytes = relay.received;
+    if (bytes == 0 || _came.isNotEmpty && ms - _came.last.$1 < 1000) return;
+    _came.add((ms, bytes));
+    while (_came.length > 2 && ms - _came[1].$1 >= (relay.pieces ? 30000 : 5000)) {
+      _came.removeAt(0);
+    }
+    final (from, before) = _came.first;
+    speed.value = isTrack || relay.hasEnd || ms - from < (relay.pieces ? 15000 : 2000) ? null : (bytes - before) * 8 / (ms - from) / 1000;
+  }
+
   void _watch() {
     if (!_sinceStart.isRunning) return;
+    _measure();
     if (_sinceState.elapsed > Duration(seconds: phase == Phase.playing ? 60 : 3)) {
       _sinceState.reset();
       trace('${phase.name}: ${engine.state}');

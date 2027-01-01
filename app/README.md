@@ -48,6 +48,9 @@ app stops the stream, so the receiver's tuner is free; it starts again when the 
 the end of a line under the mouse; on a television OK held down. Another time takes the channel out. They are kept on the device, for each user of each server, in the order they were
 added, and never sent to the server. Opened, they show what the lists they come from say of them that day (programme, name, address); if the server doesn't answer, what was known before.
 
+**The channel's speed** (`5.8 Mbit/s`) is beside its name in the bar over the picture: on a television, and full screen elsewhere. It is what really came through the relay in the last 5 seconds (30 for a playlist,
+whose pieces come all at once), so it takes 2 seconds to appear (15 for a playlist), and starts again with each channel or quality. Not for what has an end, which comes as fast as it can.
+
 **Recordings and songs**, among IPTV channels: what the server says has an end, by a file's size or a whole playlist (`hasEnd` in `lib/relay.dart`; the player gives live channels a length of a few seconds too). A bar shows where it is and goes to another place, if its server
 allows that (`lib/ui/track.dart`); it runs from left to right in every language. Paused, in the background or after a cut connection, it goes on from the same place; at its end it stops. Paused for 30 s, its connection is closed (some providers allow one only), and made again when it goes on. A "length" of
 a day or more is a live stream's whose server makes one up. To try them: channels 23 and 24 of `tools/testserver.py`.

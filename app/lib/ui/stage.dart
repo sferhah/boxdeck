@@ -367,6 +367,16 @@ class NowPlaying extends StatelessWidget {
             Flexible(child: Line(c.title, style: TextStyle(fontSize: big ? 24 : small ? 16.5 : 19, fontWeight: FontWeight.w700, height: 1.25))),
             const SizedBox(width: 10),
             if (c.badge case final badge?) SourceBadge(badge, c.icon),
+            // only over the picture, where it goes away again
+            if (big)
+              ValueListenableBuilder(
+                valueListenable: watch.speed,
+                builder: (_, speed, _) => speed == null
+                    ? const SizedBox()
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 10),
+                        child: Text('${speed.toStringAsFixed(1)} Mbit/s', textDirection: TextDirection.ltr, style: _small.copyWith(fontSize: 13.5))),
+              ),
           ]),
           const SizedBox(height: 4),
           if (now == null && watch.isTrack)
