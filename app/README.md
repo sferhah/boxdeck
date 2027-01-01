@@ -128,7 +128,9 @@ On a phone or a television there are no arguments: `--dart-define=player=media_k
 ### The players compared
 
 State of 2027-01-01. fvp is the default everywhere; the user wants as many players as possible, and which one each system starts with isn't decided. "Not tried" means just that.
-ExoPlayer (AndroidX Media3, Google's own) is on Android only: `--dart-define=player=exoplayer` when the app is built. It is used directly, without a Flutter package: `lib/players/exo_engine.dart` and
+The player is chosen under the picture, in a row like the qualities' (on a television in the settings: OK goes to the next one), at once and for everybody on the device (`setPlayer()` in `lib/watch.dart`);
+only those the system has are shown (`PlayerEngine.names`). `--player=` on a computer and `--dart-define=player=` when it is built come before and after that choice.
+ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directly, without a Flutter package: `lib/players/exo_engine.dart` and
 `Exo.kt`. Android lets it read plain HTTP from `127.0.0.1` only (`network_security_config.xml`), which is where the app gives it every stream.
 
 | | fvp (libmdk) | media_kit (mpv) | ExoPlayer |
@@ -136,7 +138,8 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only: `--dart-define=pla
 | Systems | all | all, but left out of the Linux and Apple TV builds | Android |
 | 1080i on Windows | teeth, or clean for 1.1 to 1.3 cores (`--deinterlace`) | clean for 0.24 cores, by itself | |
 | Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores | |
-| Real Android phone (Realme RMX3760), two channels in Original | plays; not measured | starts in 3.6 and 3.9 s, 1.1 to 1.2 cores, no teeth seen | starts in 3.0 and 4.7 s, 0.8 to 0.9 cores, no teeth seen |
+| Real Android phone (Realme RMX3760), two channels in Original | | starts in 3.6 and 3.9 s, 1.1 to 1.2 cores, no teeth seen | starts in 3.0 and 4.7 s, 0.8 to 0.9 cores, no teeth seen |
+| The same phone, a third channel in Original, one after the other (7 s each) | 0.85 cores | 1.06 cores | 0.64 cores |
 | Android TV emulator | plays | sound, but a black picture | plays |
 | iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | |
 | Mac | in the app | not tried | |
@@ -150,6 +153,9 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only: `--dart-define=pla
 - **fvp**: the most tried, on every system. 1080i in Original keeps its teeth on Windows, or costs a whole core.
 - **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip, nor that it has no picture.
 - **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. Without that device's help it can do little: no Dolby where the maker didn't pay for it.
+
+A receiver's converted stream begins with four or five packets of sound that don't say when they are to be heard. Media3 gives up the whole stream at the first one (`Unexpected IllegalStateException`), so they are
+left out (`Timed` in `Exo.kt`). Try every quality after a change there, not Original alone.
 
 The teeth are only in Original: the other qualities are converted by the receiver, and showed none in what was tried.
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,

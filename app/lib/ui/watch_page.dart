@@ -237,7 +237,7 @@ class _WatchPageState extends State<WatchPage> with TrackKeys {
           over: over,
           onLists: () => _setOver(!_over),
           selected: barSelected,
-          choice: watch.current != null && watch.choosesQuality ? _Qualities(watch) : null),
+          choice: watch.current == null ? null : _choices(watch)),
       if (watch.showLog)
         PositionedDirectional(top: WindowBar.height, end: 20, width: min(640, width - over - 40), child: LogPanel(watch)),
       AnimatedPositionedDirectional(
@@ -271,7 +271,7 @@ class _WatchPageState extends State<WatchPage> with TrackKeys {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [Expanded(child: NowPlaying(watch, small: true)), FavouriteButton(watch)]),
-              if (watch.choosesQuality) ...[const SizedBox(height: 8), _Qualities(watch)],
+              if (_choices(watch) case final choices?) ...[const SizedBox(height: 8), choices],
             ]),
           ),
         if (watch.showLog && !typing) LogPanel(watch),
@@ -290,7 +290,7 @@ class _WatchPageState extends State<WatchPage> with TrackKeys {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
               child: LayoutBuilder(builder: (_, size) {
-                final choice = watch.choosesQuality ? _Qualities(watch) : null;
+                final choice = _choices(watch);
                 if (size.maxWidth >= 560 || choice == null) {
                   return Row(children: [Expanded(child: NowPlaying(watch)), const SizedBox(width: 8), FavouriteButton(watch), if (choice != null) ...[const SizedBox(width: 20), choice]]);
                 }
@@ -302,32 +302,42 @@ class _WatchPageState extends State<WatchPage> with TrackKeys {
       );
 }
 
-class _Qualities extends StatelessWidget {
-  const _Qualities(this.watch);
-  final WatchController watch;
+/// The qualities, and under them the players; null if there is nothing to choose.
+Widget? _choices(WatchController watch) => !watch.choosesQuality && !watch.choosesPlayer
+    ? null
+    : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+        if (watch.choosesQuality)
+          _Choice([for (final q in watch.choices) (id: q.id, text: q.label.split(' ').first, tip: tr('Quality: {0}', [q.label]))], watch.usedQuality, watch.setQuality),
+        if (watch.choosesPlayer) _Choice([for (final MapEntry(:key, :value) in watch.players.entries) (id: key, text: value, tip: null)], watch.player, watch.setPlayer),
+      ]);
+
+/// One of a few, side by side; smaller where there is no room for them (a narrow phone, large letters).
+class _Choice extends StatelessWidget {
+  const _Choice(this.all, this.chosen, this.onChosen);
+  final List<({String id, String text, String? tip})> all;
+  final String chosen;
+  final void Function(String id) onChosen;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: Look.raised, borderRadius: BorderRadius.circular(10)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (final q in watch.choices)
-            Tooltip(
-              message: tr('Quality: {0}', [q.label]),
-              child: Material(
-                color: q.id == watch.usedQuality ? Look.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => watch.setQuality(q.id),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-                    child: Text(q.label.split(' ').first,
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: q.id == watch.usedQuality ? const Color(0xFF07101F) : Look.muted)),
-                  ),
-                ),
-              ),
-            ),
-        ]),
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(color: Look.raised, borderRadius: BorderRadius.circular(10)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [for (final c in all) c.tip == null ? _button(c.id, c.text) : Tooltip(message: c.tip, child: _button(c.id, c.text))]),
+        ),
+      );
+
+  Widget _button(String id, String text) => Material(
+        color: id == chosen ? Look.accent : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => onChosen(id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+            child: Text(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: id == chosen ? const Color(0xFF07101F) : Look.muted)),
+          ),
+        ),
       );
 }

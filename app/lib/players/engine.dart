@@ -9,11 +9,17 @@ import 'fvp_engine.dart';
 import 'media_kit_engine.dart';
 
 abstract class PlayerEngine {
-  static const names = ['fvp', 'media_kit', 'exoplayer'];
-
+  /// The players to choose from on this system, by what the settings and the arguments call them, and their names on the screen. The first is the
+  /// one it starts with.
+  static final names = <String, String>{
+    'fvp': 'fvp',
+    // on Linux its library is left out (linux/CMakeLists.txt)
+    if (defaultTargetPlatform != TargetPlatform.linux) 'media_kit': 'media_kit',
+    if (defaultTargetPlatform == TargetPlatform.android) 'exoplayer': 'ExoPlayer',
+  };
   static PlayerEngine create(String name) => switch (name) {
         'media_kit' => MediaKitEngine(),
-        'exoplayer' when defaultTargetPlatform == TargetPlatform.android => ExoEngine(),
+        'exoplayer' => ExoEngine(),
         _ => FvpEngine(),
       };
 

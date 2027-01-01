@@ -19,11 +19,9 @@ import 'trace.dart';
 enum Phase { idle, tuning, playing, reconnecting, failed, paused, ended }
 
 class WatchController extends ChangeNotifier {
-  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5), this.unanswered = const Duration(seconds: 5), this.kept = const Duration(seconds: 30)})
+  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5), this.unanswered = const Duration(seconds: 5), this.kept = const Duration(seconds: 30), this.player = '', this.players = const {}, this.make = PlayerEngine.create})
       : relay = StreamRelay(api) {
-    engine
-      ..onEnded = _ended
-      ..hasEnd = () => relay.hasEnd;
+    _listen();
     relay.onRefused = (play, status, said) {
       if (play != _play) return;
       if (status == 401) return _shutOut('it asks for the password');
@@ -31,11 +29,39 @@ class WatchController extends ChangeNotifier {
       _said = said;
       _lost(_why()); // now: the player would ask again by itself first
     };
-    engine.volume = muted ? 0 : volume;
   }
 
+  void _listen() => engine
+    ..onEnded = _ended
+    ..hasEnd = (() => relay.hasEnd)
+    ..volume = muted ? 0 : volume;
+
   final BoxDeckApi api;
-  final PlayerEngine engine;
+  PlayerEngine engine;
+
+  /// Which one [engine] is, of [players] (by what the settings call them, with their names); [make] makes another.
+  String player;
+  final Map<String, String> players;
+  final PlayerEngine Function(String) make;
+
+  bool get choosesPlayer => players.length > 1;
+
+  /// Another player, from now on and for everybody on this device. What is on goes on with it: a recording from the same place.
+  void setPlayer(String name) {
+    if (name == player || !players.containsKey(name) || _closed) return;
+    trace('the player: $name');
+    unawaited(settings.setString('player', name));
+    final old = engine, c = current;
+    _stopStream();
+    player = name;
+    engine = make(name);
+    _listen();
+    _failures = _drops = _stuck = 0;
+    _changed(); // the old one's picture leaves the screen before it is closed
+    Timer(const Duration(milliseconds: 500), () => unawaited(old.dispose()));
+    if (c == null || phase == Phase.idle || phase == Phase.paused || phase == Phase.ended) return;
+    isTrack ? unawaited(_open()) : play(c);
+  }
   final SharedPreferences settings;
 
   /// Whose settings: each user has their own last list, channel and quality.

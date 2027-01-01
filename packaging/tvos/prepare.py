@@ -62,7 +62,7 @@ def app(folder: str) -> None:
                   + "\ndependency_overrides:\n  fvp:\n    path: ../fvp\n\ndev_dependencies:\n"))
     players = os.path.join(folder, "lib", "players")
     os.remove(os.path.join(players, "media_kit_engine.dart"))
-    change(os.path.join(players, "engine.dart"), ("import 'media_kit_engine.dart';\n", ""), ("'media_kit', ", ""),
+    change(os.path.join(players, "engine.dart"), ("import 'media_kit_engine.dart';\n", ""), ("    if (defaultTargetPlatform != TargetPlatform.linux) 'media_kit': 'media_kit',\n", ""),
            ("        'media_kit' => MediaKitEngine(),\n", ""))
 
 

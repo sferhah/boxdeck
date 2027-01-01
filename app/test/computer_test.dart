@@ -19,7 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_test.dart' show FakeEngine;
 
 class _Watch extends WatchController {
-  _Watch(super.api, super.engine, super.settings);
+  _Watch(super.api, super.engine, super.settings, {super.player, super.players, super.make});
   final did = <String>[];
 
   @override
@@ -45,7 +45,7 @@ void main() {
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    watch = _Watch(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance())
+    watch = _Watch(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance(), player: 'fvp', players: const {'fvp': 'fvp', 'media_kit': 'media_kit'}, make: (_) => FakeEngine())
       ..lists = [ChannelList({'id': 'a.tv', 'name': 'News', 'channels': 40})]
       ..list = 'a.tv'
       ..qualities = [for (final q in ['Original', 'HD 720p', 'SD 480p', 'Low 360p']) Quality({'id': q, 'label': q})]

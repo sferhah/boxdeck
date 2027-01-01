@@ -25,7 +25,7 @@ import 'watch.dart';
 /// --deinterlace (fvp: no teeth on what moves in 1080i, for more than one processor core), --deinterlace=no (media_kit: leaves the teeth),
 /// --server="ADDRESS USER", --muted, --tv (a television's screens),
 /// --version=0.9.0 (as if the app were that old, to see what it says of a newer one).
-/// A phone or a television gives no arguments: there the player is chosen when it is built, with --dart-define=player=media_kit, or exoplayer (Android only).
+/// The player is chosen on the screen too, and remembered. --dart-define=player=media_kit, when it is built, is for who hasn't chosen.
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
@@ -66,7 +66,8 @@ Future<void> main(List<String> args) async {
   HttpOverrides.global = TrustedCertificates(logins);
   unawaited(AppWindow.open(onClose: appLog.close));
   final version = given('version') ?? appVersion;
-  runApp(BoxDeckApp(settings, logins, player: given('player') ?? const String.fromEnvironment('player', defaultValue: 'fvp'), server: given('server'), muted: args.contains('--muted'),
+  final players = PlayerEngine.names, asked = given('player') ?? settings.getString('player') ?? const String.fromEnvironment('player');
+  runApp(BoxDeckApp(settings, logins, player: players.containsKey(asked) ? asked : players.keys.first, server: given('server'), muted: args.contains('--muted'),
       updates: Updates(tv ? null : UpdateSource.here(), current: versionOf(version) == null ? appVersion : version)));
 }
 
@@ -74,7 +75,7 @@ class BoxDeckApp extends StatefulWidget {
   const BoxDeckApp(this.settings, this.logins, {super.key, required this.player, required this.updates, this.server, this.muted = false});
   final SharedPreferences settings;
   final Logins logins;
-  final String player;
+  final String player; // until another one is chosen
   final String? server;
   final bool muted;
   final Updates updates;
@@ -86,6 +87,7 @@ class BoxDeckApp extends StatefulWidget {
 class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
   WatchController? _watch;
   Place? _place, _again;
+  String? _player; // the one chosen, with the user before
   Uri? _from;
   AppLifecycleListener? _life;
 
@@ -113,7 +115,8 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
   }
 
   void _start(Place place) {
-    final watch = WatchController(widget.logins.api(place), PlayerEngine.create(widget.player), widget.settings, place: '$place');
+    final player = _watch?.player ?? _player ?? widget.player;
+    final watch = WatchController(widget.logins.api(place), PlayerEngine.create(player), widget.settings, place: '$place', player: player, players: PlayerEngine.names);
     if (widget.muted) {
       watch.muted = true;
       watch.engine.volume = 0;
@@ -131,6 +134,7 @@ class _BoxDeckAppState extends State<BoxDeckApp> with WidgetsBindingObserver {
 
   /// To the first screen, to choose another user of this server, or another one; [again]: the one to ask for a password.
   void _leave({Place? again}) {
+    _player = _watch?.player;
     final old = _watch, from = _place?.base, logins = widget.logins..group();
     setState(() {
       _watch = null;

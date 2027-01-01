@@ -151,7 +151,8 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   don't make it the default on a system before it has shown a picture on a real one.
   Its mpv is of 2023 and ignores an option it doesn't know without a word: look for the name in `libmpv-2.dll`.
   The third, ExoPlayer, Android only (2027-01-01; the user wants "as many players as possible"): `Exo.kt` and `lib/players/exo_engine.dart`, `--dart-define=player=exoplayer`. Lighter than mpv on the user's phone; no Dolby sound there.
-  Still to choose with the user: which player each system starts with, or a choice in the app (`app/README.md`, "The players compared": keep that table up to date). It is left out of the Linux and Apple TV builds today.
+  The player is chosen in the app since the same day, in a row under the qualities (the user's request); their names aren't translated.
+  Still to choose with the user: which player each system starts with (`app/README.md`, "The players compared": keep that table up to date). It is left out of the Linux and Apple TV builds today.
 - The app's protocol (`docs/PROTOCOL.md`, 2026-12-26): what any server must answer for the app, Enigma2 or not. A change to what the app
   asks or the plugin answers there goes in it, in `tools/testserver.py` (made-up channels, no receiver), in `tools/testserver-iis/` (the same in C#, 2026-12-26: the user hosts it in IIS
   for the stores' reviewers; its video must stay byte for byte the Python one's) and in `tests/test_protocol.py`, which checks all three. The app is in the Microsoft Store since 2026-12-27 (version 1.0.0), but it has no real users yet: they count as beta users, told to update (user, 2026-12-27), so no change is held back for 1.0.0 or 1.0.1.

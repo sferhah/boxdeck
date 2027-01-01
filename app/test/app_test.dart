@@ -435,6 +435,23 @@ void main() {
       });
     }
 
+    test('another player: the channel goes on with it, and it is remembered for everybody', () async {
+      box.stream = send;
+      final others = <FakeEngine>[];
+      final two = WatchController(watch.api, engine, watch.settings, player: 'a', players: const {'a': 'A', 'b': 'B'}, make: (_) => (others..add(FakeEngine())).last);
+      addTearDown(two.dispose);
+      await two.start();
+      two.play(two.playable.first);
+      await until(() => two.phase == Phase.playing);
+      two.setPlayer('a'); // it is the one
+      two.setPlayer('c'); // there is none
+      expect((others.length, two.choosesPlayer, watch.choosesPlayer), (0, true, false));
+      two.setPlayer('b');
+      expect((two.engine, two.player, two.settings.getString('player')), (others.single, 'b', 'b'));
+      await until(() => two.phase == Phase.playing);
+      expect((others.single.opened, two.current!.name), (1, 'One'));
+    });
+
     test('a channel is opened where the server says, with the qualities it has', () async {
       final asked = <String>[];
       box.stream = (r) async {

@@ -17,13 +17,13 @@ import 'tv_test.dart' show Asked;
 
 /// The screens on a small phone: a widget that doesn't fit fails the test by itself.
 void main() {
-  Future<WatchController> show(WidgetTester tester, Size size) async {
+  Future<WatchController> show(WidgetTester tester, Size size, {Map<String, String> players = const {}}) async {
     SharedPreferences.setMockInitialValues({});
     tester.view
       ..physicalSize = size * 3
       ..devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final watch = WatchController(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance());
+    final watch = WatchController(BoxDeckApi(Uri.parse('http://192.168.1.20:8099/')), FakeEngine(), await SharedPreferences.getInstance(), player: 'fvp', players: players, make: (_) => FakeEngine());
     watch
       ..lists = [
         ChannelList({'id': 'a.tv', 'name': 'News', 'channels': 1}),
@@ -76,6 +76,19 @@ void main() {
     await tester.pump();
     expect((watch.isFavourite(watch.current), watch.lists.first.title), (true, 'My favourites'));
     expect(find.byType(FavouriteMark), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    watch.leave();
+    await tester.pump(watch.unanswered);
+  }, variant: android);
+
+  testWidgets('the players, under the qualities: a tap changes it', (tester) async {
+    final watch = await show(tester, const Size(320, 568), players: const {'fvp': 'fvp', 'media_kit': 'media_kit', 'exoplayer': 'ExoPlayer'});
+    final quality = tester.getTopLeft(find.text('Original')), player = tester.getTopLeft(find.text('fvp'));
+    expect(player.dx, closeTo(quality.dx, 5)); // each is made as small as it needs to be
+    expect(player.dy, greaterThan(quality.dy));
+    await tester.tap(find.text('ExoPlayer'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(watch.player, 'exoplayer');
     await tester.pumpWidget(const SizedBox());
     watch.leave();
     await tester.pump(watch.unanswered);

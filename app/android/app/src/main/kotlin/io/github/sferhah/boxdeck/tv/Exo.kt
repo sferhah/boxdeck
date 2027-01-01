@@ -9,11 +9,14 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.ParsableByteArray
+import androidx.media3.common.util.TimestampAdjuster
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -29,7 +32,17 @@ import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.SubtitleParser
+import androidx.media3.extractor.ts.AdtsReader
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.ElementaryStreamReader
+import androidx.media3.extractor.ts.MpegAudioReader
+import androidx.media3.extractor.ts.PesReader
+import androidx.media3.extractor.ts.TsExtractor
+import androidx.media3.extractor.ts.TsPayloadReader
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -100,7 +113,7 @@ private class Exo(private val context: Context, private val textures: TextureReg
         p.setMediaSource(
             if (Uri.parse(url).path.orEmpty().endsWith(".m3u8")) HlsMediaSource.Factory(source)
                 .setExtractorFactory(DefaultHlsExtractorFactory(broadcast, true)).createMediaSource(item)
-            else ProgressiveMediaSource.Factory(source, DefaultExtractorsFactory().setTsExtractorFlags(broadcast).setConstantBitrateSeekingEnabled(true))
+            else ProgressiveMediaSource.Factory(source, readers(broadcast))
                 .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0)).createMediaSource(item),
             if (from > 0) from else C.TIME_UNSET,
         )
@@ -110,6 +123,27 @@ private class Exo(private val context: Context, private val textures: TextureReg
         main.removeCallbacks(tick)
         main.post(tick)
         return texture!!.id()
+    }
+
+    /** Media3's own, with [Timed] for a broadcast's sound. */
+    private fun readers(broadcast: Int): ExtractorsFactory {
+        val usual = DefaultExtractorsFactory().setTsExtractorFlags(broadcast).setConstantBitrateSeekingEnabled(true)
+        val inside = DefaultTsPayloadReaderFactory(broadcast)
+        val streams = object : TsPayloadReader.Factory {
+            override fun createInitialPayloadReaders() = inside.createInitialPayloadReaders()
+            override fun createPayloadReader(streamType: Int, esInfo: TsPayloadReader.EsInfo): TsPayloadReader? = when (streamType) {
+                TsExtractor.TS_STREAM_TYPE_AAC_ADTS -> PesReader(Timed(AdtsReader(false, esInfo.language, esInfo.roleFlags, MimeTypes.VIDEO_MP2T)))
+                TsExtractor.TS_STREAM_TYPE_MPA, TsExtractor.TS_STREAM_TYPE_MPA_LSF -> PesReader(Timed(MpegAudioReader(esInfo.language, esInfo.roleFlags, MimeTypes.VIDEO_MP2T)))
+                else -> inside.createPayloadReader(streamType, esInfo)
+            }
+        }
+        fun ours(e: Extractor) = if (e !is TsExtractor) e else TsExtractor(
+            TsExtractor.MODE_SINGLE_PMT, 0, SubtitleParser.Factory.UNSUPPORTED, TimestampAdjuster(0), streams, TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES,
+        )
+        return object : ExtractorsFactory {
+            override fun createExtractors() = usual.createExtractors().map(::ours).toTypedArray()
+            override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>) = usual.createExtractors(uri, responseHeaders).map(::ours).toTypedArray()
+        }
     }
 
     private fun create(): ExoPlayer {
@@ -248,5 +282,31 @@ private class Exo(private val context: Context, private val textures: TextureReg
 
     private companion object {
         const val PATIENCE = 60_000
+    }
+}
+
+/** Sound whose first packets don't say when they are to be heard, as a receiver's converted streams begin: Media3 gives up the whole stream at the
+ *  first one. They are left out; later on, the sound goes on from the packet before. */
+@OptIn(UnstableApi::class)
+private class Timed(private val reader: ElementaryStreamReader) : ElementaryStreamReader {
+    private var timed = false
+
+    override fun seek() {
+        timed = false
+        reader.seek()
+    }
+
+    override fun createTracks(extractorOutput: ExtractorOutput, idGenerator: TsPayloadReader.TrackIdGenerator) = reader.createTracks(extractorOutput, idGenerator)
+
+    override fun packetStarted(pesTimeUs: Long, flags: Int) {
+        if (pesTimeUs == C.TIME_UNSET) return
+        timed = true
+        reader.packetStarted(pesTimeUs, flags)
+    }
+
+    override fun consume(data: ParsableByteArray) = if (timed) reader.consume(data) else data.skipBytes(data.bytesLeft())
+
+    override fun packetFinished(isEndOfInput: Boolean) {
+        if (timed) reader.packetFinished(isEndOfInput)
     }
 }

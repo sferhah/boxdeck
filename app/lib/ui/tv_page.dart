@@ -78,6 +78,7 @@ class _TvPageState extends State<TvPage> with TrackKeys {
 
   List<({IconData icon, String Function() text, VoidCallback run})> get _options => [
     if (watch.choosesQuality) (icon: Icons.high_quality_rounded, text: _quality, run: _nextQuality),
+    if (watch.choosesPlayer) (icon: Icons.smart_display_outlined, text: () => watch.players[watch.player] ?? watch.player, run: _nextPlayer),
     (icon: Icons.swap_horiz_rounded, text: () => tr('Another user or server'), run: widget.onSwitch),
     (icon: Icons.article_outlined, text: () => watch.showLog ? tr('Hide the log') : tr('Show the log'), run: watch.toggleLog),
     (icon: Icons.privacy_tip_outlined, text: () => tr('Privacy'), run: () => setState(() => _privacy = !_privacy)),
@@ -110,6 +111,11 @@ class _TvPageState extends State<TvPage> with TrackKeys {
   void _nextQuality() {
     final all = watch.choices;
     if (all.isNotEmpty) watch.setQuality(all[(all.indexWhere((q) => q.id == watch.usedQuality) + 1) % all.length].id);
+  }
+
+  void _nextPlayer() {
+    final all = [...watch.players.keys];
+    watch.setPlayer(all[(all.indexOf(watch.player) + 1) % all.length]);
   }
 
   void _changed() {
