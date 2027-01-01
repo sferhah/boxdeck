@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using BoxDeck.TestServer;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -50,7 +51,7 @@ sealed class Refused(int code, string why) : Exception(why)
     public int Code => code;
 }
 
-sealed class Server
+sealed partial class Server
 {
     const int ApiVersion = 2, ApiVersionMin = 2; // the second: the oldest an app may be made for
     const int Ahead = 3; // seconds of stream sent at once, then as time passes
@@ -99,6 +100,7 @@ sealed class Server
     readonly Logins _logins = new();
     readonly Limits _limits;
     readonly Queue<string> _log = new();
+    readonly Dictionary<string, Viewing> _viewers = []; // by an app's own number
     readonly CancellationToken _closing;
 
     public Server(IConfiguration configuration, IHostApplicationLifetime lifetime)
@@ -165,7 +167,56 @@ sealed class Server
         {
             if (Who(context).User is null)
                 throw new Refused(401, "Log in first");
+            await OneStream(context, path);
+        }
+    }
+
+    sealed record Viewing(long Count, HttpContext Context)
+    {
+        public bool Open { get; set; } = true;
+        public DateTime Since { get; } = DateTime.UtcNow;
+        public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    [GeneratedRegex("^([0-9a-f]{32})-([0-9]{1,9})\\z")]
+    private static partial Regex ViewerForm();
+
+    /// <summary>An app watches one thing at a time: what it opened before is ended, and what comes after a newer request isn't wanted.</summary>
+    async Task OneStream(HttpContext context, string path)
+    {
+        var said = ViewerForm().Match(context.Request.Headers["X-Viewer"].ToString());
+        if (!said.Success)
+        {
             await Watch(context, path);
+            return;
+        }
+        var viewer = said.Groups[1].Value;
+        var mine = new Viewing(long.Parse(said.Groups[2].Value), context);
+        Viewing? before;
+        lock (_viewers)
+        {
+            if (_viewers.TryGetValue(viewer, out before) && mine.Count < before.Count)
+            {
+                context.Abort();
+                return;
+            }
+            _viewers[viewer] = mine;
+            if (_viewers.Count > 100)
+                _viewers.Remove(_viewers.MinBy(v => v.Value.Since).Key);
+            if (before is { Open: true })
+                before.Context.Abort(); // in the lock: once it has ended, its context may serve somebody else
+        }
+        try
+        {
+            if (before is not null)
+                await Task.WhenAny(before.Ended.Task, Task.Delay(2000)); // its place is free then
+            await Watch(context, path);
+        }
+        finally
+        {
+            lock (_viewers)
+                mine.Open = false;
+            mine.Ended.SetResult();
         }
     }
 

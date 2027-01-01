@@ -231,6 +231,43 @@ class Server(Shape, unittest.TestCase):
             self.assertEqual((code, set(self.packets(data))), (200, {0, testserver.PMT, testserver.VIDEO}))
         self.assertEqual([self.get("stream?ref=" + r)[0] for r in ("busy", "nosignal", "none")], [409, 502, 400])
 
+    def test_an_app_has_one_stream(self):
+        """X-Viewer: the next request ends the one before, also on the way to an IPTV channel; another app's goes on."""
+        self.start()
+        me, other = "a" * 32, "b" * 32
+
+        def ask(viewer, path="stream?ref=one"):
+            c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=10)
+            self.addCleanup(c.close)
+            c.request("GET", "/" + path, headers={"X-Viewer": viewer} if viewer else {})
+            r = c.getresponse()
+            self.addCleanup(r.close)
+            self.assertEqual((r.status, len(r.read(188))), (200, 188))
+            return r
+
+        def ended(r):
+            """Within seconds: the stream alone would go on for ever."""
+            until = time.monotonic() + 5
+            try:
+                while time.monotonic() < until:
+                    if not r.read(188 * 50):
+                        return True
+            except (OSError, http.client.HTTPException):
+                return True
+            return False
+        theirs, silent, first = ask(other + "-1"), ask(""), ask(me + "-1")
+        second = ask(me + "-3", "stream?ref=three")
+        self.assertTrue(ended(first))
+        with self.assertRaises((OSError, http.client.HTTPException)):
+            ask(me + "-2")  # it was overtaken on its way
+        self.assertEqual([len(r.read(188 * 50)) for r in (second, theirs, silent)], [188 * 50] * 3)
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=10)
+        self.addCleanup(c.close)
+        c.request("GET", "/iptv/hls1?kind=1", headers={"X-Viewer": me + "-4"})
+        with c.getresponse() as r:
+            self.assertEqual(json.loads(r.read()), {"kind": "hls"})
+        self.assertTrue(ended(second))
+
     def test_each_channel_is_where_it_says(self):
         self.start()
         for file in ("works", "iptv"):

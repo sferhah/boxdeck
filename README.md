@@ -534,7 +534,8 @@ directly (by `id`, else by name), and back/forward move between channels.
   next channel said "Someone else is watching" (2027-01-01, changing channels and qualities fast from outside). Twisted never closes such a connection:
   `core.left_unnoticed()` is asked at each piece sent, and closes it. IPTV streams ask it too.
 - An open Watch page has one stream at a time (`core.only_stream()`): it sends a random number of its own and a count with each request (`X-Viewer`), and
-  the receiver ends what the same page opened before. Not by login or address: two televisions can share those. The app and IPTV apps don't send it.
+  the receiver ends what the same page opened before. Not by login or address: two televisions can share those. BoxDeck TV sends it too
+  (`Viewer` in `app/lib/api.dart`, since 2027-01-01: after 1.0.3); IPTV apps don't.
 - "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
   Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD, Berbere TV:
   pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which

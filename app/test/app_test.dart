@@ -855,6 +855,36 @@ void main() {
       expect(asked.single, startsWith(PlatformDispatcher.instance.locale.toLanguageTag()));
     });
 
+    test('each play says which app asks, and counts up; a jump in a file and a piece say nothing', () async {
+      final said = <String?>[];
+      box.stream = (r) {
+        said.add(r.headers.value('x-viewer'));
+        return r.uri.queryParameters.containsKey('kind') ? (r.response..write('{"kind": "ts"}')).close() : r.response.close();
+      };
+      await watch.relay.start();
+      final client = HttpClient();
+      Future<void> ask(String address, [String? range]) async {
+        final r = await client.getUrl(Uri.parse(address));
+        if (range != null) r.headers.set('Range', range);
+        await (await r.close()).drain<void>();
+      }
+
+      final first = watch.relay.play(1, 'a.mp4');
+      for (final range in [null, 'bytes=0-', 'bytes=500-']) {
+        await ask(first, range);
+      }
+      await ask(first.replaceFirst('a.mp4', 'piece.ts'));
+      await BoxDeckApi(box.base).streamPath(Channel({'ref': 'x', 'name': 'x', 'stream': 'x'}), '');
+      await ask(watch.relay.play(2, 'b.ts'));
+      client.close();
+      final form = RegExp(r'^([0-9a-f]{32})-([0-9]{1,9})$');
+      final heard = [for (final s in said) s == null ? null : form.firstMatch(s)!];
+      expect([for (final m in heard) m == null], [false, false, true, true, false, false]);
+      expect({for (final m in heard.nonNulls) m[1]}.length, 1);
+      final counts = [for (final m in heard.nonNulls) int.parse(m[2]!)];
+      expect([for (final c in counts) c - counts.first], [0, 0, 1, 2]);
+    });
+
     test('another channel closes the one before', () async {
       final ended = Completer<void>();
       box.stream = (r) async {

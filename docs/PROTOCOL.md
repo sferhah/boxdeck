@@ -156,6 +156,11 @@ A channel without an end, as MPEG-TS (`video/mp2t`). What follows holds for any 
 - **Answer only once there is a picture**, or with the error that tells why there is none. This is what lets the app say
   more than "it doesn't work". After 25 seconds the app gives up.
 - **Closing the connection ends it**: free the tuner at once. The app changes channel by closing one stream and asking for the next.
+- **The header `X-Viewer`** (optional for both sides) is for when you didn't see it close, as happens on a slow line: 32 hexadecimal digits,
+  a dash and a count, as in `3f0c…9a-12`. The digits are made at random at each start of the app; the count rises with each channel opened. A request with a
+  higher or the same count ends what the same digits opened before; one with a lower count was overtaken on its way: close it without opening
+  anything. It comes with the request for a stream, its `kind=1` and a playlist, never with a playlist's pieces or another place of a file.
+  Don't use the login or the address for this: two televisions can share those.
 - A connection that brings nothing for 5 seconds is taken for dead, closed and asked for again. Send a few seconds at once
   at the start if you can: the picture comes sooner.
 - If a stream that played ends, the app asks for it again, for as long as it takes.

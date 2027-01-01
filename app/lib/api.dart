@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:crypto/crypto.dart';
@@ -76,6 +77,16 @@ bool isAtHome(String host) {
 /// A certificate's SHA-256, as people compare it (AB:CD:...).
 String fingerprint(X509Certificate c) =>
     [for (final b in sha256.convert(c.der).bytes) b.toRadixString(16).padLeft(2, '0').toUpperCase()].join(':');
+
+/// Said with each stream asked for, so the server can end the one before even if it didn't see this app leave it: a number made at each
+/// start of the app, which says nothing of the person or the device, and a count. Taken when a channel is opened, not when its request
+/// leaves: the request for a channel already left can come last, and must not count as the newer one.
+abstract final class Viewer {
+  static const header = 'X-Viewer';
+  static final String _number = [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  static int _asked = 0;
+  static String next() => '$_number-${++_asked}';
+}
 
 /// One address of a server, with what is kept for it alone: a login never goes to another one.
 class Address {
@@ -284,7 +295,8 @@ class BoxDeckApi {
     return session;
   }
 
-  Future<Json> get(String path, {Duration timeout = const Duration(seconds: 15)}) async => (await _ask(path, timeout: timeout)).$1;
+  Future<Json> get(String path, {Duration timeout = const Duration(seconds: 15), String? viewer}) async =>
+      (await _ask(path, timeout: timeout, viewer: viewer)).$1;
 
   /// Who is logged in, and what the server can do. Asked before anything else: nothing else is understood for sure if it speaks another protocol.
   Future<Json> session() async {
@@ -340,10 +352,10 @@ class BoxDeckApi {
     token = null;
   }
 
-  Future<(Json, List<Cookie>)> _ask(String path, {Json? send, Duration timeout = const Duration(seconds: 15)}) async {
+  Future<(Json, List<Cookie>)> _ask(String path, {Json? send, Duration timeout = const Duration(seconds: 15), String? viewer}) async {
     _refused = null;
     try {
-      return await _answer(path, send).timeout(timeout);
+      return await _answer(path, send, viewer).timeout(timeout);
     } on TimeoutException {
       _finding = null;
       throw ApiError(tr('The server does not answer'));
@@ -362,8 +374,9 @@ class BoxDeckApi {
     }
   }
 
-  Future<(Json, List<Cookie>)> _answer(String path, Json? send) async {
+  Future<(Json, List<Cookie>)> _answer(String path, Json? send, String? viewer) async {
     final request = await open(path, method: send == null ? 'GET' : 'POST');
+    if (viewer != null) request.headers.set(Viewer.header, viewer);
     if (send != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(send));
@@ -409,7 +422,7 @@ class BoxDeckApi {
   Future<String> streamPath(Channel c, String quality) async {
     String add(String what) => '${c.stream}${c.stream.contains('?') ? '&' : '?'}$what';
     if (c.kind != null) return quality.isEmpty ? c.stream : add('q=$quality');
-    final kind = (await get(add('kind=1'), timeout: const Duration(seconds: 25)))['kind'];
+    final kind = (await get(add('kind=1'), timeout: const Duration(seconds: 25), viewer: Viewer.next()))['kind'];
     return '${c.stream}${const {'hls': '.m3u8', 'ts': '.ts'}[kind] ?? ''}';
   }
 

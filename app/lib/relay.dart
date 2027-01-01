@@ -56,7 +56,7 @@ class StreamRelay {
   Future<void> ready = Future.value();
   final String _secret = base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)));
   int _play = 0;
-  String _main = '';
+  String _main = '', _viewer = '';
   final Set<void Function()> _open = {};
 
   /// The server says that it has an end: a file's size, or a playlist that is whole. The player alone can't tell: it gives a live
@@ -88,6 +88,7 @@ class StreamRelay {
     seekable = hasEnd = false;
     _last = null;
     _play = play;
+    _viewer = Viewer.next();
     final address = Uri.parse('http://127.0.0.1:${_server!.port}/$_secret/$play/$path');
     _main = _asked(address); // as the player will ask for it, however the server wrote it
     return '$address';
@@ -131,6 +132,8 @@ class StreamRelay {
       }
       final range = request.headers.value(HttpHeaders.rangeHeader);
       if (range != null) upstream.headers.set(HttpHeaders.rangeHeader, range);
+      // not with another place of a file: the player may go back to the connection it has, when there is nothing there
+      if (isMain && (range == null || range.startsWith('bytes=0-'))) upstream.headers.set(Viewer.header, _viewer);
       final got = await upstream.close();
       trace('relay $play: ${got.statusCode} ${got.headers.value(HttpHeaders.contentTypeHeader)}');
       if (got.statusCode >= 400) {

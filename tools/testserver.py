@@ -13,6 +13,7 @@ import hmac
 import json
 import re
 import secrets
+import socket
 import struct
 import threading
 import time
@@ -27,6 +28,7 @@ API_VERSION_MIN = 2  # the oldest an app may be made for
 CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 QUALITIES = [{"id": "hd", "label": "HD 720p"}, {"id": "low", "label": "Low 360p"}]  # the picture is the same
 AHEAD = 3  # seconds of stream sent at once, then as time passes
+VIEWER = re.compile(r"^([0-9a-f]{32})-([0-9]{1,9})$")
 COOKIE = "testserver_login"  # any name: the app sends back what it was given
 PIECE = 2  # seconds in a piece of an HLS stream
 LASTS = 60  # seconds of what has an end
@@ -241,6 +243,8 @@ class TestServer(ThreadingHTTPServer):
         self.can = [c for c in CAPABILITIES if c not in without]
         self.logins: dict[str, str] = {}  # {token: user, "" for everything}
         self.log: list[str] = []
+        self.viewers: dict[str, tuple[int, socket.socket]] = {}  # {an app's own number: (its last count, the connection)}
+        self.viewers_lock = threading.Lock()
         self.closing = threading.Event()
         super().__init__(address, Handler)
 
@@ -407,7 +411,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"box": ["BoxDeck's test server"], "steps": server.log})
         raise Refused(400, "No such endpoint")
 
+    def _only_stream(self) -> None:
+        """An app watches one thing at a time: what it opened before is ended, and what comes after a newer request isn't wanted."""
+        m = VIEWER.match(self.headers.get("X-Viewer", ""))
+        if not m:
+            return
+        viewers, count = self.server.viewers, int(m[2])
+        with self.server.viewers_lock:
+            before = viewers.pop(m[1], None)
+            if before and count < before[0]:
+                viewers[m[1]] = before
+                raise ConnectionError("overtaken")
+            viewers[m[1]] = count, self.connection
+            while len(viewers) > 100:
+                del viewers[next(iter(viewers))]
+        if before:
+            try:
+                before[1].shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # it had ended
+
     def _watch(self, path: str, query: Json) -> None:
+        self._only_stream()
         if path == "stream":
             channel = CHANNELS.get(query.get("ref", ""))
             if channel is None or channel.ref.startswith("iptv:"):
