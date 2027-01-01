@@ -160,7 +160,8 @@ A channel without an end, as MPEG-TS (`video/mp2t`). What follows holds for any 
   a dash and a count, as in `3f0c…9a-12`. The digits are made at random at each start of the app; the count rises with each channel opened. A request with a
   higher or the same count ends what the same digits opened before; one with a lower count was overtaken on its way: close it without opening
   anything. It comes with the request for a stream, its `kind=1` and a playlist, never with a playlist's pieces or another place of a file.
-  Don't use the login or the address for this: two televisions can share those.
+  Don't use the login, the account or the address in its place: there may be no login, and two televisions can have the same account or address.
+  The number isn't kept by the app and identifies nobody: don't keep it either, beyond the streams it is for.
 - A connection that brings nothing for 5 seconds is taken for dead, closed and asked for again. Send a few seconds at once
   at the start if you can: the picture comes sooner.
 - If a stream that played ends, the app asks for it again, for as long as it takes.

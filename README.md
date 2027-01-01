@@ -534,8 +534,15 @@ directly (by `id`, else by name), and back/forward move between channels.
   next channel said "Someone else is watching" (2027-01-01, changing channels and qualities fast from outside). Twisted never closes such a connection:
   `core.left_unnoticed()` is asked at each piece sent, and closes it. IPTV streams ask it too.
 - An open Watch page has one stream at a time (`core.only_stream()`): it sends a random number of its own and a count with each request (`X-Viewer`), and
-  the receiver ends what the same page opened before. Not by login or address: two televisions can share those. BoxDeck TV sends it too
+  the receiver ends what the same page opened before. BoxDeck TV sends it too
   (`Viewer` in `app/lib/api.dart`, since 2027-01-01: after 1.0.3); IPTV apps don't.
+  Why a random number, and not something that exists already (decided 2027-01-01):
+  - The login's cookie is different on each device, but at home there is often none (a login is optional there), and a browser's tabs share it: a channel
+    opened in one would end the other's. It doesn't say either which of two requests is the newer one, so the count would be needed anyway.
+  - The account or the address: two televisions can have the same.
+  - The IMEI: Android (since 10) and iPhones don't give it to apps, and computers, most televisions and web pages have none. The systems' other identifiers
+    differ from one to the next, and last: a server could follow a device with them. This number is never saved, and is gone when the page or the app closes.
+  - What it can't do: an app that crashed has a new number when it starts again, so the stream it left ends only once the receiver sees its connection closed.
 - "Original" (`q=raw`) is there too, as broadcast: up to 15 Mbit/s, and a note under the picture recommends the BoxDeck TV app for it. Chrome and
   Edge play progressive H.264 with MP2 sound (ZDF HD); not MPEG-2 video, nor the 1080i channels tried on 2026-12-26 (HSE HD, Al Jazeera English HD, Berbere TV:
   pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which
