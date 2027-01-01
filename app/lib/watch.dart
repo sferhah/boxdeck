@@ -75,6 +75,12 @@ class WatchController extends ChangeNotifier {
   int? _pictures;
   final Stopwatch _sincePicture = Stopwatch();
 
+  /// Stuck too, though pictures still come: fewer than this part of what the stream says it has, for [frozen], twice in a row. Not
+  /// half of them: an interlaced channel may say 50 and give 25.
+  static const tooFew = 1 / 4;
+  int _counted = 0, _poor = 0;
+  final Stopwatch _sinceCount = Stopwatch();
+
   /// The server's, after the person's own favourites once there are some.
   List<ChannelList> get lists => _lists;
   List<ChannelList> _lists = [], _servers = [];
@@ -552,7 +558,9 @@ class WatchController extends ChangeNotifier {
     _sinceMove
       ..reset()
       ..start();
-    _sincePicture.reset();
+    for (final t in [_sincePicture, _sinceCount]) {
+      t.reset();
+    }
     _changed();
   }
 
@@ -587,7 +595,7 @@ class WatchController extends ChangeNotifier {
       if (seek != _seeks || _closed) return;
       _seeking = false;
       _lastPosition = engine.position;
-      for (final t in [_sinceMove, _sincePicture]) {
+      for (final t in [_sinceMove, _sincePicture, _sinceCount]) {
         t.reset();
       }
     });
@@ -724,15 +732,36 @@ class WatchController extends ChangeNotifier {
       _lost(_notStarting, soon: true);
     }
     if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
+    if (_pictureStuck() && engine.leaveChip()) _lost(null);
+  }
+
+  /// The sound goes on, and the pictures don't, or hardly.
+  bool _pictureStuck() {
     final pictures = engine.pictures;
-    if (phase != Phase.playing || pictures == null || pictures != _pictures || _sinceMove.elapsed > const Duration(seconds: 1)) {
+    final plays = phase == Phase.playing && pictures != null && _sinceMove.elapsed <= const Duration(seconds: 1);
+    if (!plays || pictures != _pictures) {
       _pictures = pictures;
       _sincePicture
         ..reset()
         ..start();
-    } else if (_sincePicture.elapsed > frozen && engine.leaveChip()) {
-      _lost(null);
     }
+    if (!plays || pictures < _counted) {
+      _poor = 0;
+      _countFrom(pictures ?? 0);
+    } else if (_sinceCount.elapsed > frozen) {
+      final made = (pictures - _counted) * 1000 / _sinceCount.elapsedMilliseconds;
+      _poor = made < engine.rate * tooFew ? _poor + 1 : 0;
+      if (_poor > 0) trace('only ${made.toStringAsFixed(1)} pictures a second of ${engine.rate}');
+      _countFrom(pictures);
+    }
+    return plays && (_sincePicture.elapsed > frozen || _poor >= 2);
+  }
+
+  void _countFrom(int pictures) {
+    _counted = pictures;
+    _sinceCount
+      ..reset()
+      ..start();
   }
 
   /// The stream is gone. A channel that has played comes back by itself, however long it takes; one that never

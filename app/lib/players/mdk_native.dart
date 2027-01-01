@@ -1,13 +1,14 @@
-/// What fvp's own Dart code doesn't offer, asked of its library (libmdk) directly. The pictures are counted on Android only.
+/// What fvp's own Dart code doesn't offer, asked of its library (libmdk) directly. The pictures are counted on Android and Windows only.
 library;
 
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 
 // ignore: implementation_imports
 import 'package:fvp/src/generated_bindings.dart';
 
-final _pictures = DynamicLibrary.open('libpictures.so'); // android/app/src/main/cpp
+final _pictures = DynamicLibrary.open(Platform.isWindows ? 'pictures.dll' : 'libpictures.so'); // android/app/src/main/cpp
 final _new = _pictures.lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>('pictures_new');
 final _read = _pictures.lookupFunction<Int Function(Pointer<Void>), int Function(Pointer<Void>)>('pictures_count');
 final _free = _pictures.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>('pictures_free');

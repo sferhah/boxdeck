@@ -16,10 +16,12 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit (`--player=media_kit`).
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
-  On Android some chips get stuck: the picture stops and the sound goes on. After 5 s without a new picture the channel is started again with the
+  Some chips and graphics cards get stuck: the picture stops and the sound goes on. After 5 s without a new picture, or 10 s with less than a quarter
+  of those the stream says it has (`tooFew` in `lib/watch.dart`; log: `only ... pictures a second`), the channel is started again with the
   processor, which then makes all pictures of that kind (`h264 1920x1080`) until the app is closed (log: `stuck on`). A stuck player can't be stopped: it is
-  left behind, so the app doesn't wait for it. The pictures are counted in `android/app/src/main/cpp/pictures.c`. Seen in the TV emulator, with 1080i channels in
-  Original. After a change there, check in the log that a good channel keeps `AMediaCodec` and that its `pictures` go up.
+  left behind, so the app doesn't wait for it. The pictures are counted in `android/app/src/main/cpp/pictures.c`, on Android and
+  Windows only. Seen in the TV emulator, with 1080i channels in Original; not on Windows yet. After a change there, check in the log that a
+  good channel keeps its decoder (`AMediaCodec`, `MFT`) and that its `pictures` go up.
   On Linux the sound goes through OpenAL: the library's own choice, PulseAudio, keeps 8 ms ahead and crackles (`--sound=PulseAudio`, to compare).
 - `lib/ui/`: the screens.
 - `lib/i18n.dart`, `lang/`: the texts, in the first of the device's languages that is there (one file each; the English text is the key). In

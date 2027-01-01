@@ -47,7 +47,8 @@ class FvpEngine extends PlayerEngine {
   final ValueNotifier<mdk.Player?> _player = ValueNotifier(null);
   double _volume = 1;
 
-  static final _android = defaultTargetPlatform == TargetPlatform.android;
+  /// Where the pictures are counted, to notice a graphics card or a chip that gets stuck.
+  static final _counts = const [TargetPlatform.android, TargetPlatform.windows].contains(defaultTargetPlatform);
 
   /// Where the library was seen waiting for ever when told to stop, and the whole app with it: with Android's chips, and on a Mac for a
   /// signal that never came. iPhone and Apple TV have the Mac's library.
@@ -92,7 +93,7 @@ class FvpEngine extends PlayerEngine {
     _byProcessor = _processorNext;
     _processorNext = false;
     p.videoDecoders = _byProcessor ? _processor : decoders;
-    if (_android) _count = PictureCount(p.nativeHandle);
+    if (_counts) _count = PictureCount(p.nativeHandle);
     // a live stream: little is read before it starts, and up to 8 s are kept. On Linux a bit more: a receiver's converted stream starts
     // with sound alone, and VAAPI gives up if it is opened before the picture's size is known (MFT, first on Windows, doesn't)
     p.setProperty('avformat.analyzeduration', defaultTargetPlatform == TargetPlatform.linux ? '3000000' : '1000000');
@@ -180,6 +181,9 @@ class FvpEngine extends PlayerEngine {
 
   @override
   int? get pictures => _hasPictures ? _count?.count : null;
+
+  @override
+  double get rate => _player.value?.mediaInfo.video?.firstOrNull?.codec.frameRate ?? 0;
 
   @override
   int get position => _player.value?.position ?? 0;

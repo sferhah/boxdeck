@@ -29,6 +29,9 @@ abstract class PlayerEngine {
   /// How many pictures it has decoded; null if it can't tell, or if there are none to show (a radio).
   int? get pictures => null;
 
+  /// How many a second the stream says it has; 0: it doesn't say.
+  double get rate => 0;
+
   /// What makes the pictures is stuck: from the next [open] on, the processor makes those of this kind. False if it did already.
   bool leaveChip() => false;
 
