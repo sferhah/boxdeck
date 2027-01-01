@@ -567,8 +567,14 @@ directly (by `id`, else by name), and back/forward move between channels.
   played Original where Edge failed, and the app. A channel with AC-3 sound only (TF1) is silent, in Firefox and Edge alike. Such a stream names every channel of its frequency: the
   page tells the player which one (`programNumber`).
 - A receiver without an encoder can't give FHD, HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
-  BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy). The qualities are
-  never hidden, since a receiver can have a kind of encoder BoxDeck doesn't know.
+  BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy).
+- Qualities are hidden (`offered()` in `watch.py`) only where the receiver itself says it can't give them, never because BoxDeck finds no
+  encoder: a receiver can have a kind it doesn't know (a GTMedia GTX did). Links that ask for a hidden one still work as before.
+  - All but Original: `/usr/lib/enigma.info` has both `transcoding=False` and `multitranscoding=False`, and no encoder is found. Both lines count:
+    the Multibox 4K PRO and the GTX convert, with `transcoding=False` and `multitranscoding=True`.
+  - FHD: the driver lists its sizes (`/proc/stb/encoder/0/display_format_choices`), without 1080p.
+  - Read on 2027-01-01 in images, not tried on these receivers: openATV 8.1 for the Zgemma H17 Combo and Twin (the first rule; a tester's H17 refused to
+    convert), OpenPLi 10.0 for the Vu+ Ultimo 4K and GigaBlue Quad 4K (`480p 576p 720p`).
 - Channels on openATV's stream relay list (`/etc/enigma2/whitelist_streamrelay`) are decrypted by the softcam's stream relay, not by
   the receiver's stream server, which gives them still encrypted. BoxDeck takes them from the relay (`softcam_relay()` in `watch.py`), in every
   quality, for the page, the app and IPTV apps. If the relay doesn't answer, or gives no picture, the stream server is asked as for the other channels

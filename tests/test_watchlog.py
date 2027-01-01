@@ -200,6 +200,44 @@ class Encoders(unittest.TestCase):
             self.assertEqual(self.found(), [])  # without its program
 
 
+class Offered(unittest.TestCase):
+    """What the receiver says it can't convert to isn't offered; what isn't known is."""
+    ALL = ["raw", "fhd", "hd", "sd", "low"]
+
+    def offered(self, info=None, sizes=None, encoders=(), of=None):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {"IMAGE_INFO": info, "SIZES": sizes}
+            for name, text in paths.items():
+                paths[name] = os.path.join(folder, name)
+                if text is not None:
+                    with open(paths[name], "w") as f:
+                        f.write(text + "\n")
+            with mock.patch.multiple(watchlog, encoders=lambda: list(encoders), **paths):
+                return watch.offered(of)
+
+    @staticmethod
+    def info(one, several):
+        return "model='x'\nmultitranscoding=%s\nsocfamily='y'\ntranscoding=%s" % (several, one)
+
+    def test_only_original_where_the_image_says_it_cannot_convert(self):
+        self.assertEqual(self.offered(self.info(False, False)), ["raw"])
+
+    def test_all_where_it_is_not_sure(self):
+        for info in (None, "", "transcoding=False", "multitranscoding=False", self.info(False, True), self.info(True, False)):
+            self.assertEqual(self.offered(info), self.ALL, info)
+        self.assertEqual(self.offered(self.info(False, False), encoders=["/dev/encoder0"]), self.ALL)
+
+    def test_no_fhd_where_the_driver_lists_its_sizes_without_it(self):
+        self.assertEqual(self.offered(sizes="480p 576p 720p", encoders=["/dev/bcm_enc0"]), ["raw", "hd", "sd", "low"])
+        for sizes in (None, "", "480p 720p 1080p", "720p 1080p25"):
+            self.assertEqual(self.offered(sizes=sizes), self.ALL, sizes)
+
+    def test_a_profile_is_never_left_with_nothing_nor_given_more(self):
+        self.assertEqual(self.offered(self.info(False, False), of=["hd"]), ["hd"])
+        self.assertEqual(self.offered(sizes="720p", of=["fhd"]), ["fhd"])
+        self.assertEqual(self.offered(sizes="720p", of=["fhd", "low"]), ["low"])
+
+
 class Report(unittest.TestCase):
     def setUp(self):
         self.box = FakeBox()

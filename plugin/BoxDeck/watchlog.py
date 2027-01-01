@@ -17,6 +17,8 @@ ENCODERS = [("/dev/encoder0",), ("/dev/bcm_enc0",), ("/proc/stb/encoder/0",),
             ("/usr/bin/gtx-transcode", "/dev/amvenc_avc"),  # GTMedia
             ("/dev/amvenc_avc", "/dev/videograbber")]  # Dreambox with an Amlogic chip
 H6_PROGRAM, H6_NAMES, H6_NAME = "/usr/bin/h6-transcode", "/sys/class/video4linux/video%d/name", "cedrus-enc"  # Allwinner H6
+IMAGE_INFO = "/usr/lib/enigma.info"  # what the image says of the receiver
+SIZES = "/proc/stb/encoder/0/display_format_choices"  # what the driver can convert to: "480p 576p 720p". Broadcom only
 SYNC, PACKET = 0x47, 188
 # MPEG-TS stream types (ISO 13818-1 and its amendments), as a programme map lists them
 KINDS = {1: "MPEG-1 video", 2: "MPEG-2 video", 0x1B: "H.264 video", 0x24: "H.265 video", 3: "MP2 audio", 4: "MP2 audio",
@@ -240,14 +242,34 @@ def encoders() -> list[str]:
     return [" + ".join(paths) for paths in ENCODERS if all(map(os.path.exists, paths))] + ([H6_PROGRAM] if _h6() else [])
 
 
+def _said(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def cannot_convert() -> bool:
+    """Whether the image says so and no encoder is found either. Both of its lines count: "transcoding" alone is False on
+    receivers that convert (Multibox 4K PRO, GTX). Without them, it isn't known: False."""
+    lines = [line.replace(" ", "") for line in _said(IMAGE_INFO).splitlines()]
+    return "transcoding=False" in lines and "multitranscoding=False" in lines and not encoders()
+
+
+def no_1080p() -> bool:
+    """Whether the driver lists the sizes it converts to, without 1080p. Most list none: False."""
+    sizes = _said(SIZES).split()
+    return bool(sizes) and not any(s.startswith("1080") for s in sizes)
+
+
 def _encoder() -> str:
     found = encoders()
-    try:
-        with open("/proc/stb/encoder/0/vcodec_choices", encoding="ascii", errors="replace") as f:
-            found.append("codecs: " + f.read().strip())
-    except OSError:
-        pass
-    return ", ".join(found) or "none found: this receiver may not be able to transcode"
+    for name, path in (("codecs", "/proc/stb/encoder/0/vcodec_choices"), ("sizes", SIZES)):
+        if _said(path):
+            found.append("%s: %s" % (name, _said(path)))
+    return ", ".join(found) or ("none found, and the image says this receiver can't transcode" if cannot_convert() else
+                                "none found: this receiver may not be able to transcode")
 
 
 def report() -> Json:

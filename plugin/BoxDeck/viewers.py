@@ -144,5 +144,5 @@ def channels(profile: xtream.Profile, file: str) -> Json:
 def qualities(profile: xtream.Profile | None) -> Json:
     """original: whether the broadcast may be asked for as it is ("raw"), which isn't in the list."""
     from . import watch
-    of = profile["qualities"] if profile else ["raw", *watch.QUALITIES]
+    of = watch.offered(profile["qualities"] if profile else None)
     return {"qualities": [dict(v, id=k) for k, v in watch.QUALITIES.items() if k in of], "original": "raw" in of}

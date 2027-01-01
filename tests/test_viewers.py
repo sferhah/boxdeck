@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from boxstubs import ROOT_PASSWORD, FakeBox, Request, ref
-from BoxDeck import auth, viewers, web, xtream
+from BoxDeck import auth, viewers, watchlog, web, xtream
 
 FR2, TF1 = ref(0x245A), ref(0x2460)
 OUTSIDE = {"client": "203.0.113.7", "secure": True, "port": 8443, "host": b"tv.example.org"}
@@ -158,6 +158,14 @@ class Viewers(unittest.TestCase):
         self.assertEqual(self.ask("GET", "api/watch/lists")[0], 401)
         got = self.ask("GET", "api/watch/qualities", client="192.168.52.10")[1]
         self.assertTrue(got["original"] and len(got["qualities"]) == 4)
+
+    def test_a_receiver_that_cannot_convert(self):
+        home = {"client": "192.168.52.10"}
+        with mock.patch.object(watchlog, "cannot_convert", lambda: True):
+            self.assertEqual(self.ask("GET", "api/watch/qualities", **home)[1], {"qualities": [], "original": True})
+            self.assertNotIn("transcoding", self.ask("GET", "api/session", **home)[1]["capabilities"])
+            items = self.ask("GET", "api/watch/channels", args={"list": "userbouquet.all.tv"}, **home)[1]["items"]
+            self.assertEqual([i["qualities"] for i in items], [["raw"], ["raw"]])
 
 
 if __name__ == "__main__":

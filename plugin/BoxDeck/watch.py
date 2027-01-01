@@ -101,6 +101,15 @@ def _logo(ref: str, name: str, files: set[str]) -> str | None:
     return "picon/" + quote(found) if found else None
 
 
+def offered(qualities: list[str] | None = None) -> list[str]:
+    """Those of these qualities (None: of all) to choose from: without those the receiver itself says it can't give. If none
+    would be left (a profile's only one), they stay: the stream then says why it fails. Links that ask for one still work."""
+    of = ["raw", *QUALITIES] if qualities is None else qualities
+    if watchlog.cannot_convert():
+        return [q for q in of if q == "raw"] or of
+    return [q for q in of if q != "fhd"] or of if watchlog.no_1080p() else of
+
+
 def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
     """qualities: those a user may choose from, None for all. An app only shows and opens what is said here (docs/PROTOCOL.md):
     it doesn't look at the reference to know where a channel comes from."""
@@ -112,7 +121,7 @@ def channels(bouquet: str, qualities: list[str] | None = None) -> Json:
     _, _, entries = ctl._parse_bouquet(bouquet)
     numbers = ctl.channel_numbers().get(bouquet, {})
     logos = export._picon_files()
-    of = ["raw", *QUALITIES] if qualities is None else qualities
+    of = offered(qualities)
     items: list[Json] = []
     for i, ref, desc in entries:
         kind, key = ctl._classify(ref)

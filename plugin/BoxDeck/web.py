@@ -33,6 +33,11 @@ CAPABILITIES = ("epg", "iptv", "log", "logos", "transcoding", "users")
 Request = Any  # a twisted.web request (Twisted has no type information on this PC)
 
 
+def _capabilities() -> list[str]:
+    from . import watchlog
+    return [c for c in CAPABILITIES if c != "transcoding" or not watchlog.cannot_convert()]
+
+
 _ids: dict[str, str] = {}  # {file: the number in it}
 
 
@@ -136,12 +141,12 @@ class Api(resource.Resource):
                 if method == "POST":
                     return viewers.logout(request)
                 return dict(viewers.session(request), id=server_id(), api_version=API_VERSION, api_version_min=API_VERSION_MIN,
-                            capabilities=[c for c in CAPABILITIES if c != "log"])  # root's only
+                            capabilities=[c for c in _capabilities() if c != "log"])  # root's only
             if route == ("POST", "login"):  # {"password": ...}: root's; gives the login cookie
                 return auth.login(request, str(body.get("password") or ""))
             if route == ("GET", "session"):  # for the login page: already logged in, or no need?
                 return {"logged_in": auth.logged_in(request), "login_needed": auth.login_needed(request), "id": server_id(),
-                        "api_version": API_VERSION, "api_version_min": API_VERSION_MIN, "capabilities": list(CAPABILITIES)}
+                        "api_version": API_VERSION, "api_version_min": API_VERSION_MIN, "capabilities": _capabilities()}
             if route == ("POST", "logout"):
                 return auth.logout(request)
             if route == ("POST", "logout/all"):  # every browser logged in

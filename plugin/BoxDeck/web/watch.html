@@ -462,7 +462,10 @@ async function playHls(it, url) {
   startVideo();
 }
 function cannotPlay() { errored = true; setOverlay(T`This browser can't play this channel. Safari, Chrome or an IPTV app may.`, true); }
-function cannotPlayOriginal() { errored = true; setOverlay(T`This browser can't play this channel in Original quality. Firefox or the BoxDeck TV app may be able to; otherwise choose HD 720p.`, true); }
+function cannotPlayOriginal() {
+  if (!document.querySelector('#quality option[value=hd]')) { cannotPlay(); return; }  // no HD to choose instead
+  errored = true; setOverlay(T`This browser can't play this channel in Original quality. Firefox or the BoxDeck TV app may be able to; otherwise choose HD 720p.`, true);
+}
 video.addEventListener('error', () => { if (native && video.error) cannotPlay(); });
 
 function playTs(it, iptvUrl) {
@@ -613,6 +616,8 @@ document.title = T`Watch` + ' — BoxDeck';
     for (const q of qs) qsel.append(new Option(tr(q.label), q.id));
     if (asBroadcast) qsel.prepend(new Option(T`Original`, 'raw'));
     qsel.value = localStorage.getItem('ts.quality') || 'hd';
+    if (qsel.selectedIndex < 0) qsel.value = 'hd';  // the saved one isn't offered here
+    if (qsel.selectedIndex < 0) qsel.selectedIndex = 0;
     const b = bouquets = (await api('bouquets')).bouquets;
     const saved = localStorage.getItem('ts.bouquet');
     const first = saved && b.some(x => x.file === saved) ? saved : (b[0] && b[0].file);
