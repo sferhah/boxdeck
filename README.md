@@ -516,6 +516,24 @@ directly (by `id`, else by name), and back/forward move between channels.
   from a PC, and receivers we don't have.
 - FHD was measured on 2027-01-01 on this kind of receiver (Hi3798MV200): in real time from 720p50 and 1080i channels, two streams at once too,
   about 25 to 29 pictures a second whatever `framerate` asks for, as in HD. HD stays the default. Other receivers' encoders may not reach it: untested.
+- **The four qualities are BoxDeck's own** (`QUALITIES` in `watch.py`), since the stream server knows none by name. It takes separate values only, with each
+  request: `?bitrate=...?width=...?height=...?vcodec=...`. Without `bitrate` it sends the channel as broadcast; anything else left out gets a fixed value (720x576,
+  25 pictures a second, H.264, AAC), not what is set on the receiver. Each request overwrites the encoder's values in `/proc/stb/encoder/N`.
+  (The names were looked up in openATV 8.1's Enigma2 on 2027-01-01, the rest in openATV's source, `lib/dvb/streamserver.cpp`.)
+  The numbers the qualities have in IPTV links (`QUALITY_CODE` in `xtream.py`) are BoxDeck's too: never change one, the apps' favourites hold them.
+- openATV has presets of its own, in its "Transcoding Settings" plugin. They are for what OpenWebif streams: BoxDeck neither reads nor changes them.
+  One is chosen for each encoder, and the stream server doesn't know them either: OpenWebif writes their values in the address. All are H.264, 25 pictures a second:
+
+  | openATV's preset | Size | Mbit/s | The same in BoxDeck |
+  |---|---|---|---|
+  | Very Low | 720x576 | 0.8 | |
+  | Low | 720x576 | 1.2 | |
+  | Medium (its default) | 1280x720 | 2 | |
+  | High | 1280x720 | 2.5 | HD |
+  | Higher | 1920x1080 | 4 | |
+  | Best | 1920x1080 | 6 | FHD |
+  | Maximum | 1920x1080 | 8 | |
+
 - A channel starts in about 2–3 s. If the encoder produces nothing within 8 s, the stream answers
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
