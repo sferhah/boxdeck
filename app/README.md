@@ -116,6 +116,12 @@ The same day with a receiver's 1080i channels (QVC, HSE, sonnenklar.TV, Al Jazee
 A channel joined before its first whole picture gives errors at first; mpv would then leave the graphics card for good after 3 (Al Arabiya, about every second time), so it is
 given 150 (`vd-lavc-software-fallback`). Check in the log that `Using hardware decoding` comes.
 
+On a phone or a television there are no arguments: `--dart-define=player=media_kit` chooses it when the app is built. Tried on 2027-01-01, in simulators only:
+
+- Android (a television's and a phone's emulator): the sound plays, the picture stays black (`Could not create EGL context`, `Video: no video`), and the app doesn't notice. Not known on real devices.
+- iPhone: a 1080i channel plays, but with its teeth, though the log says `corrected`: the library draws with the processor in a simulator, where mpv's shaders do nothing. A real iPhone
+  draws with OpenGL, so the correction can only be tried there.
+
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
 then `--server=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
 
