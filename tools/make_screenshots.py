@@ -122,8 +122,8 @@ def answer(path, query):
         "signal": signal(),
         "bouquets": {"bouquets": bouquets},
         "watch/channels": {"items": channels()},
-        "watch/qualities": {"qualities": [{"id": "hd", "label": "HD 720p"}, {"id": "sd", "label": "SD 576p"}, {"id": "low", "label": "Low 360p"}]},
-        "profiles": {"server": ADDRESS, "bouquets": bouquets, "qualities": ["raw", "hd", "sd", "low"], "profiles": [
+        "watch/qualities": {"qualities": [{"id": "fhd", "label": "FHD 1080p"}, {"id": "hd", "label": "HD 720p"}, {"id": "sd", "label": "SD 576p"}, {"id": "low", "label": "Low 360p"}]},
+        "profiles": {"server": ADDRESS, "bouquets": bouquets, "qualities": ["raw", "fhd", "hd", "sd", "low"], "profiles": [
             {"username": "livingroom", "password": "example-1", "bouquets": [b[0] for b in LISTS], "qualities": ["raw"]},
             {"username": "tablet", "password": "example-2", "bouquets": ["userbouquet.kids.tv", "userbouquet.films.tv"], "qualities": ["hd", "sd"]},
             {"username": "phone", "password": "example-3", "bouquets": ["userbouquet.news.tv"], "qualities": ["low"]}]},

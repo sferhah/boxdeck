@@ -38,7 +38,7 @@ class ProfilesApi(Base):
         self.assertEqual(req.code, 200)
         self.assertEqual(data["profiles"], [])
         self.assertEqual([b["file"] for b in data["bouquets"]], ["userbouquet.fr.tv", "userbouquet.mix.tv"])
-        self.assertEqual(data["qualities"], ["raw", "hd", "sd", "low"])
+        self.assertEqual(data["qualities"], ["raw", "fhd", "hd", "sd", "low"])
         self.assertEqual(data["server"], "http://192.168.52.184:8099")  # the IPTV addresses are on 8099 only
 
     def test_add_change_rename_and_delete(self):

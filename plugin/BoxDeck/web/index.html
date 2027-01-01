@@ -1780,8 +1780,8 @@ function usageChart(title, series, fmt, tops) {
 
 // IPTV profiles: logins for IPTV apps' Xtream option (xtream.py on the receiver). The form edits
 // one profile at a time; Save sends it whole, the receiver checks it and answers with every profile.
-const QUALITY_LABELS = { raw: T`Original (as broadcast, best quality)`, hd: T`Transcoded HD 720p`, sd: T`Transcoded SD 576p`, low: T`Transcoded low 360p` };
-const QUALITY_SHORT = { raw: T`Original`, hd: 'HD', sd: 'SD', low: T`Low` };
+const QUALITY_LABELS = { raw: T`Original (as broadcast, best quality)`, fhd: T`Transcoded FHD 1080p`, hd: T`Transcoded HD 720p`, sd: T`Transcoded SD 576p`, low: T`Transcoded low 360p` };
+const QUALITY_SHORT = { raw: T`Original`, fhd: 'FHD', hd: 'HD', sd: 'SD', low: T`Low` };
 let xt = { profiles: [], bouquets: [], qualities: [], server: '', editing: undefined, open: new Set(), shown: new Set() };
 function copyButton(id) {
   const b = el('button', { class: 'copy', title: T`Copy`, 'aria-label': T`Copy` });

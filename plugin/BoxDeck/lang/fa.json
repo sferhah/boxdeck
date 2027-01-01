@@ -548,6 +548,7 @@
   "Time": "ساعت",
   "Time range": "بازه زمانی",
   "To reach BoxDeck from outside, forward a TCP port on the internet box (router) to {0}, port {1}, then open https://<your home's internet address or name>:<that port>/.": "برای دسترسی به BoxDeck از بیرون، یک پورت TCP را در مودم اینترنت (روتر) به {0}، پورت {1} هدایت کنید، سپس https://<آدرس یا نام اینترنتی خانه شما>:<همان پورت>/ را باز کنید.",
+  "Transcoded FHD 1080p": "تبدیل‌شده FHD 1080p",
   "Transcoded HD 720p": "تبدیل‌شده HD 720p",
   "Transcoded SD 576p": "تبدیل‌شده SD 576p",
   "Transcoded low 360p": "تبدیل‌شده با کیفیت پایین 360p",

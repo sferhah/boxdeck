@@ -146,7 +146,7 @@ class Playing(unittest.TestCase):
             usage.controller()._load_services = mock.Mock(side_effect=AssertionError)  # not read again each time
 
     def test_a_stream_and_what_it_is_converted_to(self):
-        for quality, expected in (("hd", {"bitrate": 2500000, "width": 1280, "height": 720}), ("raw", None)):
+        for quality, expected in (("fhd", {"bitrate": 6000000, "width": 1920, "height": 1080}), ("hd", {"bitrate": 2500000, "width": 1280, "height": 720}), ("raw", None)):
             watch._open.clear()
             request = Request(client="192.168.52.31")
             with mock.patch.object(request, "notifyFinish", return_value=mock.Mock()):

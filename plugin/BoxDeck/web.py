@@ -372,7 +372,7 @@ class Api(resource.Resource):
 
 
 class Stream(resource.Resource):
-    """/stream?ref=SERVICE_REF&q=hd|sd|low|raw : relays the channel's stream (MPEG-TS),
+    """/stream?ref=SERVICE_REF&q=fhd|hd|sd|low|raw : relays the channel's stream (MPEG-TS),
     transcoded, or as broadcast with q=raw. Whether the TV is switched to it: watch.py, POST /api/settings."""
     isLeaf = True
 

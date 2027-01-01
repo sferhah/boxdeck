@@ -548,6 +548,7 @@
   "Time": "Ώρα",
   "Time range": "Χρονικό διάστημα",
   "To reach BoxDeck from outside, forward a TCP port on the internet box (router) to {0}, port {1}, then open https://<your home's internet address or name>:<that port>/.": "Για να φτάνετε στο BoxDeck από έξω, προωθήστε μια θύρα TCP στον δρομολογητή (router) προς {0}, θύρα {1}, και μετά ανοίξτε https://<η διεύθυνση ή το όνομα διαδικτύου του σπιτιού σας>:<αυτή η θύρα>/.",
+  "Transcoded FHD 1080p": "Μετακωδικοποίηση FHD 1080p",
   "Transcoded HD 720p": "Μετακωδικοποίηση HD 720p",
   "Transcoded SD 576p": "Μετακωδικοποίηση SD 576p",
   "Transcoded low 360p": "Μετακωδικοποίηση χαμηλή 360p",

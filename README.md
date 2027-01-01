@@ -88,7 +88,7 @@ softcam screen shows none there; on PurE2 the TV interface hung once, in the fir
 installing (cause unknown, not seen in 6 more restarts); the trusted certificate, scans, softcams and
 removing plugins weren't tried on either. Other
 receivers and images are untested: the softcam screen expects softcams started by
-`/etc/init.d/softcam.*` scripts, and the Watch page's HD, SD and Low qualities need a receiver that can transcode. Please
+`/etc/init.d/softcam.*` scripts, and the Watch page's FHD, HD, SD and Low qualities need a receiver that can transcode. Please
 [report](https://github.com/sferhah/boxdeck/issues) what works and what doesn't, with the receiver and
 image.
 
@@ -501,8 +501,8 @@ SID.TSID.ONID.namespace, or `iptv:` and BoxDeck's own id for IPTV entries); such
 directly (by `id`, else by name), and back/forward move between channels.
 `watch#ref=SERVICEREF` plays a service that is in no list.
 
-- `/stream?ref=REF&q=hd|sd|low` zaps the box, has its hardware encoder transcode to
-  H.264/AAC (HD 1280x720 2.5 Mbit/s, SD 1024x576 1.2 Mbit/s, Low 640x360 0.6 Mbit/s), and relays
+- `/stream?ref=REF&q=fhd|hd|sd|low` zaps the box, has its hardware encoder transcode to
+  H.264/AAC (FHD 1920x1080 6 Mbit/s, HD 1280x720 2.5 Mbit/s, SD 1024x576 1.2 Mbit/s, Low 640x360 0.6 Mbit/s), and relays
   the stream from port 8001. Browsers can't read port 8001 directly: it sends no CORS headers and
   is a different origin, so the plugin relays it through its own port. The page plays it with
   mpegts.js 1.8.2 (Apache-2.0, `web/vendor/`), with a patch to choose the channel in a stream as broadcast, and two for Safari/WebKit (described at
@@ -514,6 +514,8 @@ directly (by `id`, else by name), and back/forward move between channels.
   AAC is declared as plain AAC (`mp4a.40.2`) instead of HE-AAC, as on Android. "Log on the Watch page" in the menu shows the player's log
   under the picture, then what the receiver did (`watchlog.py`), with a Copy button: for browsers that can't be inspected
   from a PC, and receivers we don't have.
+- FHD was measured on 2027-01-01 on this kind of receiver (Hi3798MV200): in real time from 720p50 and 1080i channels, two streams at once too,
+  about 25 to 29 pictures a second whatever `framerate` asks for, as in HD. HD stays the default. Other receivers' encoders may not reach it: untested.
 - A channel starts in about 2–3 s. If the encoder produces nothing within 8 s, the stream answers
   504 and the page says the channel is probably encrypted. That's the case for the TNTSAT
   channels (France 2, M6, ARTE…): the box doesn't descramble them, even on TV. Canal+ channels
@@ -530,7 +532,7 @@ directly (by `id`, else by name), and back/forward move between channels.
   pairing their fields in the player and skipping the first pictures didn't help). The page then says so, and names Firefox, which
   played Original where Edge failed, and the app. A channel with AC-3 sound only (TF1) is silent, in Firefox and Edge alike. Such a stream names every channel of its frequency: the
   page tells the player which one (`programNumber`).
-- A receiver without an encoder can't give HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
+- A receiver without an encoder can't give FHD, HD, SD or Low: openATV's stream server answers "409 Conflict" then, as when its encoder is taken.
   BoxDeck looks for an encoder (`encoders()` in `watchlog.py`) only to say which it is (501: none found; 503: busy). The qualities are
   never hidden, since a receiver can have a kind of encoder BoxDeck doesn't know.
 - Channels on openATV's stream relay list (`/etc/enigma2/whitelist_streamrelay`) are decrypted by the softcam's stream relay, not by
@@ -566,7 +568,7 @@ directly (by `id`, else by name), and back/forward move between channels.
 
 The "IPTV profiles" screen of the page. A profile is a login for an IPTV app's **Xtream Codes**
 option (most apps have one): a username, a password, the favourites lists it gets and the streams
-(Original, or transcoded HD/SD/Low). In the app enter the server `http://RECEIVER:8099` (the
+(Original, or transcoded FHD/HD/SD/Low). In the app enter the server `http://RECEIVER:8099` (the
 plugin's own port, which the page shows; these addresses are not on port 80), the username and the
 password; the app then reads,
 at the top of the server:
@@ -587,7 +589,7 @@ The plugin serves these four on its own port 8099 only (not through OpenWebif), 
 `/picon/NAME.png` for the logos (only files the picon folder lists).
 Profiles are saved in `/etc/enigma2/boxdeck-profiles.json`, with a number for each channel and
 list, given the first time they're seen and kept: stream id = channel number × 10 + stream (raw 1,
-hd 2, sd 3, low 4), so the app's favourites survive changes to the lists. A channel in two lists
+hd 2, sd 3, low 4, fhd 5), so the app's favourites survive changes to the lists. A channel in two lists
 keeps one stream id. Usernames are unique whatever their case (some apps don't tell it apart);
 usernames and passwords are letters, digits, `.`, `-`, `_` (they go into URL paths).
 
@@ -737,7 +739,7 @@ repaired, line breaks and control characters removed, no double quote in attribu
 titles. `tests/test_m3u.py` checks that hostile names can't break the two-lines-per-entry structure.
 - `tools/apitest.py`: `status`, `detect [tuner...]`, `apply`, `scan [orbital...]`, `lists`.
 - `tools/detect_ports.py 0 AD`: detects some ports and prints every candidate with its score.
-- `tools/relaytest.py REF [seconds] [hd|sd|low]`: reads `:8099/stream` and reports start
+- `tools/relaytest.py REF [seconds] [fhd|hd|sd|low]`: reads `:8099/stream` and reports start
   time and bitrate.
 - `tools/browsertest.py [URL] [seconds] [shot.png] [js]`: runs the Watch page in headless Edge
   and prints the player state every 3 s (`$env:BT_SIZE='390,844'` for a phone-sized window).

@@ -548,6 +548,7 @@
   "Time": "Ora",
   "Time range": "Interval de timp",
   "To reach BoxDeck from outside, forward a TCP port on the internet box (router) to {0}, port {1}, then open https://<your home's internet address or name>:<that port>/.": "Pentru a accesa BoxDeck din afară, redirecționați un port TCP de pe routerul de internet către {0}, portul {1}, apoi deschideți https://<adresa sau numele de internet al locuinței>:<acel port>/.",
+  "Transcoded FHD 1080p": "Transcodat FHD 1080p",
   "Transcoded HD 720p": "Transcodat HD 720p",
   "Transcoded SD 576p": "Transcodat SD 576p",
   "Transcoded low 360p": "Transcodat, calitate redusă 360p",

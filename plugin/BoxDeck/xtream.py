@@ -14,7 +14,7 @@ the profile (it travels in every stream link), so it must never be the receiver'
 
 Each channel and each favourites list gets a number the first time it is seen, kept in the same
 file, so the app's favourites survive changes to the lists. A stream id is that number * 10 plus
-the quality (raw 1, hd 2, sd 3, low 4), a category id is the list's number * 10 plus the quality."""
+the quality (raw 1, hd 2, sd 3, low 4, fhd 5), a category id is the list's number * 10 plus the quality."""
 from __future__ import annotations
 import base64
 import hmac
@@ -31,8 +31,8 @@ from . import export, iptv
 PROFILES = "/etc/enigma2/boxdeck-profiles.json"
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")  # goes into URL paths as is
 PASSWORD = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-QUALITY_CODE = {"raw": 1, "hd": 2, "sd": 3, "low": 4}
-QUALITY_LABEL = {"raw": "Original", "hd": "HD", "sd": "SD", "low": "Low"}
+QUALITY_CODE = {"raw": 1, "hd": 2, "sd": 3, "low": 4, "fhd": 5}  # in the apps' links: never change one
+QUALITY_LABEL = {"raw": "Original", "fhd": "FHD", "hd": "HD", "sd": "SD", "low": "Low"}
 SHORT_EPG = 4  # events, when the app doesn't say
 
 

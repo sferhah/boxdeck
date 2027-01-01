@@ -90,6 +90,15 @@ class Channels(Base):
         self.assertEqual([xtream.stream_of(str(s["stream_id"])) for s in streams],
                          [(FR2, "raw"), (TF1, "raw"), (FR2, "sd"), (TF1, "sd")])
 
+    def test_fhd_has_a_number_of_its_own(self):
+        """The numbers are in the links apps have saved: those of the other qualities stay."""
+        self.assertEqual(xtream.QUALITY_CODE, {"raw": 1, "hd": 2, "sd": 3, "low": 4, "fhd": 5})
+        xtream.save_profile({"original": "salon", "username": "salon", "password": "pw1",
+                             "bouquets": ["userbouquet.fr.tv"], "qualities": ["hd", "fhd"]})
+        _, streams = self.api(action="get_live_streams")
+        self.assertEqual([xtream.stream_of(str(s["stream_id"])) for s in streams],
+                         [(FR2, "fhd"), (TF1, "fhd"), (FR2, "hd"), (TF1, "hd")])
+
     def test_no_films_or_series(self):
         for action in ("get_vod_categories", "get_vod_streams", "get_series_categories", "get_series"):
             self.assertEqual(self.api(action=action)[1], [], action)

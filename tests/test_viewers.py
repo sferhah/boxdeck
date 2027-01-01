@@ -157,7 +157,7 @@ class Viewers(unittest.TestCase):
     def test_everybody_else_as_before(self):
         self.assertEqual(self.ask("GET", "api/watch/lists")[0], 401)
         got = self.ask("GET", "api/watch/qualities", client="192.168.52.10")[1]
-        self.assertTrue(got["original"] and len(got["qualities"]) == 3)
+        self.assertTrue(got["original"] and len(got["qualities"]) == 4)
 
 
 if __name__ == "__main__":

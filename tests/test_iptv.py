@@ -135,7 +135,7 @@ class Lists(Base):
         self.box.favourites("userbouquet.mix.tv", "Mix", [FR2, entry("http://a.example/1", "A")])
         self.assertEqual(watch.bouquets()["bouquets"][0]["icon"], "satellite")
         fr2, web = watch.channels("userbouquet.mix.tv")["items"]
-        self.assertEqual([fr2[k] for k in ("icon", "badge", "qualities", "kind")], ["satellite", "19.2\u00b0E", ["raw", "hd", "sd", "low"], "ts"])
+        self.assertEqual([fr2[k] for k in ("icon", "badge", "qualities", "kind")], ["satellite", "19.2\u00b0E", ["raw", "fhd", "hd", "sd", "low"], "ts"])
         self.assertEqual(fr2["stream"], "stream?ref=" + FR2.replace(":", "%3A"))
         self.assertEqual([web[k] for k in ("icon", "badge", "qualities", "kind")], ["web", "IPTV", [], None])
         self.assertEqual(web["stream"], "iptv/" + web["ref"][5:])

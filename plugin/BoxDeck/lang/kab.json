@@ -548,6 +548,7 @@
   "Time": "Akud",
   "Time range": "Tallit",
   "To reach BoxDeck from outside, forward a TCP port on the internet box (router) to {0}, port {1}, then open https://<your home's internet address or name>:<that port>/.": "Akken ad tawḍeḍ ɣer BoxDeck seg beṛṛa, welleh tabburt TCP deg ruter ɣer {0}, tabburt {1}, syin ldi https://<tansa neɣ isem internet n uxxam-ik>:<tabburt-nni>/.",
+  "Transcoded FHD 1080p": "Transkod FHD 1080p",
   "Transcoded HD 720p": "Transkod HD 720p",
   "Transcoded SD 576p": "Transkod SD 576p",
   "Transcoded low 360p": "Transkod adday 360p",

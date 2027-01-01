@@ -30,6 +30,7 @@ class Preset(TypedDict):
 
 # Encoder presets (H.264 + AAC, which browsers play). Values as the Enigma2 stream server expects.
 QUALITIES: dict[str, Preset] = {
+    "fhd": {"label": "FHD 1080p", "bitrate": 6000000, "width": 1920, "height": 1080},
     "hd": {"label": "HD 720p", "bitrate": 2500000, "width": 1280, "height": 720},
     "sd": {"label": "SD 576p", "bitrate": 1200000, "width": 1024, "height": 576},
     "low": {"label": "Low 360p", "bitrate": 600000, "width": 640, "height": 360},

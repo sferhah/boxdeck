@@ -548,6 +548,7 @@
   "Time": "Zaman",
   "Time range": "Zaman aralığı",
   "To reach BoxDeck from outside, forward a TCP port on the internet box (router) to {0}, port {1}, then open https://<your home's internet address or name>:<that port>/.": "BoxDeck'e dışarıdan ulaşmak için modemde (yönlendiricide) bir TCP portunu şuraya yönlendirin: {0}, port {1}. Sonra şu adresi açın: https://<evinizin internet adresi veya adı>:<o port>/.",
+  "Transcoded FHD 1080p": "Dönüştürülmüş FHD 1080p",
   "Transcoded HD 720p": "Dönüştürülmüş HD 720p",
   "Transcoded SD 576p": "Dönüştürülmüş SD 576p",
   "Transcoded low 360p": "Dönüştürülmüş düşük 360p",

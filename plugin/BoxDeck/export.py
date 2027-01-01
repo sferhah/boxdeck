@@ -15,7 +15,7 @@ from . import iptv
 from .core import controller, fix_mojibake, log
 
 PICON_DIR = "/usr/share/enigma2/picon"
-QUALITIES = ("raw", "hd", "sd", "low")
+QUALITIES = ("raw", "fhd", "hd", "sd", "low")
 
 Channel = tuple[str, str]  # (service reference, or "iptv:<id>" (iptv.py), and name)
 Group = tuple[str, str, list[Channel]]  # (favourites list file, its title, its channels)
