@@ -634,19 +634,24 @@ class TvPicture(resource.Resource):
 
 
 class Picon(resource.Resource):
-    """/picon/NAME.png: a channel logo from the receiver's picon folder, on the plugin's own port (on
-    port 80 OpenWebif serves the same address). Only names the folder lists are served."""
+    """/picon/NAME.png: a channel logo from the receiver's picon folders, on the plugin's own port (on
+    port 80 OpenWebif serves the same address). Only names the folders list are served."""
     isLeaf = True
 
     def render_GET(self, request: Request) -> bytes:
         from . import export
         name = "/".join(p.decode("utf-8", "replace") for p in request.postpath)
-        if name not in export._picon_files():
+        folder = export._picon_files().get(name)
+        if folder is None:
+            return _text(request, 404, "No such logo")
+        try:
+            with open(os.path.join(folder, name), "rb") as f:
+                data = f.read()
+        except OSError:  # its disk was taken out
             return _text(request, 404, "No such logo")
         request.setHeader(b"Content-Type", b"image/png")
         request.setHeader(b"Cache-Control", b"max-age=86400")
-        with open(os.path.join(export.PICON_DIR, name), "rb") as f:
-            return f.read()
+        return data
 
 
 def top_level() -> dict[bytes, Any]:

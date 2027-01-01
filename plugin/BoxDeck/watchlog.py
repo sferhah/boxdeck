@@ -7,7 +7,7 @@ import traceback
 from collections import deque
 from typing import Any
 
-from . import slots
+from . import core, slots
 from .core import VERSION, Json, box_name, controller, log
 
 _steps: deque[str] = deque(maxlen=150)
@@ -17,7 +17,6 @@ ENCODERS = [("/dev/encoder0",), ("/dev/bcm_enc0",), ("/proc/stb/encoder/0",),
             ("/usr/bin/gtx-transcode", "/dev/amvenc_avc"),  # GTMedia
             ("/dev/amvenc_avc", "/dev/videograbber")]  # Dreambox with an Amlogic chip
 H6_PROGRAM, H6_NAMES, H6_NAME = "/usr/bin/h6-transcode", "/sys/class/video4linux/video%d/name", "cedrus-enc"  # Allwinner H6
-IMAGE_INFO = "/usr/lib/enigma.info"  # what the image says of the receiver
 SIZES = "/proc/stb/encoder/0/display_format_choices"  # what the driver can convert to: "480p 576p 720p". Broadcom only
 SYNC, PACKET = 0x47, 188
 # MPEG-TS stream types (ISO 13818-1 and its amendments), as a programme map lists them
@@ -253,7 +252,7 @@ def _said(path: str) -> str:
 def cannot_convert() -> bool:
     """Whether the image says so and no encoder is found either. Both of its lines count: "transcoding" alone is False on
     receivers that convert (Multibox 4K PRO, GTX). Without them, it isn't known: False."""
-    lines = [line.replace(" ", "") for line in _said(IMAGE_INFO).splitlines()]
+    lines = [line.replace(" ", "") for line in _said(core.INFO_FILE).splitlines()]
     return "transcoding=False" in lines and "multitranscoding=False" in lines and not encoders()
 
 

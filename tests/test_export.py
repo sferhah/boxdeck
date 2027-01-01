@@ -1,9 +1,13 @@
 """export.py: which lists go out, and the XMLTV guide (the M3U writer: test_m3u.py)."""
+import os
+import sys
+import types
 import unittest
 import xml.etree.ElementTree as ET
+from unittest import mock
 
-from boxstubs import EPG, FakeBox, ref
-from BoxDeck import export
+from boxstubs import EPG, FakeBox, Request, ref
+from BoxDeck import export, web
 
 BASE = "http://192.168.52.184"
 FR2, TF1, TV5, CNEWS, GONE = ref(0x245A), ref(0x2460), ref(0x1B03, 0x3FE, stype=1), ref(0x2015, 0x430), ref(0x9999)
@@ -40,6 +44,75 @@ class Selection(unittest.TestCase):
 
     def test_skips_channels_not_in_the_channel_list_and_section_markers(self):
         self.assertEqual(self.groups(["userbouquet.fr.tv"])[0][2], [FR2, TF1])
+
+
+class Logos(unittest.TestCase):
+    """In every folder Enigma2 takes them from."""
+
+    def setUp(self):
+        self.box = FakeBox()
+        self.addCleanup(self.box.close)
+
+    def folder(self, *path, **files):
+        where = os.path.join(self.box.dir, *path)
+        os.makedirs(where, exist_ok=True)
+        for name, text in files.items():
+            with open(os.path.join(where, name + ".png"), "w") as f:
+                f.write(text)
+        return where + "/"
+
+    def enigma2(self, **has):
+        """Its own module, as an image has it."""
+        picon = types.ModuleType("Components.Renderer.Picon")
+        picon.__dict__.update(has)
+        package = types.ModuleType("Components.Renderer")
+        package.Picon = picon
+        p = mock.patch.dict(sys.modules, {"Components.Renderer": package, "Components.Renderer.Picon": picon})
+        p.start()
+        self.addCleanup(p.stop)
+
+    @staticmethod
+    def served(name):
+        request = Request("GET", postpath=[name])
+        return web.Picon().render_GET(request), request.code
+
+    def test_on_a_usb_stick_too_and_the_receivers_own_first(self):
+        self.folder("picon", tf1="own")
+        usb = self.folder("usb", "picon", tf1="usb", arte="usb")
+        for has in ({"searchPaths": [usb]}, {"piconLocator": types.SimpleNamespace(searchPaths=[usb])}):  # openATV, OpenPLi
+            self.enigma2(**has)
+            self.assertEqual([self.served(n + ".png") for n in ("tf1", "arte")], [(b"own", 200), (b"usb", 200)])
+
+    def test_the_folder_chosen_in_the_settings_comes_first(self):
+        self.folder("picon", tf1="own", m6="own")
+        chosen = self.folder("mine", tf1="chosen")
+        self.enigma2(searchPaths=[], getPiconPath=lambda mode: chosen)
+        self.assertEqual([self.served(n + ".png")[0] for n in ("tf1", "m6")], [b"chosen", b"own"])
+
+    def test_not_from_other_logos_nor_network_drives(self):
+        other = self.folder("piconProv", sky="provider")
+        self.enigma2(searchPaths=[other, "/media/net/nas/picon/", "/media/autofs/nas/picon/", "/media/hdd/picon/"], getPiconPath=lambda mode: None)
+        self.assertEqual([os.path.normpath(p) for p in (export.PICON_DIR, "/media/hdd/picon")], export._picon_dirs())
+        self.assertEqual(self.served("sky.png")[1], 404)
+
+    def test_a_disk_put_in_then_taken_out(self):
+        usb = self.folder("usb", "picon", arte="usb")
+        self.enigma2(searchPaths=[])
+        self.assertEqual(self.served("arte.png")[1], 404)
+        sys.modules["Components.Renderer"].Picon.searchPaths.append(usb)
+        self.assertEqual(self.served("arte.png"), (b"usb", 200))
+        os.remove(usb + "arte.png")
+        with mock.patch.object(export, "_picon_files", lambda: {"arte.png": usb}):  # gone between the list and the reading
+            self.assertEqual(self.served("arte.png")[1], 404)
+        os.rmdir(usb)
+        self.assertEqual(self.served("arte.png")[1], 404)
+
+    def test_an_image_that_does_it_another_way(self):
+        self.folder("picon", tf1="own")
+        def fails(mode):
+            raise KeyError(mode)
+        self.enigma2(searchPaths=None, getPiconPath=fails)
+        self.assertEqual(self.served("tf1.png"), (b"own", 200))
 
 
 class Guide(unittest.TestCase):

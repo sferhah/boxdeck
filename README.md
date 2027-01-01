@@ -628,7 +628,8 @@ at the top of the server:
   for apps without the Xtream login (the page's **M3U** button shows it and the guide address).
 
 The plugin serves these four on its own port 8099 only (not through OpenWebif), with
-`/picon/NAME.png` for the logos (only files the picon folder lists).
+`/picon/NAME.png` for the logos (only files the picon folders list: the one chosen in openATV's settings, `/usr/share/enigma2/picon`, then
+those Enigma2 found on USB sticks and disks, `_picon_dirs()` in `export.py`; network drives only if chosen).
 Profiles are saved in `/etc/enigma2/boxdeck-profiles.json`, with a number for each channel and
 list, given the first time they're seen and kept: stream id = channel number × 10 + stream (raw 1,
 hd 2, sd 3, low 4, fhd 5), so the app's favourites survive changes to the lists. A channel in two lists

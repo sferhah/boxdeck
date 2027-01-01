@@ -6,6 +6,7 @@ import os
 import re
 import socket
 import time
+from collections.abc import Container
 from typing import Any, TypedDict
 from urllib.parse import quote
 
@@ -94,7 +95,7 @@ def bouquets(hidden: bool = False) -> Json:
     return {"bouquets": out}
 
 
-def _logo(ref: str, name: str, files: set[str]) -> str | None:
+def _logo(ref: str, name: str, files: Container[str]) -> str | None:
     """Its address here, as for its stream."""
     from . import export
     found = export._picon(ref, name, files)

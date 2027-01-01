@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Container
 from typing import TypedDict
 
 from .core import Json, controller, log
@@ -207,7 +208,7 @@ def stream_of(stream_id: str) -> tuple[str, str] | None:
 # ---------------------------------------------------------------- the app's calls
 
 
-def _logo(base: str, ref: str, name: str, files: set[str]) -> str:
+def _logo(base: str, ref: str, name: str, files: Container[str]) -> str:
     logo = export._picon(ref, name, files)
     return "%s/picon/%s" % (base, logo) if logo else ""
 

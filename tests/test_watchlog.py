@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from boxstubs import FakeBox
-from BoxDeck import watch, watchlog
+from BoxDeck import core, watch, watchlog
 
 
 def packet(pid, section=b"", scrambled=False):
@@ -206,13 +206,14 @@ class Offered(unittest.TestCase):
 
     def offered(self, info=None, sizes=None, encoders=(), of=None):
         with tempfile.TemporaryDirectory() as folder:
-            paths = {"IMAGE_INFO": info, "SIZES": sizes}
+            paths = {"INFO_FILE": info, "SIZES": sizes}
             for name, text in paths.items():
                 paths[name] = os.path.join(folder, name)
                 if text is not None:
                     with open(paths[name], "w") as f:
                         f.write(text + "\n")
-            with mock.patch.multiple(watchlog, encoders=lambda: list(encoders), **paths):
+            with mock.patch.object(core, "INFO_FILE", paths["INFO_FILE"]), \
+                    mock.patch.multiple(watchlog, encoders=lambda: list(encoders), SIZES=paths["SIZES"]):
                 return watch.offered(of)
 
     @staticmethod

@@ -279,7 +279,7 @@ class FakeBox(object):
         core.E2DIR = self.dir
         xtream.PROFILES = os.path.join(self.dir, "boxdeck-profiles.json")
         export.PICON_DIR = self.picons
-        export._PiconCache.mtime, export._PiconCache.files = None, set()
+        export._PiconCache.seen, export._PiconCache.files = None, {}
         softcam.INIT_DIR = self.init_d
         softcam._active = None
         self._saved_signal = (signallog.LOG_FILE, signallog.JOB_FILE)

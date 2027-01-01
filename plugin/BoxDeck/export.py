@@ -5,7 +5,7 @@ import os
 import re
 import time
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from typing import Optional
 import xml.etree.ElementTree as ET
 
@@ -72,19 +72,46 @@ def _channel_id(ref: str) -> str:
 
 
 class _PiconCache(object):
-    """The logo file names, read again when the folder changes."""
-    mtime: float | None = None
-    files: set[str] = set()
+    """The logo files and their folders, read again when a folder changes, comes or goes."""
+    seen: list[tuple[str, float]] | None = None
+    files: dict[str, str] = {}
 
 
-def _picon_files() -> set[str]:
+def _picon_dirs() -> list[str]:
+    """The folders Enigma2 takes channel logos from, the first one first: the one chosen in its settings (openATV), its own, then
+    those it found on USB sticks and disks. Only folders named "picon": skins add others, with satellites' or providers' logos.
+    Network drives only if chosen: one that doesn't answer would hold the TV's interface."""
+    found: list[str] = []
+    chosen: str | None = None
     try:
-        m = os.stat(PICON_DIR).st_mtime
-    except OSError:
-        return set()
-    if _PiconCache.mtime != m:
-        _PiconCache.files = set(f for f in os.listdir(PICON_DIR) if f.endswith(".png"))
-        _PiconCache.mtime = m
+        from Components.Renderer import Picon
+        found = list(getattr(Picon, "searchPaths", None) or getattr(getattr(Picon, "piconLocator", None), "searchPaths", None) or [])
+        if hasattr(Picon, "getPiconPath"):
+            chosen = Picon.getPiconPath("channelselection")
+    except ImportError:
+        pass
+    except Exception as e:  # an image that does it another way
+        log("logos: %r" % e)
+    near = [p for p in found if os.path.basename(os.path.normpath(p)) == "picon" and not p.startswith(("/media/net", "/media/autofs"))]
+    return list(dict.fromkeys(os.path.normpath(p) for p in ([chosen] if chosen else []) + [PICON_DIR] + near))
+
+
+def _picon_files() -> dict[str, str]:
+    """{file name: its folder}; of a name in several, the first."""
+    seen = []
+    for folder in _picon_dirs():
+        try:
+            seen.append((folder, os.stat(folder).st_mtime))
+        except OSError:
+            pass  # not there, or its disk was taken out
+    if _PiconCache.seen != seen:
+        files: dict[str, str] = {}
+        for folder, _ in reversed(seen):
+            try:
+                files.update((f, folder) for f in os.listdir(folder) if f.endswith(".png"))
+            except OSError:
+                pass
+        _PiconCache.seen, _PiconCache.files = seen, files
     return _PiconCache.files
 
 
@@ -95,7 +122,7 @@ def _snp(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", n)
 
 
-def _picon(ref: str, name: str, files: set[str]) -> str | None:
+def _picon(ref: str, name: str, files: Container[str]) -> str | None:
     parts = ref.split(":")[:10]
     candidates = ["_".join(parts).upper()]
     if len(parts) > 2:
