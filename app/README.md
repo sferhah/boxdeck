@@ -164,6 +164,11 @@ of sound keeps the usual one (Al Jazeera English on the phone: MP2, not AC-3). F
 A decoder on the processor makes its pictures wider than they are (320 in 384, 720 in 768), and Flutter shows them whole, with a strip of rubbish at the side: its `SurfaceProducer` cuts nothing off, and the decoder
 doesn't say how wide they are. `Exo.kt` then moves to a `SurfaceTexture`, which Android cuts. Not for the chips: with Vulkan, Flutter copies each of its pictures and waits for it.
 
+For later (the user's decision, 2027-01-02), once there is a real Android television or box to try it on: **auto frame rate**. Channels here have 25 or 50 pictures a second and many boxes show 60, so moving
+text and football jerk a little. The app would ask the television for 50 Hz while it plays, and give back what it was when it is left. The screen can go black for a second or two at the change, so it has to be a
+setting that can be turned off (a new text in every language). Asking on the player's surface does nothing, since Flutter draws the picture: it has to be asked of the window (`preferredDisplayModeId`), which
+would serve all three players. First look at a news ticker there: if it is smooth, this isn't needed.
+
 The teeth are only in Original: the other qualities are converted by the receiver, and showed none in what was tried.
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,
 then `--server=127.0.0.1` (that is how every kind of failure can be seen, without disturbing the TV).
