@@ -32,6 +32,7 @@ class Server {
 
   /// What /api/session says.
   Map<String, Object?> session = {'logged_in': false, 'login_needed': false, 'api_version': 2, 'capabilities': ['epg', 'log', 'logos', 'transcoding']};
+  List<Map<String, Object?>> qualities = [{'id': 'hd', 'label': 'HD 720p'}];
   final asked = <String>[];
   bool empty = false; // no list at all
   bool broken = false; // an error instead of the channels
@@ -49,7 +50,7 @@ class Server {
       }
       final json = switch (r.uri.path) {
         '/api/session' => session,
-        '/api/watch/qualities' => {'qualities': [{'id': 'hd', 'label': 'HD 720p'}], 'original': true},
+        '/api/watch/qualities' => {'qualities': qualities, 'original': true},
         '/api/watch/lists' => {'lists': [if (!empty) {'id': 'a.tv', 'name': '★★|| News ||★★', 'channels': 2, 'icon': 'satellite'}]},
         '/api/watch/channels' => {
             'items': [
@@ -424,6 +425,15 @@ void main() {
       expect(asked, ['hd', 'raw']);
       expect(watch.settings.getString('quality'), 'raw');
     });
+
+    for (final (ids, starts) in const [(['fhd', 'hd', 'low'], 'fhd'), (['hd', 'low'], 'hd'), (<String>[], 'raw')]) {
+      test('until somebody chooses, a server with $ids is watched in $starts', () async {
+        box.qualities = [for (final id in ids) {'id': id, 'label': id}];
+        await watch.start();
+        expect((watch.quality, watch.usedQuality), (starts, starts));
+        expect(watch.settings.getString('quality'), null);
+      });
+    }
 
     test('a channel is opened where the server says, with the qualities it has', () async {
       final asked = <String>[];

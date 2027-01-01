@@ -111,7 +111,7 @@ class WatchController extends ChangeNotifier {
   late double volume = settings.getDouble('volume') ?? 1;
   late bool muted = settings.getBool('muted') ?? false;
   late bool showLog = settings.getBool('log') ?? false;
-  late String quality = settings.getString(_own('quality')) ?? 'hd';
+  late String quality = settings.getString(_own('quality')) ?? 'fhd';
 
   int _play = 0, _failures = 0, _drops = 0, _stuck = 0, _refused = -1;
   String? _said; // with the refusal
@@ -171,7 +171,7 @@ class WatchController extends ChangeNotifier {
       qualities = q;
       lists = b;
       trouble = null;
-      if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = q.first.id;
+      if (q.isNotEmpty && !q.any((x) => x.id == quality)) quality = _best(q);
       final saved = settings.getString(_own('list'));
       if (b.isNotEmpty) {
         await openList(lists.any((x) => x.id == saved) ? saved! : b.first.id);
@@ -207,10 +207,14 @@ class WatchController extends ChangeNotifier {
 
   bool get choosesQuality => choices.length > 1;
 
-  /// The one it is watched in: the first of its own, if it hasn't the one that was chosen. Empty if it has none.
+  /// Until somebody chooses: the best that the server converts to (they come best first), and the broadcast as it is only if there is nothing else.
+  /// That one is far heavier, and not every device decodes it. Empty if there is none.
+  static String _best(List<Quality> of) => (of.where((q) => q.id != Quality.original.id).firstOrNull ?? of.firstOrNull)?.id ?? '';
+
+  /// The one it is watched in: the best of its own, if it hasn't the one that was chosen. Empty if it has none.
   String get usedQuality {
     final own = choices;
-    return own.any((q) => q.id == quality) ? quality : own.firstOrNull?.id ?? '';
+    return own.any((q) => q.id == quality) ? quality : _best(own);
   }
 
   Iterable<Channel> get playable => entries.whereType<Channel>().where((c) => c.available);

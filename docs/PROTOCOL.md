@@ -130,7 +130,7 @@ The app asks again every 2 minutes, for what is on now.
 {"qualities": [{"id": "hd", "label": "HD 720p"}], "original": true}
 ```
 
-What `/stream` can convert to, the best first. `original`: whether the broadcast may be asked for as it is, `raw`, which isn't in the
+What `/stream` can convert to, the best first: the app starts with that one, until the person chooses. `original`: whether the broadcast may be asked for as it is, `raw`, which isn't in the
 list. A server that converts nothing answers `{"qualities": [], "original": true}`.
 
 ## Watching
