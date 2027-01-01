@@ -1,6 +1,8 @@
 {
  "name": "Русский",
  "texts": {
+  "10 seconds back": "Назад на 10 секунд",
+  "10 seconds forward": "Вперёд на 10 секунд",
   "192.168.1.20, or https://… from outside": "192.168.1.20 или https://… извне",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Пользователь может только смотреть и видит то, что для него выбрано. Без пользователя показывается всё.",
   "Add a server": "Добавить сервер",
@@ -50,8 +52,12 @@
   "Original": "Оригинал",
   "Outside the home network, the address must start with https://": "Вне домашней сети адрес должен начинаться с https://",
   "Password": "Пароль",
+  "Pause (Space)": "Пауза (пробел)",
+  "Play (Space)": "Воспроизвести (пробел)",
+  "Play again": "Воспроизвести снова",
   "Playback error: {0}": "Ошибка воспроизведения: {0}",
   "Press Back again to leave": "Нажмите «Назад» ещё раз, чтобы выйти",
+  "Press OK to play again": "Нажмите OK, чтобы воспроизвести снова",
   "Press OK to try again": "Нажмите OK, чтобы повторить",
   "Previous channel (Page Up)": "Предыдущий канал (Page Up)",
   "Privacy": "Конфиденциальность",

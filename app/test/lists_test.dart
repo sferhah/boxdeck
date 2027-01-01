@@ -14,7 +14,7 @@ class _NoEngine extends PlayerEngine {
   @override
   set volume(double value) {}
   @override
-  Future<void> open(String url) async {}
+  Future<void> open(String url, {int from = 0}) async {}
   @override
   Future<void> stop() async {}
   @override

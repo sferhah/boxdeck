@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -31,7 +33,7 @@ class MediaKitEngine extends PlayerEngine {
   }
 
   @override
-  Future<void> open(String url) async {
+  Future<void> open(String url, {int from = 0}) async {
     _position = 0;
     _open = true;
     final native = _player.platform;
@@ -39,7 +41,7 @@ class MediaKitEngine extends PlayerEngine {
       await native.setProperty('demuxer-lavf-analyzeduration', '1');
       await native.setProperty('demuxer-lavf-probesize', '1000000');
     }
-    await _player.open(Media(url));
+    await _player.open(Media(url, start: from > 0 ? Duration(milliseconds: from) : null));
   }
 
   @override
@@ -52,6 +54,15 @@ class MediaKitEngine extends PlayerEngine {
 
   @override
   int get position => _position;
+
+  @override
+  int get length => _open ? _player.state.duration.inMilliseconds : 0;
+
+  @override
+  Future<void> seek(int ms) => _player.seek(Duration(milliseconds: ms));
+
+  @override
+  set held(bool on) => unawaited(on ? _player.pause() : _player.play());
 
   @override
   int get ahead => _open ? _player.state.buffer.inMilliseconds - _position : 0;

@@ -1,6 +1,8 @@
 {
  "name": "Ελληνικά",
  "texts": {
+  "10 seconds back": "10 δευτερόλεπτα πίσω",
+  "10 seconds forward": "10 δευτερόλεπτα μπροστά",
   "192.168.1.20, or https://… from outside": "192.168.1.20 ή, από έξω, https://…",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Ένας χρήστης μπορεί μόνο να παρακολουθεί, και βλέπει ό,τι έχει επιλεγεί για αυτόν. Χωρίς χρήστη, εμφανίζονται όλα.",
   "Add a server": "Προσθήκη διακομιστή",
@@ -50,8 +52,12 @@
   "Original": "Αρχική",
   "Outside the home network, the address must start with https://": "Έξω από το οικιακό δίκτυο, η διεύθυνση πρέπει να αρχίζει με https://",
   "Password": "Κωδικός πρόσβασης",
+  "Pause (Space)": "Παύση (διάστημα)",
+  "Play (Space)": "Αναπαραγωγή (διάστημα)",
+  "Play again": "Αναπαραγωγή ξανά",
   "Playback error: {0}": "Σφάλμα αναπαραγωγής: {0}",
   "Press Back again to leave": "Πατήστε ξανά Πίσω για έξοδο",
+  "Press OK to play again": "Πατήστε OK για αναπαραγωγή ξανά",
   "Press OK to try again": "Πατήστε OK για νέα προσπάθεια",
   "Previous channel (Page Up)": "Προηγούμενο κανάλι (Page Up)",
   "Privacy": "Απόρρητο",

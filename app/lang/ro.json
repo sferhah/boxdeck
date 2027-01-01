@@ -1,6 +1,8 @@
 {
  "name": "Română",
  "texts": {
+  "10 seconds back": "Înapoi 10 secunde",
+  "10 seconds forward": "Înainte 10 secunde",
   "192.168.1.20, or https://… from outside": "192.168.1.20 sau https://… din afară",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Un utilizator poate doar să urmărească și vede ce s-a ales pentru el. Fără utilizator, se afișează totul.",
   "Add a server": "Adăugați un server",
@@ -50,8 +52,12 @@
   "Original": "Original",
   "Outside the home network, the address must start with https://": "În afara rețelei de acasă, adresa trebuie să înceapă cu https://",
   "Password": "Parolă",
+  "Pause (Space)": "Pauză (Spațiu)",
+  "Play (Space)": "Redare (Spațiu)",
+  "Play again": "Redă din nou",
   "Playback error: {0}": "Eroare de redare: {0}",
   "Press Back again to leave": "Apăsați din nou Înapoi pentru a ieși",
+  "Press OK to play again": "Apăsați OK pentru a reda din nou",
   "Press OK to try again": "Apăsați OK pentru a încerca din nou",
   "Previous channel (Page Up)": "Canalul anterior (Page Up)",
   "Privacy": "Confidențialitate",

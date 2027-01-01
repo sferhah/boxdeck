@@ -59,6 +59,18 @@ class StreamRelay {
   String _main = '';
   final Set<void Function()> _open = {};
 
+  /// The server says that it has an end: a file's size, or a playlist that is whole. The player alone can't tell: it gives a live
+  /// channel a length too, a few seconds, from what it has received.
+  bool hasEnd = false;
+
+  /// Of what has an end: whether its server lets the player go to another place in it.
+  bool seekable = false;
+
+  /// The last connection for the stream itself brought all it had announced: the player has the end of the file.
+  bool get whole => _announced > 0 && _last?.bytes == _announced;
+  _Watched? _last;
+  int _announced = 0;
+
   /// Also after the background, in place of the one before: iPhones and Apple TV may close what a sleeping app listens on, without a word.
   Future<void> start() => ready = _listen();
 
@@ -73,6 +85,8 @@ class StreamRelay {
   /// A new play of [path] (on the server): what the one before still had open is closed. The player's address for it.
   String play(int play, String path) {
     stop();
+    seekable = hasEnd = false;
+    _last = null;
     _play = play;
     final address = Uri.parse('http://127.0.0.1:${_server!.port}/$_secret/$play/$path');
     _main = _asked(address); // as the player will ask for it, however the server wrote it
@@ -104,6 +118,7 @@ class StreamRelay {
     if (request.method != 'GET' || play == null || play != _play) return _end(answer, HttpStatus.notFound);
     final path = _asked(request.uri);
     final isMain = path == _main;
+    if (isMain) _last = null;
     HttpClientRequest? upstream;
     trace('relay $play: asked $path');
     void abort() => upstream?.abort();
@@ -120,14 +135,18 @@ class StreamRelay {
       trace('relay $play: ${got.statusCode} ${got.headers.value(HttpHeaders.contentTypeHeader)}');
       if (got.statusCode >= 400) {
         final said = await _said(got);
-        if (isMain && play == _play) onRefused?.call(play, got.statusCode, said);
+        // a place after the end of a file is no reason to stop: the player asks there to learn its size
+        if (isMain && play == _play && got.statusCode != HttpStatus.requestedRangeNotSatisfiable) onRefused?.call(play, got.statusCode, said);
         return await _end(answer, got.statusCode);
       }
       final type = got.headers.value(HttpHeaders.contentTypeHeader) ?? 'application/octet-stream';
       answer.statusCode = got.statusCode;
       answer.headers.set(HttpHeaders.contentTypeHeader, type);
       if (type.toLowerCase().contains('mpegurl')) {
-        answer.write(oneQuality(await got.transform(const Utf8Decoder(allowMalformed: true)).join()));
+        if (isMain && play == _play) seekable = true; // one piece or another: never a place inside one
+        final text = await got.transform(const Utf8Decoder(allowMalformed: true)).join();
+        if (play == _play && text.contains('#EXT-X-ENDLIST')) hasEnd = true; // the list of pieces, often behind a list of qualities
+        answer.write(oneQuality(text));
         await answer.close();
         return;
       }
@@ -135,10 +154,18 @@ class StreamRelay {
         final v = got.headers.value(h);
         if (v != null) answer.headers.set(h, v);
       }
+      if (isMain && play == _play) {
+        hasEnd = got.contentLength > 0;
+        seekable = got.statusCode == HttpStatus.partialContent || (got.headers.value(HttpHeaders.acceptRangesHeader) ?? '').toLowerCase().contains('bytes');
+      }
       answer.contentLength = got.contentLength;
       answer.bufferOutput = false;
       final live = _Watched(got, silence);
       _open.add(live.end);
+      if (isMain && play == _play) {
+        _last = live;
+        _announced = got.contentLength;
+      }
       try {
         await answer.addStream(live.stream);
       } finally {

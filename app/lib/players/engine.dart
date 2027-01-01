@@ -35,7 +35,20 @@ abstract class PlayerEngine {
   /// How the player is doing, for the log.
   String get state => 'at $position ms';
 
-  Future<void> open(String url);
+  /// Whether what plays has an end. Then [onEnded] is called once it is played to there; else as soon as nothing more comes.
+  bool Function() hasEnd = () => false;
+
+  /// How long the whole of it is, in milliseconds; 0: not known. Of a live channel it means nothing: see [hasEnd].
+  int get length => 0;
+
+  /// Goes to a place of what has an end; done once it is there.
+  Future<void> seek(int ms) async {}
+
+  /// Waits where it is, or goes on. Only for what has an end.
+  set held(bool on) {}
+
+  /// [from]: where to start, in milliseconds, in what has an end.
+  Future<void> open(String url, {int from = 0});
   Future<void> stop();
 
   /// From 0 to 1.

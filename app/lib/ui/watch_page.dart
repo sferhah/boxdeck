@@ -13,6 +13,7 @@ import 'number.dart';
 import 'press_back_again.dart';
 import 'stage.dart';
 import 'theme.dart';
+import 'track.dart';
 import 'window.dart';
 
 class WatchPage extends StatefulWidget {
@@ -25,7 +26,7 @@ class WatchPage extends StatefulWidget {
   State<WatchPage> createState() => _WatchPageState();
 }
 
-class _WatchPageState extends State<WatchPage> {
+class _WatchPageState extends State<WatchPage> with TrackKeys {
   final _search = FocusNode(), _stage = GlobalKey(), _page = GlobalKey<ScaffoldState>();
   final _channels = GlobalKey<ChannelsPanelState>();
   bool _full = false, _lists = false;
@@ -41,6 +42,7 @@ class _WatchPageState extends State<WatchPage> {
   bool get _bare => touch ? _full : !_over;
   String _title = '';
 
+  @override
   WatchController get watch => widget.watch;
 
   @override
@@ -68,6 +70,7 @@ class _WatchPageState extends State<WatchPage> {
   }
 
   void _changed() {
+    if (!watch.isTrack) leaveBar(); // another channel
     final name = watch.current?.title, title = name == null ? 'BoxDeck TV' : '$name — BoxDeck TV';
     if (title != _title) AppWindow.setTitle(_title = title);
     AppWindow.setAwake(const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(watch.phase));
@@ -82,6 +85,7 @@ class _WatchPageState extends State<WatchPage> {
   /// [find]: for the search, else the arrows start from the channel being watched.
   void _setOver(bool on, {bool find = false}) {
     if (on == _over) return;
+    leaveBar();
     if (!on) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _over = on);
     if (on && !find) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _channels.currentState?.focusPlaying() : null);
@@ -99,10 +103,12 @@ class _WatchPageState extends State<WatchPage> {
   void _escape() {
     if (_search.hasFocus) return _search.unfocus();
     if (touch) return _full ? unawaited(_setFull(false)) : null;
+    if (barSelected) return leaveBar();
     if (_over && watch.current != null) return _setOver(false);
     _full ? unawaited(_setFull(false)) : _setOver(true);
   }
 
+  static final _arrows = {LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown};
   static final _enter = {LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter};
 
   bool _numberKey(KeyEvent e) =>
@@ -110,6 +116,8 @@ class _WatchPageState extends State<WatchPage> {
 
   /// A channel's number, Enter to go there at once, Esc to forget it. Before the lists get the key: Enter would choose there.
   KeyEventResult _number(KeyEvent e) {
+    // over the picture these are the page's alone: [_key] has done what they do, and a button or the volume would take them too
+    if (_bare && !touch && e is! KeyUpEvent && (_arrows.contains(e.logicalKey) || barSelected && _enter.contains(e.logicalKey) || watch.isTrack && e.logicalKey == LogicalKeyboardKey.space)) return KeyEventResult.handled;
     if (e is KeyUpEvent || !_numberKey(e)) return KeyEventResult.ignored;
     if (e is KeyRepeatEvent) return KeyEventResult.handled;
     final digit = digitOf(e);
@@ -124,11 +132,26 @@ class _WatchPageState extends State<WatchPage> {
   }
 
   /// The keys that work everywhere but in the search. Arrows and Enter move in the lists; where there are
-  /// none, up and down change the channel, left and Enter bring them.
+  /// none, up and down change the channel, left and Enter bring them, and right says what is on. Once it has selected a track's bar: see [TrackKeys].
   bool _key(KeyEvent e) {
     if (e is KeyUpEvent || _numberKey(e)) return false; // a number's: comes to _number next
     final key = e.logicalKey, typing = _search.hasFocus;
     if (key == LogicalKeyboardKey.escape) return e is KeyRepeatEvent ? true : _did(_escape);
+    if (_bare && !touch && barSelected) {
+      if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) return _did(() => skipOnBar(key, again: e is KeyRepeatEvent));
+      if (_enter.contains(key)) {
+        if (e is! KeyRepeatEvent) pauseOrGoOn();
+        return _did(selectBar);
+      }
+    }
+    if (_bare && !touch && key == (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
+      if (e is KeyRepeatEvent) return true;
+      if (watch.isTrack) selectBar();
+      return _did(watch.showInfo);
+    }
+    if (_bare && !touch && watch.isTrack && key == LogicalKeyboardKey.space) {
+      return e is KeyRepeatEvent ? true : _did(pauseOrGoOn);
+    }
     if (!touch && _bare && (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft) || _enter.contains(key))) {
       return e is KeyRepeatEvent ? true : _did(() => _setOver(true));
     }
@@ -213,6 +236,7 @@ class _WatchPageState extends State<WatchPage> {
           onFull: () => _setFull(!_full),
           over: over,
           onLists: () => _setOver(!_over),
+          selected: barSelected,
           choice: watch.current != null && watch.choosesQuality ? _Qualities(watch) : null),
       if (watch.showLog)
         PositionedDirectional(top: WindowBar.height, end: 20, width: min(640, width - over - 40), child: LogPanel(watch)),

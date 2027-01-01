@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,12 +15,15 @@ import 'players/engine.dart';
 import 'relay.dart';
 import 'trace.dart';
 
-enum Phase { idle, tuning, playing, reconnecting, failed, paused }
+/// [ended]: only what has an end.
+enum Phase { idle, tuning, playing, reconnecting, failed, paused, ended }
 
 class WatchController extends ChangeNotifier {
-  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5), this.unanswered = const Duration(seconds: 5)})
+  WatchController(this.api, this.engine, this.settings, {this.place = '', this.retry = const Duration(seconds: 3), this.stuck = const Duration(seconds: 5), this.frozen = const Duration(seconds: 5), this.unanswered = const Duration(seconds: 5), this.kept = const Duration(seconds: 30)})
       : relay = StreamRelay(api) {
-    engine.onEnded = _ended;
+    engine
+      ..onEnded = _ended
+      ..hasEnd = () => relay.hasEnd;
     relay.onRefused = (play, status, said) {
       if (play != _play) return;
       if (status == 401) return _shutOut('it asks for the password');
@@ -48,6 +52,10 @@ class WatchController extends ChangeNotifier {
 
   /// Between two tries of the lists, or of a list's channels, that didn't come.
   final Duration unanswered;
+
+  /// How long a paused recording or song keeps its connection, to go on at once; some providers allow one only. Its place is kept after it.
+  final Duration kept;
+  final Stopwatch _sinceHeld = Stopwatch();
 
   /// The picture stopped for this long: the connection is made again.
   static const stalled = Duration(seconds: 6);
@@ -105,6 +113,30 @@ class WatchController extends ChangeNotifier {
   int _lastPosition = 0;
   final Stopwatch _sinceMove = Stopwatch(), _sinceStart = Stopwatch(), _sinceState = Stopwatch()..start(), _sinceReady = Stopwatch();
   Timer? _tick, _again, _epg, _refresh, _zap, _pause, _listAgain;
+
+  /// How long the whole of what plays is, in milliseconds; 0: a live channel, which has no end. A recording or a song keeps its
+  /// place: when it is paused, when its connection is made again, in the background.
+  int length = 0;
+  bool get isTrack => length > 0;
+
+  /// Its server lets the player go to another place in it.
+  bool canSeek = false;
+
+  /// Where it is, in milliseconds. Apart from the rest, which doesn't change four times a second.
+  final ValueNotifier<int> at = ValueNotifier(0);
+
+  /// Goes up each time the person pauses it, changes its place or asks what is on: the screen says so for a moment.
+  int touched = 0;
+
+  /// One press of an arrow; held down, it goes faster and faster.
+  static const step = 10000;
+
+  /// Longer than this, it is a live stream whose server makes up a length (some web radios).
+  static const longest = 24 * 3600 * 1000;
+  static const _nearEnd = 3000;
+  Timer? _seek;
+  int _seeks = 0, _held = 0;
+  bool _seeking = false;
 
   /// The channel's number being typed, as on a television's remote; empty: none.
   String typed = '';
@@ -332,13 +364,22 @@ class WatchController extends ChangeNotifier {
     if (!listEquals(before, after)) unawaited(settings.setStringList(_own('favourites'), after));
   }
 
+  void _noTrack() {
+    length = 0;
+    canSeek = false;
+    at.value = 0;
+    _notSeeking();
+  }
+
   void play(Channel channel) {
     forgetNumber();
+    if (isTrack && phase == Phase.paused && channel.ref == current?.ref) return tryAgain();
     _tune(channel);
   }
 
   void _tune(Channel channel) {
     current = channel;
+    _noTrack();
     _from = list != favourites ? list : _favourites.where((f) => f.channel.ref == channel.ref).firstOrNull?.from ?? _from;
     trace('play ${channel.name}, ${usedQuality.isEmpty ? 'as it is' : usedQuality}');
     now = channel.now;
@@ -359,6 +400,7 @@ class WatchController extends ChangeNotifier {
     final at = all.indexWhere((c) => c.ref == current?.ref);
     final to = all[at < 0 ? 0 : (at + step) % all.length];
     current = to;
+    _noTrack();
     now = to.now;
     next = null;
     reason = null;
@@ -422,7 +464,7 @@ class WatchController extends ChangeNotifier {
 
   /// The channel being watched isn't started again, unless it failed or is paused.
   void _go(Channel channel) {
-    if (channel.ref != current?.ref || const [Phase.failed, Phase.idle, Phase.paused].contains(phase)) play(channel);
+    if (channel.ref != current?.ref || const [Phase.failed, Phase.idle, Phase.paused, Phase.ended].contains(phase)) play(channel);
   }
 
   void setQuality(String id) {
@@ -430,7 +472,10 @@ class WatchController extends ChangeNotifier {
     quality = id;
     unawaited(settings.setString(_own('quality'), id));
     final c = current;
-    if (c != null && choices.isNotEmpty) return play(c);
+    if (c != null && choices.isNotEmpty) {
+      if (!isTrack || phase == Phase.ended) return play(c);
+      phase == Phase.paused ? _stopStream() : unawaited(_open()); // it goes on in the other quality
+    }
     _changed();
   }
 
@@ -463,7 +508,7 @@ class WatchController extends ChangeNotifier {
     if (_away || _closed) return;
     trace('in the background');
     _away = true;
-    _wanted = current != null && phase != Phase.failed && phase != Phase.paused;
+    _wanted = current != null && !const [Phase.failed, Phase.paused, Phase.ended].contains(phase);
     _stopStream();
   }
 
@@ -478,11 +523,16 @@ class WatchController extends ChangeNotifier {
     unawaited(_loadEpg());
   }
 
-  /// Live: nothing is kept meanwhile, so the server's tuner is free, and [tryAgain] plays what is on by then.
+  /// Live: nothing is kept meanwhile, so the server's tuner is free, and [tryAgain] plays what is on by then. What has an end
+  /// goes on from there.
   void hold() {
     if (current == null || !const [Phase.tuning, Phase.playing, Phase.reconnecting].contains(phase)) return;
-    trace('paused');
-    _stopStream();
+    trace(isTrack ? 'paused at ${at.value} ms' : 'paused');
+    isTrack && phase == Phase.playing ? engine.held = true : _stopStream();
+    _sinceHeld
+      ..reset()
+      ..start();
+    touched++;
     phase = Phase.paused;
     reason = null;
     _changed();
@@ -490,7 +540,63 @@ class WatchController extends ChangeNotifier {
 
   void tryAgain() {
     final c = current;
-    if (c != null) play(c);
+    if (c == null) return;
+    if (!isTrack || phase == Phase.ended) return play(c);
+    touched++;
+    if (phase != Phase.paused || !_sinceStart.isRunning) {
+      _failures = _drops = _stuck = 0;
+      return unawaited(_open());
+    }
+    engine.held = false;
+    phase = Phase.playing;
+    _sinceMove
+      ..reset()
+      ..start();
+    _sincePicture.reset();
+    _changed();
+  }
+
+  /// The person asks what is on.
+  void showInfo() {
+    touched++;
+    _changed();
+  }
+
+  /// A few seconds back (-1) or forward (1); [again]: the key is held down.
+  void skip(int way, {bool again = false}) {
+    _held = again ? _held + 1 : 0;
+    seek(at.value + way * step * (_held < 8 ? 1 : _held < 20 ? 3 : 6));
+  }
+
+  /// To another place. Asked several times quickly, the player only goes to the last one.
+  void seek(int ms) {
+    if (!isTrack || !canSeek || phase == Phase.ended) return;
+    at.value = ms.clamp(0, max(0, length - 1000));
+    touched++;
+    _changed();
+    if (!_sinceStart.isRunning) return; // it starts there
+    _seeking = true;
+    final seek = ++_seeks;
+    _seek?.cancel();
+    _seek = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        await engine.seek(at.value).timeout(stalled);
+      } on Object catch (e) {
+        trace('no answer to a change of place: $e');
+      }
+      if (seek != _seeks || _closed) return;
+      _seeking = false;
+      _lastPosition = engine.position;
+      for (final t in [_sinceMove, _sincePicture]) {
+        t.reset();
+      }
+    });
+  }
+
+  void _notSeeking() {
+    _seeks++;
+    _seek?.cancel();
+    _seeking = false;
   }
 
   Future<void> _loadEpg() async {
@@ -514,6 +620,7 @@ class WatchController extends ChangeNotifier {
     _again?.cancel();
     _zap?.cancel();
     _sinceStart.stop();
+    _notSeeking();
     relay.stop();
     unawaited(engine.stop());
   }
@@ -542,7 +649,8 @@ class WatchController extends ChangeNotifier {
       final path = await api.streamPath(channel, usedQuality);
       await relay.ready;
       if (play != _play) return;
-      await engine.open(relay.play(play, path));
+      if (!canSeek) at.value = 0;
+      await engine.open(relay.play(play, path), from: at.value);
     } on ApiError catch (e) {
       if (play != _play) return;
       if (e.needsPerson) return _shutOut(e.message);
@@ -562,7 +670,16 @@ class WatchController extends ChangeNotifier {
     onShutOut?.call();
   }
 
-  void _ended() => _lost(_why());
+  /// What has an end and reached it is over; anything else broke off.
+  void _ended() {
+    final over = isTrack && phase != Phase.paused && (at.value >= length - _nearEnd || phase == Phase.playing && relay.whole);
+    if (!over) return _lost(_why());
+    trace('ended at ${at.value} ms of $length');
+    _stopStream();
+    at.value = length;
+    phase = Phase.ended;
+    _changed();
+  }
 
   void _watch() {
     if (!_sinceStart.isRunning) return;
@@ -570,6 +687,12 @@ class WatchController extends ChangeNotifier {
       _sinceState.reset();
       trace('${phase.name}: ${engine.state}');
     }
+    if (phase == Phase.paused) {
+      if (_sinceHeld.elapsed < kept) return;
+      trace('paused for ${kept.inSeconds} s: its connection is closed');
+      return _stopStream();
+    }
+    if (_seeking) return;
     final at = engine.position, ready = engine.ahead >= enough;
     if (!ready || at != _lastPosition) _sinceReady.reset();
     ready ? _sinceReady.start() : _sinceReady.stop();
@@ -579,7 +702,14 @@ class WatchController extends ChangeNotifier {
       _sinceMove
         ..reset()
         ..start();
+      if (isTrack && moved) this.at.value = at;
       if (moved && phase != Phase.playing) {
+        if (engine.length case final all when relay.hasEnd && all > 0 && all < longest) {
+          length = all;
+          canSeek = relay.seekable;
+          this.at.value = at;
+          trace('it has an end: $all ms, ${canSeek ? 'any place' : 'no other place'} can be asked for');
+        }
         phase = Phase.playing;
         trace('playing after ${_sinceStart.elapsedMilliseconds} ms');
         _hasPlayed = true;
@@ -588,7 +718,7 @@ class WatchController extends ChangeNotifier {
         _changed();
       }
     } else if (phase == Phase.playing ? _sinceMove.elapsed > stalled : _sinceStart.elapsed > tooSlow) {
-      _lost(phase != Phase.playing && ready ? _notStarting : _why());
+      phase == Phase.playing ? _ended() : _lost(ready ? _notStarting : _why());
     } else if (phase != Phase.playing && _stuck < tries - 1 && _sinceReady.elapsed > stuck) {
       _stuck++;
       _lost(_notStarting, soon: true);
@@ -611,6 +741,7 @@ class WatchController extends ChangeNotifier {
     if (!_sinceStart.isRunning) return;
     trace('lost: ${why ?? 'the picture'}; ${engine.state}');
     _stopStream();
+    if (phase == Phase.paused) return; // its server didn't wait: it goes on from there all the same
     final play = _play;
     reason = why;
     Duration wait;
@@ -647,7 +778,7 @@ class WatchController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    for (final t in [_tick, _again, _epg, _refresh, _zap, _pause, _listAgain]) {
+    for (final t in [_tick, _again, _epg, _refresh, _zap, _pause, _listAgain, _seek]) {
       t?.cancel();
     }
     relay.stop();

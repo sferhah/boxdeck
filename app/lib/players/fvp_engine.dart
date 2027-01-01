@@ -74,11 +74,16 @@ class FvpEngine extends PlayerEngine {
     return _processorNext = true;
   }
 
-  bool _hasPictures = false;
+  bool _hasPictures = false, _held = false;
+  int _length = 0;
+
+  /// The place asked for, and not the nearest whole picture as the library does otherwise: where there is none near, an MP4 ran to its end.
+  static const _exact = mdk.SeekFlag(mdk.SeekFlag.fromStart | mdk.SeekFlag.inCache);
 
   @override
-  Future<void> open(String url) async {
+  Future<void> open(String url, {int from = 0}) async {
     await stop();
+    _held = false;
     final p = mdk.Player();
     _player.value = p;
     bool current() => _player.value == p;
@@ -97,14 +102,18 @@ class FvpEngine extends PlayerEngine {
     p.setBufferRange(min: 500, max: 8000);
     p.onMediaStatus.listen((s) {
       trace('fvp ${p.hashCode}: ${s.newValue}');
-      if (current() && (s.newValue.test(mdk.MediaStatus.end) || s.newValue.test(mdk.MediaStatus.invalid))) onEnded?.call();
+      if (!current()) return;
+      // "end" is when all is read: of what has a length, seconds are still to be played
+      final read = s.newValue.test(mdk.MediaStatus.end) && !hasEnd();
+      if (read || s.newValue.test(mdk.MediaStatus.invalid)) onEnded?.call();
     });
     p.media = url;
     trace('fvp ${p.hashCode}: prepare');
-    final result = await p.prepare();
+    final result = await p.prepare(position: from, flags: _exact);
     trace('fvp ${p.hashCode}: prepared, $result');
     if (!current()) return;
     if (result < 0) return onEnded?.call();
+    _length = p.mediaInfo.duration;
     if (!_byProcessor && _stuckOn.isNotEmpty) {
       final kind = _kind(p);
       if (kind == null || _stuckOn.contains(kind)) { // before it plays: the chip isn't stuck yet
@@ -113,13 +122,14 @@ class FvpEngine extends PlayerEngine {
         p.videoDecoders = _processor;
       }
     }
-    // once its first picture is ready the library pauses, now and then after being told to play: nobody pauses here
+    // once its first picture is ready the library pauses, now and then after being told to play: nobody asked for it, unless [held]
     p.onStateChanged.listen((s) {
-      if (!current() || s.newValue != mdk.PlaybackState.paused) return;
+      if (current() && hasEnd() && s.newValue == mdk.PlaybackState.stopped) return onEnded?.call(); // played to its end
+      if (!current() || _held || s.newValue != mdk.PlaybackState.paused) return;
       trace('fvp ${p.hashCode}: paused by itself, plays again');
       p.state = mdk.PlaybackState.playing;
     });
-    p.state = mdk.PlaybackState.playing;
+    if (!_held) p.state = mdk.PlaybackState.playing;
     unawaited(p.updateTexture());
     unawaited(p.textureSize.then((size) {
       trace('fvp ${p.hashCode}: picture ${size?.width}x${size?.height}');
@@ -136,6 +146,7 @@ class FvpEngine extends PlayerEngine {
     final count = _count;
     _player.value = _count = null;
     _hasPictures = false;
+    _length = 0;
     picture.value = null;
     if (!_stopsElsewhere) {
       p.state = mdk.PlaybackState.stopped;
@@ -172,6 +183,23 @@ class FvpEngine extends PlayerEngine {
 
   @override
   int get position => _player.value?.position ?? 0;
+
+  @override
+  int get length => _length;
+
+  @override
+  Future<void> seek(int ms) async {
+    final p = _player.value;
+    if (p == null) return;
+    final got = await p.seek(position: ms, flags: _exact);
+    trace('fvp ${p.hashCode}: asked for $ms ms, at $got');
+  }
+
+  @override
+  set held(bool on) {
+    _held = on;
+    _player.value?.state = on ? mdk.PlaybackState.paused : mdk.PlaybackState.playing;
+  }
 
   @override
   int get ahead => _player.value?.buffered() ?? 0;

@@ -239,8 +239,31 @@ class Server(Shape, unittest.TestCase):
                 if c["kind"] is None:
                     self.assertEqual(json.loads(self.get(address + "?kind=1")[1]), {"kind": "hls"})
                     self.assertTrue(self.get(address + ".m3u8")[1].startswith(b"#EXTM3U"))
+                elif c["kind"] == "file":
+                    self.assertEqual(self.get(address, most=4)[1], b"RIFF")
                 else:
                     self.assertEqual(self.get(address + ("&q=raw" if c["qualities"] else ""), most=188)[1][:1], b"\x47", address)
+
+    def test_what_has_an_end(self):
+        """A list of pieces that says it is whole; a file, from any place in it."""
+        self.start()
+        text = self.get("iptv/hlsend.m3u8")[1].decode()
+        pieces = re.findall(r"^[^#\n]+$", text, re.M)
+        self.assertEqual((len(pieces), text.splitlines()[-1]), (30, "#EXT-X-ENDLIST"))
+        self.assertEqual(self.get("iptv/" + pieces[-1])[1], testserver.second_of(23, 58) + testserver.second_of(23, 59))
+        self.assertEqual(self.get("iptv/hlsend-30.ts")[0], 404)
+        whole = testserver.sound()
+        for asked, code, want in ((None, 200, whole), ("bytes=0-", 206, whole), ("bytes=400000-", 206, whole[400000:]), ("bytes=10-19", 206, whole[10:20]), ("bytes=900000-", 416, b"")):
+            c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
+            self.addCleanup(c.close)
+            c.request("GET", "/iptv/file1", headers={"Range": asked} if asked else {})
+            with c.getresponse() as r:
+                self.assertEqual((r.status, r.read() == want), (code, True), asked)
+                self.assertEqual(r.getheader("Content-Length"), str(len(want)), asked)
+                if code == 206:
+                    self.assertRegex(r.getheader("Content-Range"), r"^bytes \d+-\d+/%d$" % len(whole))
+                if code == 200:
+                    self.assertEqual(r.getheader("Accept-Ranges"), "bytes")
 
     def test_hls_pieces_follow_each_other(self):
         self.start()

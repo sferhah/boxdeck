@@ -1,6 +1,8 @@
 {
  "name": "Nederlands",
  "texts": {
+  "10 seconds back": "10 seconden terug",
+  "10 seconds forward": "10 seconden vooruit",
   "192.168.1.20, or https://… from outside": "192.168.1.20, of https://… van buitenaf",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Een gebruiker kan alleen kijken en ziet wat voor hem is gekozen. Zonder gebruiker wordt alles getoond.",
   "Add a server": "Server toevoegen",
@@ -50,8 +52,12 @@
   "Original": "Origineel",
   "Outside the home network, the address must start with https://": "Buiten het thuisnetwerk moet het adres met https:// beginnen",
   "Password": "Wachtwoord",
+  "Pause (Space)": "Pauzeren (spatie)",
+  "Play (Space)": "Afspelen (spatie)",
+  "Play again": "Opnieuw afspelen",
   "Playback error: {0}": "Afspeelfout: {0}",
   "Press Back again to leave": "Druk nog eens op Terug om af te sluiten",
+  "Press OK to play again": "Druk op OK om opnieuw af te spelen",
   "Press OK to try again": "Druk op OK om het opnieuw te proberen",
   "Previous channel (Page Up)": "Vorige zender (Page Up)",
   "Privacy": "Privacy",

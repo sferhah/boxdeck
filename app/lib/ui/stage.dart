@@ -7,11 +7,12 @@ import '../watch.dart';
 import 'logo.dart';
 import 'number.dart';
 import 'theme.dart';
+import 'track.dart';
 import 'window.dart';
 
 /// The picture, what is happening to it, and its controls, which hide while nobody moves the mouse.
 class Stage extends StatefulWidget {
-  const Stage(this.watch, {super.key, required this.full, required this.onFull, this.over, this.onLists, this.choice});
+  const Stage(this.watch, {super.key, required this.full, required this.onFull, this.over, this.onLists, this.choice, this.selected = false});
   final WatchController watch;
   final bool full;
   final VoidCallback onFull;
@@ -21,6 +22,9 @@ class Stage extends StatefulWidget {
 
   /// Shows those lists, or puts them away: a click on the picture does it too.
   final VoidCallback? onLists;
+
+  /// The arrows are the time bar's: the controls stay meanwhile.
+  final bool selected;
 
   /// The choice of quality, among the controls.
   final Widget? choice;
@@ -37,8 +41,15 @@ class _StageState extends State<Stage> {
   Timer? _hide;
   String? _channel;
   bool _starred = false;
+  late int _touched;
 
   WatchController get watch => widget.watch;
+
+  @override
+  void initState() {
+    super.initState();
+    _touched = watch.touched;
+  }
 
   void _show([Duration time = const Duration(seconds: 3)]) {
     _hide?.cancel();
@@ -49,7 +60,7 @@ class _StageState extends State<Stage> {
   /// The mouse no longer moves: the controls go, but not from under it when it is on the window's buttons.
   void _rest() {
     if (!mounted) return;
-    if (_onTop) {
+    if (_onTop || widget.selected || watch.isTrack && watch.phase == Phase.paused) {
       _hide = Timer(const Duration(seconds: 2), _rest);
     } else {
       setState(() => _controls = false);
@@ -87,6 +98,14 @@ class _StageState extends State<Stage> {
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _show() : null);
     }
     _starred = starred;
+    if (old.selected && !widget.selected && watch.phase != Phase.paused) {
+      _hide?.cancel();
+      _controls = false;
+    }
+    if (_touched != watch.touched) { // paused, or at another place: with the keys too
+      _touched = watch.touched;
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _show() : null);
+    }
     _channel = watch.current?.ref;
   }
 
@@ -148,20 +167,29 @@ class _StageState extends State<Stage> {
         decoration: const BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
         child: LayoutBuilder(builder: (_, size) {
-          final buttons = Row(mainAxisSize: MainAxisSize.min, children: _buttons()), choice = widget.choice;
+          final choice = widget.choice;
+          final narrow = !widget.alone && size.maxWidth < 480; // a phone held upright: the bar has the whole width
+          final buttons = Row(mainAxisSize: MainAxisSize.min, children: _buttons());
+          Widget tracked(Widget row) => !watch.isTrack
+              ? row
+              : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [TrackBar(watch, buttons: !narrow, selected: widget.selected, onUsed: _show), row]);
           if (widget.alone && !touch && size.maxWidth < 900) { // beside the lists there is less room
-            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            return tracked(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               NowPlaying(watch, big: true),
               const SizedBox(height: 8),
               Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [?choice, buttons]),
-            ]);
+            ]));
           }
-          return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          return tracked(Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            if (narrow && watch.isTrack) TrackButtons(watch, small: true),
             if (widget.alone) Expanded(child: NowPlaying(watch, big: true)) else const Spacer(),
             const SizedBox(width: 16),
             if (choice != null) Padding(padding: const EdgeInsetsDirectional.only(end: 12), child: choice),
-            buttons,
-          ]);
+            if (narrow && watch.isTrack)
+              IconButtonTheme(data: const IconButtonThemeData(style: ButtonStyle(visualDensity: VisualDensity.compact)), child: buttons)
+            else
+              buttons,
+          ]));
         }),
       );
 
@@ -191,12 +219,14 @@ class _StageState extends State<Stage> {
                 thumbColor: Colors.white,
                 inactiveTrackColor: Color(0x4DFFFFFF),
               ),
-              child: Slider(
-                  value: watch.muted ? 0 : watch.volume,
-                  onChanged: (v) {
-                    _show();
-                    watch.setVolume(v);
-                  }),
+              child: ExcludeFocus( // clicked, it would keep the arrows from the lists
+                child: Slider(
+                    value: watch.muted ? 0 : watch.volume,
+                    onChanged: (v) {
+                      _show();
+                      watch.setVolume(v);
+                    }),
+              ),
             ),
           ),
           IconButton(
@@ -244,6 +274,8 @@ class StageStatus extends StatelessWidget {
       Phase.failed => _box(const Icon(Icons.signal_cellular_connected_no_internet_0_bar_rounded, size: 38, color: Look.bad), channel?.title ?? '', remote ? '$reason\n${tr('Press OK to try again')}' : reason,
           button: remote ? null : FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.refresh_rounded, size: 18), label: Text(tr('Try again')))),
       Phase.paused => _box(const Icon(Icons.pause_rounded, size: 40, color: Look.accent), channel?.title ?? '', null),
+      Phase.ended => _box(const Icon(Icons.replay_rounded, size: 40, color: Look.accent), channel?.title ?? '', remote ? tr('Press OK to play again') : null,
+          button: remote ? null : FilledButton.tonalIcon(onPressed: watch.tryAgain, icon: const Icon(Icons.replay_rounded, size: 18), label: Text(tr('Play again')))),
       Phase.playing => null,
     };
     if (body == null) {
@@ -337,7 +369,9 @@ class NowPlaying extends StatelessWidget {
             if (c.badge case final badge?) SourceBadge(badge, c.icon),
           ]),
           const SizedBox(height: 4),
-          if (now == null)
+          if (now == null && watch.isTrack)
+            const SizedBox() // its bar says more
+          else if (now == null)
             Text(tr('No programme information'), style: const TextStyle(fontSize: 13, color: Look.faint))
           else ...[
             Line(now.title, style: TextStyle(fontSize: big ? 16 : 14.5, color: const Color(0xFFD5DAE2))),

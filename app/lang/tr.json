@@ -1,6 +1,8 @@
 {
  "name": "Türkçe",
  "texts": {
+  "10 seconds back": "10 saniye geri",
+  "10 seconds forward": "10 saniye ileri",
   "192.168.1.20, or https://… from outside": "192.168.1.20 veya dışarıdan https://…",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Kullanıcı yalnızca izleyebilir ve kendisi için seçilenleri görür. Kullanıcı olmadan her şey gösterilir.",
   "Add a server": "Sunucu ekle",
@@ -50,8 +52,12 @@
   "Original": "Orijinal",
   "Outside the home network, the address must start with https://": "Ev ağının dışında adres https:// ile başlamalıdır",
   "Password": "Parola",
+  "Pause (Space)": "Duraklat (Boşluk)",
+  "Play (Space)": "Oynat (Boşluk)",
+  "Play again": "Yeniden oynat",
   "Playback error: {0}": "Oynatma hatası: {0}",
   "Press Back again to leave": "Çıkmak için Geri tuşuna tekrar basın",
+  "Press OK to play again": "Yeniden oynatmak için OK'a basın",
   "Press OK to try again": "Yeniden denemek için OK tuşuna basın",
   "Previous channel (Page Up)": "Önceki kanal (Page Up)",
   "Privacy": "Gizlilik",

@@ -142,6 +142,11 @@ never the address of somebody else's server: that can hold a login, and the app 
 - If its `kind` is `null`, the app asks first: `GET STREAM?kind=1` gives `{"kind": "hls"}`, `"ts"` or `"file"`. Then it opens
   `STREAM.m3u8`, `STREAM.ts` or `STREAM`: a player looks at how an address ends.
 
+**What has an end** (a recording, a song) is told from a live channel by its `Content-Length`, or by the end of its playlist: the app then shows where it is, and keeps the
+place when it is paused or its connection is cut. As `file`, give that length, and answer `Range: bytes=N-` with 206 and `Content-Range`
+(or say `Accept-Ranges: bytes`): without that, nobody can go to another place in it. As `hls`, the playlist has all the pieces and ends
+with `#EXT-X-ENDLIST`.
+
 In an HLS playlist, each address must be relative too (`ID-1.ts`), and lead to this server.
 
 ### `GET stream?ref=REF&q=QUALITY`

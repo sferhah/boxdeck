@@ -1,6 +1,8 @@
 {
  "name": "Čeština",
  "texts": {
+  "10 seconds back": "O 10 sekund zpět",
+  "10 seconds forward": "O 10 sekund vpřed",
   "192.168.1.20, or https://… from outside": "192.168.1.20 nebo https://… zvenčí",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Uživatel může jen sledovat a vidí to, co pro něj bylo vybráno. Bez uživatele se zobrazí vše.",
   "Add a server": "Přidat server",
@@ -50,8 +52,12 @@
   "Original": "Originál",
   "Outside the home network, the address must start with https://": "Mimo domácí síť musí adresa začínat https://",
   "Password": "Heslo",
+  "Pause (Space)": "Pozastavit (mezerník)",
+  "Play (Space)": "Přehrát (mezerník)",
+  "Play again": "Přehrát znovu",
   "Playback error: {0}": "Chyba přehrávání: {0}",
   "Press Back again to leave": "Dalším stisknutím Zpět aplikaci ukončíte",
+  "Press OK to play again": "Stisknutím OK přehrajete znovu",
   "Press OK to try again": "Stisknutím OK to zkusíte znovu",
   "Previous channel (Page Up)": "Předchozí kanál (Page Up)",
   "Privacy": "Ochrana soukromí",

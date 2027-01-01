@@ -87,9 +87,25 @@ class FakeEngine extends PlayerEngine {
   HttpClient? _client;
   int _position = 0;
 
+  /// Of what has an end; what it was asked: "from 0", "seek 5000", "held true".
   @override
-  Future<void> open(String url) async {
+  int length = 0;
+  final did = <String>[];
+
+  @override
+  Future<void> seek(int ms) async {
+    did.add('seek $ms');
+    _position = ms;
+  }
+
+  @override
+  set held(bool on) => did.add('held $on');
+
+  @override
+  Future<void> open(String url, {int from = 0}) async {
     opened++;
+    did.add('from $from');
+    _position = from;
     _stuck = stuck > 0;
     if (_stuck) stuck--;
     final client = _client = HttpClient();
@@ -97,7 +113,7 @@ class FakeEngine extends PlayerEngine {
       try {
         var r = await (await client.getUrl(Uri.parse(url))).close();
         if (r.statusCode >= 400) r = await (await client.getUrl(Uri.parse(url))).close();
-        if (r.statusCode == 200) await r.forEach((b) => _position += b.length);
+        if (r.statusCode < 300) await r.forEach((b) => _position += b.length);
       } on Object {
         // cut
       }
@@ -559,6 +575,170 @@ void main() {
       watch.tryAgain();
       await until(() => watch.phase == Phase.playing && box.streams == 2);
       expect(watch.current!.name, 'One');
+    });
+
+    group('a recording or a song', () {
+      /// Sends [packets] of the [all] that were announced, then closes.
+      Future<void> Function(HttpRequest) file({int all = 1000, int? packets, bool ranges = true}) => (r) async {
+            if (ranges) r.response.headers.set('Accept-Ranges', 'bytes');
+            r.response.contentLength = all * 188;
+            try {
+              await send(r, packets: packets ?? all);
+              packets == null ? await r.response.close() : (await r.response.detachSocket(writeHeaders: false)).destroy();
+            } on Object {
+              // the app left
+            }
+          };
+      Future<void> play() async {
+        await watch.start();
+        watch.play(channel('One'));
+        await until(() => watch.phase == Phase.playing);
+      }
+
+      test('keeps its place when it is paused, and in the background', () async {
+        engine.length = 600000;
+        box.stream = file();
+        await play();
+        expect((watch.isTrack, watch.canSeek, watch.length), (true, true, 600000));
+        watch.hold();
+        final at = watch.at.value;
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        expect((watch.phase, watch.at.value, engine.opened, engine.did.join(', ')), (Phase.paused, at, 1, 'from 0, held true'));
+        watch.play(channel('One')); // chosen once more in the list: it goes on
+        expect((watch.phase, engine.opened, engine.did.last), (Phase.playing, 1, 'held false'));
+        watch.hold();
+        watch.leave();
+        watch.comeBack();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        final there = watch.at.value;
+        expect((watch.phase, engine.opened), (Phase.paused, 1));
+        watch.tryAgain();
+        await until(() => watch.phase == Phase.playing);
+        expect((engine.opened, engine.did.last), (2, 'from $there'));
+        expect(there, greaterThan(0));
+      });
+
+      test('paused for long, its connection is closed; then it goes on from there', () async {
+        final short = WatchController(BoxDeckApi(box.base), engine, watch.settings, kept: const Duration(milliseconds: 700));
+        addTearDown(short.dispose);
+        engine.length = 600000;
+        var closed = 0;
+        box.stream = (r) async {
+          if (box.streams > 1) return file()(r);
+          // the bare connection: Dart's server doesn't tell when the other side leaves
+          r.response.headers.set('Accept-Ranges', 'bytes');
+          r.response.contentLength = 188000;
+          r.response.persistentConnection = false;
+          final socket = await r.response.detachSocket();
+          final timer = Timer.periodic(const Duration(milliseconds: 50), (_) => socket.add(List.filled(188, 0x47)));
+          socket.done.ignore();
+          socket.listen((_) {}, onError: (Object _) {}, onDone: () {
+            timer.cancel();
+            socket.destroy();
+            closed++;
+          });
+        };
+        await short.start();
+        short.play(short.playable.first);
+        await until(() => short.phase == Phase.playing);
+        short.hold();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(closed, 0);
+        await until(() => closed == 1);
+        short.seek(200000); // the place can still be changed
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        expect((short.phase, short.at.value, box.streams), (Phase.paused, 200000, 1));
+        short.tryAgain();
+        await until(() => short.phase == Phase.playing);
+        expect((box.streams, engine.did.last), (2, 'from 200000'));
+      });
+
+      test('the arrows: only the last place is asked of the player, and never outside', () async {
+        engine.length = 600000;
+        box.stream = file();
+        await play();
+        watch.seek(100000);
+        watch.skip(1);
+        watch.skip(1);
+        watch.skip(-1);
+        expect(watch.at.value, 110000);
+        await until(() => engine.did.length == 2);
+        expect(engine.did.last, 'seek 110000');
+        watch.seek(-5);
+        expect(watch.at.value, 0);
+        for (var i = 0; i < 40; i++) {
+          watch.skip(1, again: i > 0);
+        }
+        expect(watch.at.value, 599000); // held down it goes faster, and stops before the end
+        await until(() => engine.did.length == 3);
+        expect((engine.did.last, watch.phase), ('seek 599000', Phase.playing));
+      });
+
+      test('a cut connection goes on from there; its end is the end, and it can be played again', () async {
+        engine.length = 600000;
+        box.stream = (r) => file(all: 20, packets: box.streams == 1 ? 10 : null)(r);
+        await play();
+        await until(() => watch.phase == Phase.reconnecting);
+        final there = watch.at.value;
+        await until(() => watch.phase == Phase.ended); // all that was announced has come
+        expect((engine.did.join(', '), watch.at.value), ('from 0, from $there', 600000));
+        expect(there, greaterThan(0));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        expect(box.streams, 2);
+        watch.tryAgain();
+        await until(() => watch.phase == Phase.playing);
+        expect(engine.did.last, 'from 0');
+      });
+
+      test('a server that gives no other place: the length only', () async {
+        engine.length = 600000;
+        box.stream = file(ranges: false);
+        await play();
+        watch.skip(1);
+        expect((watch.isTrack, watch.canSeek, watch.at.value < 10000), (true, false, true));
+      });
+
+      test('a radio whose server makes up a length is live; so is the channel after a song', () async {
+        engine.length = WatchController.longest;
+        box.stream = file();
+        await play();
+        expect(watch.isTrack, false);
+        engine.length = 600000;
+        watch.play(channel('Two'));
+        await until(() => watch.isTrack);
+        watch.play(channel('One'));
+        expect((watch.isTrack, watch.at.value), (false, 0));
+      });
+    });
+
+    test('a live channel has no end, though the player gives it a length', () async {
+      engine.length = 5880;
+      box.stream = (r) => send(r, packets: box.streams == 1 ? 20 : null).then((_) => r.response.close());
+      await watch.start();
+      watch.play(channel('One'));
+      await until(() => watch.phase == Phase.playing);
+      watch.skip(1);
+      expect((watch.isTrack, watch.canSeek, watch.at.value), (false, false, 0));
+      await until(() => watch.phase == Phase.reconnecting);
+      await until(() => watch.phase == Phase.playing);
+      expect((box.streams, engine.did.last), (2, 'from 0'));
+    });
+
+    group('playlists say whether they have an end', () {
+      for (final (name, last, want) in [('whole', '#EXT-X-ENDLIST\n', true), ('live', '', false)]) {
+        test(name, () async {
+          box.stream = (r) async {
+            r.response.headers.set('Content-Type', 'application/vnd.apple.mpegurl');
+            r.response.write('#EXTM3U\n#EXTINF:2,\na.ts\n$last');
+            await r.response.close();
+          };
+          await watch.relay.start();
+          final client = HttpClient(), address = watch.relay.play(1, 'a.m3u8');
+          await (await (await client.getUrl(Uri.parse(address))).close()).drain<void>();
+          client.close();
+          expect((watch.relay.hasEnd, watch.relay.seekable), (want, true));
+        });
+      }
     });
 
     group('the favourites', () {

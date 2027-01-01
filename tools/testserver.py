@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hmac
 import json
+import re
 import secrets
 import struct
 import threading
@@ -28,6 +29,8 @@ QUALITIES = [{"id": "hd", "label": "HD 720p"}, {"id": "low", "label": "Low 360p"
 AHEAD = 3  # seconds of stream sent at once, then as time passes
 COOKIE = "testserver_login"  # any name: the app sends back what it was given
 PIECE = 2  # seconds in a piece of an HLS stream
+LASTS = 60  # seconds of what has an end
+RATE = 8000  # of its sound, a byte each
 Json = dict[str, Any]
 
 
@@ -41,6 +44,8 @@ class Channel(NamedTuple):
     def shown(self, qualities: list[str]) -> Json:
         """What an app shows of it, and where it opens it."""
         if self.ref.startswith("iptv:"):  # only this server looks at that; one that knows what it sends says so
+            if self.ref.startswith("iptv:file"):
+                return {"icon": "web", "badge": "IPTV", "qualities": [], "stream": "iptv/" + self.ref[5:], "kind": "file"}
             known = not self.ref.startswith("iptv:hls")
             return {"icon": "web", "badge": "IPTV", "qualities": [], "stream": "iptv/" + self.ref[5:] + (".ts" if known else ""), "kind": "ts" if known else None}
         east = self.sat is not None and self.sat <= 1800
@@ -65,6 +70,8 @@ LISTS: dict[str, tuple[str, list[Channel]]] = {
     "iptv": ("IPTV", [
         Channel(21, "iptv:hls1", "HLS"),
         Channel(22, "iptv:ts1", "MPEG-TS"),
+        Channel(23, "iptv:hlsend", "HLS with an end"),
+        Channel(24, "iptv:file1", "A sound with an end"),
     ]),
 }
 CHANNELS = {c.ref: c for _, channels in LISTS.values() for c in channels}
@@ -193,6 +200,16 @@ def second_of(number: int, second: int) -> bytes:
 
 
 _per_second = 0
+
+
+def sound() -> bytes:
+    """A WAV file: a tone that gets lower every 10 seconds, so one hears where one is."""
+    data = bytearray()
+    for i in range(LASTS * RATE):
+        period = 16 + 4 * (i // RATE // 10)
+        data.append(108 + abs(i % period * 2 - period) * 40 // period)
+    return (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, RATE, RATE, 1, 8)
+            + b"data" + struct.pack("<I", len(data)) + bytes(data))
 
 
 def logo(number: int) -> bytes:
@@ -406,9 +423,19 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(404, "No such stream")
         hls = ident.startswith("hls")
         if "kind" in query:
-            return self._json({"kind": "hls" if hls else "ts"})
+            return self._json({"kind": "hls" if hls else "file" if ident.startswith("file") else "ts"})
+        if ident.startswith("file"):
+            return self._file("audio/wav", sound())
         if not hls:
             return self._stream(channel)
+        if ident == "hlsend":
+            if piece:
+                if not piece.isdigit() or int(piece) >= LASTS // PIECE:
+                    raise Refused(404, "No such piece")
+                return self._send(200, "video/mp2t", b"".join(second_of(channel.number, int(piece) * PIECE + i) for i in range(PIECE)))
+            whole = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-PLAYLIST-TYPE:VOD\n" % PIECE
+            whole += "".join("#EXTINF:%d,\n%s-%d.ts\n" % (PIECE, ident, n) for n in range(LASTS // PIECE))
+            return self._send(200, "application/vnd.apple.mpegurl", (whole + "#EXT-X-ENDLIST\n").encode())
         if piece:
             if not piece.isdigit() or abs(int(piece) - time.time() / PIECE) > 60:
                 raise Refused(404, "No such piece")
@@ -419,6 +446,26 @@ class Handler(BaseHTTPRequestHandler):
         for n in range(last - 4, last + 1):
             lines += ["#EXTINF:%d," % PIECE, "%s-%d.ts" % (ident, n)]  # beside this address, never an address of its own
         self._send(200, "application/vnd.apple.mpegurl", ("\n".join(lines) + "\n").encode())
+
+    def _file(self, kind: str, body: bytes) -> None:
+        """All of it, or from the place the player asks for (Range)."""
+        asked = re.match(r"^bytes=(\d+)-(\d*)$", self.headers.get("Range", ""))
+        first, last = (int(asked[1]), min(int(asked[2] or len(body)), len(body) - 1)) if asked else (0, len(body) - 1)
+        if first > last:
+            self.send_response(416)
+            self.send_header("Content-Range", "bytes */%d" % len(body))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(206 if asked else 200)
+        if asked:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (first, last, len(body)))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(last + 1 - first))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body[first:last + 1])
 
     def _goes_on(self, seconds: float) -> bool:
         """Whether a stream that began so many seconds ago may go on: tools/stalker_portal.py has a reason to end it."""

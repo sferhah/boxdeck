@@ -34,11 +34,12 @@ sealed record Channel(int Number, string Ref, string Name, string Does = "play",
     {
         var web = Ref.StartsWith("iptv:");
         var known = !Ref.StartsWith("iptv:hls"); // a server that knows what it sends says so
+        var file = Ref.StartsWith("iptv:file");
         item["icon"] = web ? "web" : "satellite";
         item["badge"] = web ? "IPTV" : Sat is not int sat ? null : FormattableString.Invariant($"{(sat <= 1800 ? sat : 3600 - sat) / 10.0:0.0}°{(sat <= 1800 ? "E" : "W")}");
         item["qualities"] = new JsonArray([.. (web ? [] : qualities).Select(q => JsonValue.Create(q))]);
-        item["stream"] = web ? $"iptv/{Ref[5..]}{(known ? ".ts" : "")}" : "stream?ref=" + Uri.EscapeDataString(Ref);
-        item["kind"] = known ? "ts" : null;
+        item["stream"] = web ? $"iptv/{Ref[5..]}{(known && !file ? ".ts" : "")}" : "stream?ref=" + Uri.EscapeDataString(Ref);
+        item["kind"] = file ? "file" : known ? "ts" : null;
     }
 }
 
@@ -54,6 +55,8 @@ sealed class Server
     const int ApiVersion = 2, ApiVersionMin = 2; // the second: the oldest an app may be made for
     const int Ahead = 3; // seconds of stream sent at once, then as time passes
     const int Piece = 2; // seconds in a piece of an HLS stream
+    const int Lasts = 60; // seconds of what has an end
+    const int Rate = 8000; // of its sound, a byte each
     const int MostBody = 1 << 16;
     const string Cookie = "testserver_login"; // any name: the app sends back what it was given
     static readonly string[] Capabilities = ["epg", "iptv", "log", "logos", "transcoding", "users"];
@@ -81,9 +84,13 @@ sealed class Server
         [
             new(21, "iptv:hls1", "HLS"),
             new(22, "iptv:ts1", "MPEG-TS"),
+            new(23, "iptv:hlsend", "HLS with an end"),
+            new(24, "iptv:file1", "A sound with an end"),
         ]),
     ];
     static readonly Dictionary<string, Channel> Channels = Lists.SelectMany(l => l.Channels).ToDictionary(c => c.Ref);
+
+    static readonly Lazy<byte[]> Tone = new(Sound);
 
     readonly string _password;
     readonly string? _id;
@@ -330,6 +337,32 @@ sealed class Server
         await Json(context, answer);
     }
 
+    /// <summary>A WAV file: a tone that gets lower every 10 seconds, so one hears where one is.</summary>
+    static byte[] Sound()
+    {
+        using var file = new MemoryStream();
+        using var to = new BinaryWriter(file);
+        const int size = Lasts * Rate;
+        to.Write("RIFF"u8);
+        to.Write(36 + size);
+        to.Write("WAVEfmt "u8);
+        to.Write(16);
+        to.Write((short)1);
+        to.Write((short)1);
+        to.Write(Rate);
+        to.Write(Rate);
+        to.Write((short)1);
+        to.Write((short)8);
+        to.Write("data"u8);
+        to.Write(size);
+        for (var i = 0; i < size; i++)
+        {
+            var period = 16 + 4 * (i / Rate / 10);
+            to.Write((byte)(108 + Math.Abs(i % period * 2 - period) * 40 / period));
+        }
+        return file.ToArray();
+    }
+
     async Task Watch(HttpContext context, string path)
     {
         Channel? channel;
@@ -349,14 +382,35 @@ sealed class Server
         var name = path.StartsWith("iptv/") && _can.Contains("iptv") ? path[5..].Split('.')[0].Split('-', 2) : [""];
         channel = Channels.GetValueOrDefault("iptv:" + name[0]) ?? throw new Refused(404, "No such stream");
         var hls = name[0].StartsWith("hls");
+        var file = name[0].StartsWith("file");
         if (context.Request.Query.ContainsKey("kind"))
         {
-            await Json(context, new() { ["kind"] = hls ? "hls" : "ts" });
+            await Json(context, new() { ["kind"] = hls ? "hls" : file ? "file" : "ts" });
+            return;
+        }
+        if (file)
+        {
+            await Results.Bytes(Tone.Value, "audio/wav", enableRangeProcessing: true).ExecuteAsync(context);
             return;
         }
         if (!hls)
         {
             await Stream(context, channel);
+            return;
+        }
+        if (name[0] == "hlsend")
+        {
+            if (name.Length > 1)
+            {
+                if (!int.TryParse(name[1], out var p) || p < 0 || p >= Lasts / Piece)
+                    throw new Refused(404, "No such piece");
+                await Send(context, "video/mp2t", [.. Enumerable.Range(0, Piece).SelectMany(i => Picture.SecondOf(channel.Number, p * Piece + i))]);
+                return;
+            }
+            var whole = new StringBuilder($"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{Piece}\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+            for (var p = 0; p < Lasts / Piece; p++)
+                whole.Append($"#EXTINF:{Piece},\n{name[0]}-{p}.ts\n");
+            await Send(context, "application/vnd.apple.mpegurl", Encoding.UTF8.GetBytes(whole.Append("#EXT-X-ENDLIST\n").ToString()));
             return;
         }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / Piece;

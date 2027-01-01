@@ -1,6 +1,8 @@
 {
  "name": "Español",
  "texts": {
+  "10 seconds back": "Retroceder 10 segundos",
+  "10 seconds forward": "Avanzar 10 segundos",
   "192.168.1.20, or https://… from outside": "192.168.1.20, o https://… desde fuera",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Un usuario solo puede ver la televisión, con lo que se eligió para él. Sin usuario, se muestra todo.",
   "Add a server": "Añadir un servidor",
@@ -50,8 +52,12 @@
   "Original": "Original",
   "Outside the home network, the address must start with https://": "Fuera de la red doméstica, la dirección debe empezar por https://",
   "Password": "Contraseña",
+  "Pause (Space)": "Pausa (Espacio)",
+  "Play (Space)": "Reproducir (Espacio)",
+  "Play again": "Reproducir de nuevo",
   "Playback error: {0}": "Error de reproducción: {0}",
   "Press Back again to leave": "Pulse Atrás otra vez para salir",
+  "Press OK to play again": "Pulse OK para reproducir de nuevo",
   "Press OK to try again": "Pulse OK para reintentar",
   "Previous channel (Page Up)": "Canal anterior (Re Pág)",
   "Privacy": "Privacidad",

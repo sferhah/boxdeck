@@ -28,7 +28,7 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 
 A click on a channel plays it. On a computer the picture fills the window, as on a television, and the lists are over it: a second
 click on the channel, a click on the picture or Esc puts them away; a click, Left or Enter brings them back. Without them, up and
-down change the channel. A channel's number, typed at any time but in the search, plays it after a short pause, or with Enter; Esc forgets it. F or a double click is the full screen. The window has no bar
+down change the channel. A channel's number, typed at any time but in the search, plays it after a short pause, or with Enter; Esc forgets it. F or a double click is the full screen. Right says what is on. In a recording or a song it also selects the time bar: until it goes (5 s without a key, or Esc), Left and Right go back and forward, and Enter pauses. Space pauses at any time. The window has no bar
 of its own: its buttons come over the picture with the mouse, and its top, or the lists' titles, move it. On a phone or a tablet, the second click is the full screen.
 On a phone the lists come from the side (the title above the channels), and Back leaves the full screen. On Android, Back asks before it leaves the app. The first screen has two pages:
 the servers (those used here, those found on the home network, and "Add a server" for an address typed, with its certificate to accept if no known authority vouches for it),
@@ -44,6 +44,10 @@ app stops the stream, so the receiver's tuner is free; it starts again when the 
 the end of a line under the mouse; on a television OK held down. Another time takes the channel out. They are kept on the device, for each user of each server, in the order they were
 added, and never sent to the server. Opened, they show what the lists they come from say of them that day (programme, name, address); if the server doesn't answer, what was known before.
 
+**Recordings and songs**, among IPTV channels: what the server says has an end, by a file's size or a whole playlist (`hasEnd` in `lib/relay.dart`; the player gives live channels a length of a few seconds too). A bar shows where it is and goes to another place, if its server
+allows that (`lib/ui/track.dart`); it runs from left to right in every language. Paused, in the background or after a cut connection, it goes on from the same place; at its end it stops. Paused for 30 s, its connection is closed (some providers allow one only), and made again when it goes on. A "length" of
+a day or more is a live stream's whose server makes one up. To try them: channels 23 and 24 of `tools/testserver.py`.
+
 On a television (the same package: it notices by itself; `--tv` shows these screens on a computer) everything works with the remote.
 It starts in the lists, over the last channel's picture:
 
@@ -56,6 +60,7 @@ It starts in the lists, over the last channel's picture:
 | Right | What is on now | From the lists to the channels; there, plays the channel in full screen |
 | CH+, CH- | Next, previous channel | A page up, down |
 | 0 to 9 | The channel with that number, after a short pause or with OK; Back forgets it | The same |
+| Right, in a recording or a song | Selects its time bar too. Until it goes (5 s without a key, or Back): left and right, 10 seconds back or forward, faster when held; OK pauses, and goes on | As above |
 | Play/pause | Stops the channel (the receiver's tuner is free), then starts it again, live; so does OK once paused | The same |
 | Back | Shows the channels | Twice: leaves the app (the receiver's tuner is free then) |
 

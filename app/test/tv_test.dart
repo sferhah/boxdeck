@@ -6,6 +6,7 @@ import 'package:boxdeck_app/ui/connect_page.dart';
 import 'package:boxdeck_app/ui/number.dart';
 import 'package:boxdeck_app/ui/privacy.dart';
 import 'package:boxdeck_app/ui/theme.dart';
+import 'package:boxdeck_app/ui/track.dart';
 import 'package:boxdeck_app/ui/tv_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
 import 'package:boxdeck_app/watch.dart';
@@ -457,6 +458,61 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowLeft); // in the lists, the channel that is paused
     await press(tester, LogicalKeyboardKey.select);
     expect((watch.did.last, open(tester)), ('play Channel 1', true));
+    await end(tester);
+  });
+
+  testWidgets('a recording or a song: the first press does as ever; right selects the bar, and the keys are its own until it goes', (tester) async {
+    await show(tester);
+    watch
+      ..length = 125000
+      ..canSeek = true
+      ..showInfo();
+    await tester.pump();
+    bool selected() => tester.widget<TrackBar>(find.byType(TrackBar)).selected;
+    for (final key in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.select]) { // the bar is there, but not selected
+      await press(tester, key);
+      expect((open(tester), watch.at.value, watch.phase), (true, 0, Phase.playing));
+      await press(tester, LogicalKeyboardKey.select); // the one being watched: full screen
+      expect(open(tester), false);
+    }
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect((selected(), watch.at.value), (true, 0));
+    await press(tester, LogicalKeyboardKey.arrowRight, 2);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect((watch.at.value, open(tester), find.text('0:10').evaluate().length, find.text('2:05').evaluate().length), (10000, false, 1, 1));
+    await press(tester, LogicalKeyboardKey.select);
+    expect((watch.did.last, watch.phase, open(tester)), ('hold', Phase.paused, false));
+    await tester.pump(const Duration(seconds: 12));
+    expect(selected(), true); // it stays while paused
+    await press(tester, LogicalKeyboardKey.select);
+    expect(watch.did.last, 'again');
+
+    watch.phase = Phase.playing;
+    await tester.binding.handlePopRoute(); // Back puts it away, and no more
+    await tester.pump();
+    expect((selected(), open(tester)), (false, false));
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(seconds: 6));
+    expect(selected(), false); // by itself too
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect((open(tester), watch.at.value), (true, 10000));
+    await press(tester, LogicalKeyboardKey.mediaFastForward); // has one meaning only
+    expect(watch.at.value, 20000);
+    await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    watch // another channel, then a track again: nothing is selected
+      ..length = 0
+      ..showInfo()
+      ..length = 125000
+      ..showInfo();
+    await tester.pump();
+    expect(selected(), false);
+    watch.phase = Phase.ended;
+    watch.showInfo();
+    await tester.pump();
+    expect(find.textContaining('Press OK to play again'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(watch.did.last, 'again');
     await end(tester);
   });
 

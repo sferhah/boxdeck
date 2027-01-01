@@ -1,6 +1,8 @@
 {
  "name": "Українська",
  "texts": {
+  "10 seconds back": "Назад на 10 секунд",
+  "10 seconds forward": "Вперед на 10 секунд",
   "192.168.1.20, or https://… from outside": "192.168.1.20 або https://… ззовні",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Користувач може лише дивитися й бачить те, що для нього вибрано. Без користувача показано все.",
   "Add a server": "Додати сервер",
@@ -50,8 +52,12 @@
   "Original": "Оригінал",
   "Outside the home network, the address must start with https://": "Поза домашньою мережею адреса має починатися з https://",
   "Password": "Пароль",
+  "Pause (Space)": "Пауза (пробіл)",
+  "Play (Space)": "Відтворити (пробіл)",
+  "Play again": "Відтворити знову",
   "Playback error: {0}": "Помилка відтворення: {0}",
   "Press Back again to leave": "Натисніть «Назад» ще раз, щоб вийти",
+  "Press OK to play again": "Натисніть OK, щоб відтворити знову",
   "Press OK to try again": "Натисніть OK, щоб спробувати ще раз",
   "Previous channel (Page Up)": "Попередній канал (Page Up)",
   "Privacy": "Конфіденційність",

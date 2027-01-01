@@ -81,6 +81,28 @@ void main() {
     await tester.pump(watch.unanswered);
   }, variant: android);
 
+  testWidgets('a recording or a song: its bar and buttons fit, upright and in full screen', (tester) async {
+    for (final size in const [Size(360, 640), Size(640, 360)]) {
+      final watch = await show(tester, size);
+      watch
+        ..phase = Phase.playing
+        ..length = 3725000
+        ..canSeek = true
+        ..seek(3600000);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byIcon(Icons.forward_10_rounded));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect((watch.at.value, find.text('1:00:10').evaluate().length), (3610000, 1));
+      await tester.tap(find.byIcon(Icons.pause_rounded));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(watch.phase, Phase.paused);
+      await tester.pumpWidget(const SizedBox());
+      watch.leave();
+      await tester.pump(const Duration(seconds: 6));
+    }
+  }, variant: android);
+
   testWidgets('Privacy, under the lists: the browser, or the address where there is none', (tester) async {
     final watch = await show(tester, const Size(360, 640)), before = AppWindow.browse, asked = <String>[];
     addTearDown(() => AppWindow.browse = before);

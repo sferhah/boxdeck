@@ -1,6 +1,8 @@
 {
  "name": "Slovenčina",
  "texts": {
+  "10 seconds back": "O 10 sekúnd späť",
+  "10 seconds forward": "O 10 sekúnd dopredu",
   "192.168.1.20, or https://… from outside": "192.168.1.20 alebo https://… zvonka",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Používateľ môže iba sledovať a vidí to, čo preňho bolo vybrané. Bez používateľa sa zobrazí všetko.",
   "Add a server": "Pridať server",
@@ -50,8 +52,12 @@
   "Original": "Originál",
   "Outside the home network, the address must start with https://": "Mimo domácej siete sa adresa musí začínať na https://",
   "Password": "Heslo",
+  "Pause (Space)": "Pozastaviť (medzerník)",
+  "Play (Space)": "Prehrať (medzerník)",
+  "Play again": "Prehrať znova",
   "Playback error: {0}": "Chyba prehrávania: {0}",
   "Press Back again to leave": "Aplikáciu ukončíte ďalším stlačením tlačidla Späť",
+  "Press OK to play again": "Stlačením OK prehráte znova",
   "Press OK to try again": "Stlačením OK to skúsite znova",
   "Previous channel (Page Up)": "Predchádzajúci kanál (Page Up)",
   "Privacy": "Ochrana súkromia",

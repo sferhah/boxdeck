@@ -14,6 +14,7 @@ import 'stage.dart';
 import 'press_back_again.dart';
 import 'privacy.dart';
 import 'theme.dart';
+import 'track.dart';
 import 'window.dart';
 
 /// Where the remote is. The settings take the place of the lists and the channels; [gear], above the lists, opens them.
@@ -26,6 +27,7 @@ enum _Column { settings, gear, lists, channels }
 /// In a language written from right to left, all of it is mirrored, left and right too.
 /// The settings are out of the way of who only watches: left of the lists is their button, and OK opens them.
 /// Full screen: up and down change the channel, OK, left and Back show the channels, right says what is on.
+/// In a recording or a song, right also selects its bar: until it goes, left and right are its own, and OK pauses. See [TrackKeys].
 /// Everywhere, play/pause stops the channel and starts it again (Google asks for it); OK does too, once it is paused.
 /// Everywhere, OK held down makes the channel a favourite, or no longer one; so OK alone acts when it is let go.
 /// Everywhere, a channel's number plays it, after a moment or with OK; Back forgets the number.
@@ -39,7 +41,7 @@ class TvPage extends StatefulWidget {
   State<TvPage> createState() => _TvPageState();
 }
 
-class _TvPageState extends State<TvPage> {
+class _TvPageState extends State<TvPage> with TrackKeys {
   static const _listHeight = 44.0, _channelHeight = 60.0, _sectionHeight = 36.0;
   static const _edge = EdgeInsets.symmetric(horizontal: 40, vertical: 24); // some televisions cut the borders
 
@@ -61,6 +63,7 @@ class _TvPageState extends State<TvPage> {
   Timer? _stay;
   String? _shown;
   Phase? _phase;
+  late int _touched = widget.watch.touched;
 
   /// OK is down, on a channel: for this long, it is about the favourites.
   static const _long = Duration(milliseconds: 600);
@@ -70,6 +73,7 @@ class _TvPageState extends State<TvPage> {
   String? _done;
   Timer? _doneGoes;
 
+  @override
   WatchController get watch => widget.watch;
 
   List<({IconData icon, String Function() text, VoidCallback run})> get _options => [
@@ -109,11 +113,16 @@ class _TvPageState extends State<TvPage> {
   }
 
   void _changed() {
+    if (!watch.isTrack) leaveBar(); // another channel
     final channel = watch.current?.ref;
     if (channel != _shown) _done = null;
     // another channel says its name, and once more when its picture comes
     if (channel != _shown || watch.phase == Phase.playing && _phase == Phase.tuning) {
       if (channel != null) _say();
+    }
+    if (_touched != watch.touched) {
+      _touched = watch.touched;
+      _say();
     }
     if (_open != null && channel != null && channel != _shown && channel != _channel) {
       // chosen by its number: the lists follow
@@ -144,6 +153,7 @@ class _TvPageState extends State<TvPage> {
   // ---------------------------------------------------------------- moving
 
   void _show(_Column column, {bool afresh = false}) => setState(() {
+        leaveBar();
         if (_open == null || afresh) {
           _line = watch.lists.indexWhere((b) => b.id == watch.list).clamp(0, 1 << 30);
           _channel = watch.current?.ref;
@@ -171,6 +181,10 @@ class _TvPageState extends State<TvPage> {
   /// From the picture to the lists; from there out of the app, but not by one press too many.
   void _back() {
     if (watch.typed.isNotEmpty) return watch.forgetNumber();
+    if (_open == null && barSelected) {
+      _info = false;
+      return leaveBar();
+    }
     if (_open == null) return _show(_Column.channels);
     if (_open == _Column.settings || _open == _Column.gear && watch.lists.isNotEmpty) return _toLists();
     _stay?.cancel();
@@ -255,7 +269,7 @@ class _TvPageState extends State<TvPage> {
     if (at < 0) return;
     final channel = shown[at] as Channel;
     // the channel being watched: full screen; one that failed or is paused is started again
-    if (channel.ref == watch.current?.ref && !const [Phase.failed, Phase.idle, Phase.paused].contains(watch.phase)) return _close();
+    if (channel.ref == watch.current?.ref && !const [Phase.failed, Phase.idle, Phase.paused, Phase.ended].contains(watch.phase)) return _close();
     _channel = channel.ref;
     watch.play(channel);
   }
@@ -270,7 +284,10 @@ class _TvPageState extends State<TvPage> {
   void _press() {
     if (_open != null) {
       _choose();
-    } else if (watch.phase == Phase.failed || watch.phase == Phase.paused) {
+    } else if (barSelected) {
+      pauseOrGoOn();
+      selectBar();
+    } else if (const [Phase.failed, Phase.paused, Phase.ended].contains(watch.phase)) {
       watch.tryAgain();
     } else {
       _show(_Column.channels);
@@ -334,6 +351,10 @@ class _TvPageState extends State<TvPage> {
     } else if (key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown) {
       final step = key == LogicalKeyboardKey.pageDown ? 1 : -1;
       _open == null ? watch.zap(step) : _move(step * 7, again: again);
+    } else if (watch.canSeek && (key == LogicalKeyboardKey.mediaRewind || key == LogicalKeyboardKey.mediaFastForward)) {
+      watch.skip(key == LogicalKeyboardKey.mediaRewind ? -1 : 1, again: again);
+    } else if (_open == null && barSelected && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight)) {
+      skipOnBar(key, again: again);
     } else if (key == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft)) {
       if (_open == null) {
         _show(_Column.channels);
@@ -346,6 +367,7 @@ class _TvPageState extends State<TvPage> {
       }
     } else if (key == (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
       if (_open == null) {
+        if (watch.isTrack && !again) selectBar();
         setState(_say);
       } else if (_open == _Column.settings || _open == _Column.gear) {
         _toLists();
@@ -357,7 +379,7 @@ class _TvPageState extends State<TvPage> {
       }
     } else if (_media.contains(key)) {
       if (again) return KeyEventResult.handled;
-      final paused = watch.phase == Phase.paused;
+      final paused = watch.phase == Phase.paused || watch.phase == Phase.ended;
       if (paused && (key == LogicalKeyboardKey.mediaPlay || key == LogicalKeyboardKey.mediaPlayPause)) {
         watch.tryAgain();
       } else if (!paused && key != LogicalKeyboardKey.mediaPlay) {
@@ -410,7 +432,7 @@ class _TvPageState extends State<TvPage> {
   static const _panelWidth = 640.0;
 
   Widget _bar() => AnimatedOpacity(
-        opacity: _info && _open == null ? 1 : 0,
+        opacity: (_info || barSelected || watch.isTrack && watch.phase == Phase.paused) && _open == null ? 1 : 0,
         duration: const Duration(milliseconds: 200),
         child: Align(
           alignment: Alignment.bottomCenter,
@@ -418,10 +440,13 @@ class _TvPageState extends State<TvPage> {
             padding: _edge.copyWith(top: 70),
             decoration: const BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, 1], colors: [Color(0x00000000), Color(0xA6000000), Color(0xEB000000)])),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(child: NowPlaying(watch, big: true)),
-              const SizedBox(width: 24),
-              _hint(watch.current),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: NowPlaying(watch, big: true)),
+                const SizedBox(width: 24),
+                _hint(watch.current),
+              ]),
+              if (watch.isTrack) TrackBar(watch, buttons: false, remote: true, selected: barSelected),
             ]),
           ),
         ),

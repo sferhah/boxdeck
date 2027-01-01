@@ -1,6 +1,8 @@
 {
  "name": "Magyar",
  "texts": {
+  "10 seconds back": "10 másodperccel vissza",
+  "10 seconds forward": "10 másodperccel előre",
   "192.168.1.20, or https://… from outside": "192.168.1.20, vagy kívülről https://…",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "A felhasználó csak nézhet, és azt látja, amit kiválasztottak neki. Felhasználó nélkül minden megjelenik.",
   "Add a server": "Szerver hozzáadása",
@@ -50,8 +52,12 @@
   "Original": "Eredeti",
   "Outside the home network, the address must start with https://": "Az otthoni hálózaton kívül a címnek így kell kezdődnie: https://",
   "Password": "Jelszó",
+  "Pause (Space)": "Szünet (szóköz)",
+  "Play (Space)": "Lejátszás (szóköz)",
+  "Play again": "Lejátszás újra",
   "Playback error: {0}": "Lejátszási hiba: {0}",
   "Press Back again to leave": "A kilépéshez nyomja meg újra a Vissza gombot",
+  "Press OK to play again": "Nyomja meg az OK gombot az újbóli lejátszáshoz",
   "Press OK to try again": "Az újrapróbáláshoz nyomja meg az OK gombot",
   "Previous channel (Page Up)": "Előző csatorna (Page Up)",
   "Privacy": "Adatvédelem",

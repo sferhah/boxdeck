@@ -6,6 +6,7 @@ import 'package:boxdeck_app/ui/lists.dart';
 import 'package:boxdeck_app/ui/number.dart';
 import 'package:boxdeck_app/ui/stage.dart';
 import 'package:boxdeck_app/ui/theme.dart';
+import 'package:boxdeck_app/ui/track.dart';
 import 'package:boxdeck_app/ui/watch_page.dart';
 import 'package:boxdeck_app/ui/window.dart';
 import 'package:boxdeck_app/watch.dart';
@@ -131,6 +132,79 @@ void main() {
     expect(lists(tester), false);
     await press(tester, LogicalKeyboardKey.enter);
     expect((watch.did.length, lists(tester)), (2, true));
+    await end(tester);
+  }, variant: windows);
+
+  testWidgets('a recording or a song: right selects the bar, then the arrows and Enter are its own; else they do as ever', (tester) async {
+    for (final size in const [Size(940, 540), Size(1440, 860)]) {
+      await show(tester, size);
+      watch
+        ..length = 3725000
+        ..canSeek = true;
+      bool selected() => tester.widget<TrackBar>(find.byType(TrackBar)).selected;
+      await press(tester, LogicalKeyboardKey.escape);
+      await press(tester, LogicalKeyboardKey.arrowLeft); // as with any channel
+      expect((lists(tester), watch.at.value), (true, 0));
+      await press(tester, LogicalKeyboardKey.escape);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect((selected(), watch.at.value), (true, 0));
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect((watch.at.value, lists(tester), find.text('0:10').evaluate().length, find.text('1:02:05').evaluate().length), (10000, false, 1, 1));
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(watch.at.value, 0);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect((watch.phase, lists(tester)), (Phase.paused, false));
+      await press(tester, LogicalKeyboardKey.escape);
+      expect((selected(), lists(tester)), (false, false));
+      watch.phase = Phase.playing;
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(seconds: 6));
+      expect(selected(), false); // by itself too
+      watch.showInfo();
+      await settle(tester);
+      await tester.tap(find.byType(Slider).first); // its middle
+      await settle(tester);
+      expect(watch.at.value, closeTo(1862500, 10000));
+      await press(tester, LogicalKeyboardKey.space);
+      expect(watch.phase, Phase.paused);
+      await tester.pump(const Duration(seconds: 6));
+      expect(tester.widget<AnimatedOpacity>(find.ancestor(of: find.byType(TrackButtons), matching: find.byType(AnimatedOpacity)).first).opacity, 1); // they stay meanwhile
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(lists(tester), true);
+      await end(tester);
+    }
+  }, variant: windows);
+
+  testWidgets('the arrows and Space do one thing only, whichever button or slider has the keyboard', (tester) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.escape);
+    await press(tester, LogicalKeyboardKey.keyB); // shows the controls
+    await tester.tap(find.byType(Slider)); // its middle
+    await settle(tester);
+    final volume = watch.volume;
+    expect(volume, closeTo(.5, .1));
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect((watch.did.join(), watch.volume), ('zap 1', volume));
+    watch
+      ..length = 125000
+      ..canSeek = true;
+    final slider = find.ancestor(of: find.byWidgetPredicate((w) => w is Slider && w.value == volume), matching: find.byType(SliderTheme)).first;
+    for (var i = 0; i < 12; i++) { // from the volume, and each button
+      i == 0
+          ? tester.widget<FocusableActionDetector>(find.descendant(of: slider, matching: find.byType(FocusableActionDetector))).focusNode!.requestFocus()
+          : await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      if (i == 0) await press(tester, LogicalKeyboardKey.arrowRight); // the first one selects the bar
+      expect((watch.at.value, watch.volume), (10000, volume), reason: 'right, $i');
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect((watch.at.value, watch.volume), (0, volume), reason: 'left, $i');
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); // on one of the buttons
+    }
+    await press(tester, LogicalKeyboardKey.space);
+    expect((watch.phase, watch.muted, watch.did.length, watch.at.value), (Phase.paused, false, 1, 0));
     await end(tester);
   }, variant: windows);
 

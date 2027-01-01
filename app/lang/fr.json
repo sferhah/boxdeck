@@ -1,6 +1,8 @@
 {
  "name": "Français",
  "texts": {
+  "10 seconds back": "Reculer de 10 secondes",
+  "10 seconds forward": "Avancer de 10 secondes",
   "192.168.1.20, or https://… from outside": "192.168.1.20, ou https://… de l'extérieur",
   "A user can only watch, and sees what was chosen for them. Without a user, everything is shown.": "Un utilisateur peut seulement regarder, et voit ce qui a été choisi pour lui. Sans utilisateur, tout est affiché.",
   "Add a server": "Ajouter un serveur",
@@ -50,8 +52,12 @@
   "Original": "Original",
   "Outside the home network, the address must start with https://": "Hors du réseau domestique, l'adresse doit commencer par https://",
   "Password": "Mot de passe",
+  "Pause (Space)": "Pause (Espace)",
+  "Play (Space)": "Lecture (Espace)",
+  "Play again": "Relire",
   "Playback error: {0}": "Erreur de lecture : {0}",
   "Press Back again to leave": "Appuyez encore sur Retour pour quitter",
+  "Press OK to play again": "Appuyez sur OK pour relire",
   "Press OK to try again": "Appuyez sur OK pour réessayer",
   "Previous channel (Page Up)": "Chaîne précédente (Page préc.)",
   "Privacy": "Confidentialité",

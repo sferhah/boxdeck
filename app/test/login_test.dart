@@ -87,7 +87,7 @@ class _Engine extends PlayerEngine {
   @override
   set volume(double value) {}
   @override
-  Future<void> open(String url) async => (await (await HttpClient().getUrl(Uri.parse(url))).close()).drain<void>().ignore();
+  Future<void> open(String url, {int from = 0}) async => (await (await HttpClient().getUrl(Uri.parse(url))).close()).drain<void>().ignore();
   @override
   Future<void> stop() async {}
   @override

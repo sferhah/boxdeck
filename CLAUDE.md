@@ -141,6 +141,9 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   German and Arabic for the user to check); Kabyle comes from the user (2026-12-26); a file whose `"name"` is empty waits, unused. Sides are always start and end
   (`EdgeInsetsDirectional`...), since Arabic and Persian mirror everything.
   Its favourites (2026-12-31, README "My favourites"): kept on the device, per user and server (the user's choice: at home the server often doesn't know who watches), never sent. On a television OK held down, so OK alone acts when it is let go.
+  Recordings and songs (2027-01-01, README "Recordings and songs"): only the server's word makes one (`relay.hasEnd`), never the player's length, which live channels have too. A key's first press does the same whatever
+  plays (the user's request: muscle memory): right selects the time bar, and only then the arrows jump and OK pauses (`TrackKeys`). Paused for 30 s, its connection is closed (user). Jumps ask for the exact place: the library's
+  default runs some MP4 to their end. Tried on Windows only, with short files; not on a phone or a television yet.
   Still to do: the login (outside use).
   Once the app is finished (user, 2026-12-28: finish it first, then try media_kit and offer it as an alternative; don't start before they say so): try media_kit (mpv) for 1080i channels in Original. It may correct
   them on the graphics card, where fvp's filters failed (`app/README.md`, "Interlaced channels"; until then `--deinterlace`, off by default).
