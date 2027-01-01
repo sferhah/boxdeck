@@ -147,7 +147,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Still to do: the login (outside use).
   The second player, media_kit (mpv), since 2027-01-01 (the user asked for it that day): `--player=media_kit`; fvp stays the default. It corrects 1080i on the graphics card with a program of
   ours (`lib/players/interlaced.dart`; `app/README.md`, "Interlaced channels"). Works on Windows, with `tools/testserver.py` and eight of the receiver's 1080i channels.
-  In simulators (`--dart-define=player=media_kit`): on Android sound but a black picture, which the app doesn't notice; on iPhone it plays, but 1080i can't be corrected there. No real phone, television or Mac yet:
+  In simulators (`--dart-define=player=media_kit`): on Android sound but a black picture, which the app doesn't notice; on iPhone it plays, but 1080i can't be corrected there. On the user's real Android phone it plays, 1080i without teeth (our correction stays off there: the pictures don't say they are interlaced). No real iPhone, television or Mac yet:
   don't make it the default on a system before it has shown a picture on a real one.
   Its mpv is of 2023 and ignores an option it doesn't know without a word: look for the name in `libmpv-2.dll`.
   Still to choose with the user: mpv for 1080i only, for everything (simpler to maintain), or a choice in the app. It is left out of the Linux and Apple TV builds today.

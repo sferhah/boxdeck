@@ -116,9 +116,11 @@ The same day with a receiver's 1080i channels (QVC, HSE, sonnenklar.TV, Al Jazee
 A channel joined before its first whole picture gives errors at first; mpv would then leave the graphics card for good after 3 (Al Arabiya, about every second time), so it is
 given 150 (`vd-lavc-software-fallback`). Check in the log that `Using hardware decoding` comes.
 
-On a phone or a television there are no arguments: `--dart-define=player=media_kit` chooses it when the app is built. Tried on 2027-01-01, in simulators only:
+On a phone or a television there are no arguments: `--dart-define=player=media_kit` chooses it when the app is built. Tried on 2027-01-01:
 
-- Android (a television's and a phone's emulator): the sound plays, the picture stays black (`Could not create EGL context`, `Video: no video`), and the app doesn't notice. Not known on real devices.
+- Android (a television's and a phone's emulator): the sound plays, the picture stays black (`Could not create EGL context`, `Video: no video`), and the app doesn't notice.
+- A real Android phone (Realme RMX3760, Android 15): it plays, decoded by the phone (`mediacodec-copy`), a 1080i channel in 3.9 s and for 1.1 to 1.2 processor cores (0.5 for another channel). The pictures never
+  say there that they are interlaced, so our correction stays off; the moving text showed no teeth all the same, most likely because the phone's decoder corrects it. Other phones may not.
 - iPhone: a 1080i channel plays, but with its teeth, though the log says `corrected`: the library draws with the processor in a simulator, where mpv's shaders do nothing. A real iPhone
   draws with OpenGL, so the correction can only be tried there.
 
