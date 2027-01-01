@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ExoPlayer obeys Android's rule against plain HTTP. The app gives every stream to the players itself, at this device's own address
+     (lib/relay.dart): that one is allowed, and no other. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

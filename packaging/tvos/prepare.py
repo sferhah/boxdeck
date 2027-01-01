@@ -62,8 +62,8 @@ def app(folder: str) -> None:
                   + "\ndependency_overrides:\n  fvp:\n    path: ../fvp\n\ndev_dependencies:\n"))
     players = os.path.join(folder, "lib", "players")
     os.remove(os.path.join(players, "media_kit_engine.dart"))
-    change(os.path.join(players, "engine.dart"), ("import 'media_kit_engine.dart';\n", ""), ("['fvp', 'media_kit']", "['fvp']"),
-           ("name == 'media_kit' ? MediaKitEngine() : FvpEngine()", "FvpEngine()"))
+    change(os.path.join(players, "engine.dart"), ("import 'media_kit_engine.dart';\n", ""), ("'media_kit', ", ""),
+           ("        'media_kit' => MediaKitEngine(),\n", ""))
 
 
 if __name__ == "__main__":

@@ -1,15 +1,21 @@
 /// What the app needs from a video library: the rest of the app knows nothing else about it.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'exo_engine.dart';
 import 'fvp_engine.dart';
 import 'media_kit_engine.dart';
 
 abstract class PlayerEngine {
-  static const names = ['fvp', 'media_kit'];
+  static const names = ['fvp', 'media_kit', 'exoplayer'];
 
-  static PlayerEngine create(String name) => name == 'media_kit' ? MediaKitEngine() : FvpEngine();
+  static PlayerEngine create(String name) => switch (name) {
+        'media_kit' => MediaKitEngine(),
+        'exoplayer' when defaultTargetPlatform == TargetPlatform.android => ExoEngine(),
+        _ => FvpEngine(),
+      };
 
   /// Corrects interlaced pictures (1080i in Original), whose moving parts have small teeth otherwise, where that costs next to
   /// nothing: media_kit only (interlaced.dart). fvp has a switch of its own. README, "Interlaced channels".

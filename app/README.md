@@ -14,7 +14,7 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/updates.dart`: at each start, whether a newer version is published where this system's comes from: GitHub's releases on Linux, the Microsoft
   Store on Windows (asked through Windows: `windows/runner/store_update.cpp`). `--version=0.9.0` shows what an old app would say (Linux).
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit, which is mpv (`--player=media_kit`, to try it; not in the Linux and Apple TV builds).
-  How they compare: [below](#the-two-players-compared).
+  How they compare: [below](#the-players-compared). On Android there is ExoPlayer too.
   What follows is about fvp; media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it.
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
@@ -125,33 +125,31 @@ On a phone or a television there are no arguments: `--dart-define=player=media_k
 - iPhone: a 1080i channel plays, but with its teeth, though the log says `corrected`: the library draws with the processor in a simulator, where mpv's shaders do nothing. A real iPhone
   draws with OpenGL, so the correction can only be tried there.
 
-### The two players compared
+### The players compared
 
-State of 2027-01-01. fvp is the default everywhere; which one to keep isn't decided. "Not tried" means just that.
+State of 2027-01-01. fvp is the default everywhere; the user wants as many players as possible, and which one each system starts with isn't decided. "Not tried" means just that.
+ExoPlayer (AndroidX Media3, Google's own) is on Android only: `--dart-define=player=exoplayer` when the app is built. It is used directly, without a Flutter package: `lib/players/exo_engine.dart` and
+`Exo.kt`. Android lets it read plain HTTP from `127.0.0.1` only (`network_security_config.xml`), which is where the app gives it every stream.
 
-| | fvp (libmdk) | media_kit (mpv) |
-|---|---|---|
-| 1080i on Windows | teeth, or clean for 1.1 to 1.3 cores (`--deinterlace`) | clean for 0.24 cores, by itself |
-| Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores |
-| Real Android phone (one model), Original | plays; not measured | plays; starts in 3.6 to 3.9 s, 1.1 to 1.2 cores, no teeth seen |
-| Android emulators | plays | sound, but a black picture |
-| iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) |
-| Linux, Apple TV | in the app | left out of the builds |
-| Mac | in the app | not tried |
-| Real iPhone, real television or stick | not tried | not tried |
-| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed |
-| No picture at all | not seen | not noticed: black, with the sound |
-| Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs, on Windows | fine | fine |
-| Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) |
-| The library's age | kept up to date | mpv of 2023 |
+| | fvp (libmdk) | media_kit (mpv) | ExoPlayer |
+|---|---|---|---|
+| Systems | all | all, but left out of the Linux and Apple TV builds | Android |
+| 1080i on Windows | teeth, or clean for 1.1 to 1.3 cores (`--deinterlace`) | clean for 0.24 cores, by itself | |
+| Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores | |
+| Real Android phone (Realme RMX3760), two channels in Original | plays; not measured | starts in 3.6 and 3.9 s, 1.1 to 1.2 cores, no teeth seen | starts in 3.0 and 4.7 s, 0.8 to 0.9 cores, no teeth seen |
+| Android TV emulator | plays | sound, but a black picture | plays |
+| iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | |
+| Mac | in the app | not tried | |
+| Real iPhone, real television or stick | not tried | not tried | not tried |
+| Sound it can't play | none met | none met | what the device can't: Dolby (AC-3) on that phone. A channel with nothing else would be silent, and only the log says so (`can't play`) |
+| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | made to be noticed as with fvp; never seen happening |
+| Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows | fine, on Windows | fine, in the TV emulator |
+| Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already |
+| The library's age | kept up to date | mpv of 2023 | 1.9.2, the version that comes with fvp |
 
-What each choice would mean:
-
-- **fvp only**: the most tried, on every system, and the only one that gets over a stuck chip. 1080i in Original keeps its teeth, or costs a whole core.
-- **media_kit only**: clean 1080i at almost no cost, and one player to maintain. First it needs a way out when there is no picture or the chip is stuck, builds for Linux and Apple TV, and a try on a
-  real television and a real iPhone.
-- **media_kit for 1080i only**: the safest for the other channels, but both players to maintain and to ship, and a channel's kind is known only once it has started.
-- **A choice in the app**: the same cost, and a question most people can't answer.
+- **fvp**: the most tried, on every system. 1080i in Original keeps its teeth on Windows, or costs a whole core.
+- **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip, nor that it has no picture.
+- **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. Without that device's help it can do little: no Dolby where the maker didn't pay for it.
 
 The teeth are only in Original: the other qualities are converted by the receiver, and showed none in what was tried.
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,

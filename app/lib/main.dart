@@ -25,7 +25,7 @@ import 'watch.dart';
 /// --deinterlace (fvp: no teeth on what moves in 1080i, for more than one processor core), --deinterlace=no (media_kit: leaves the teeth),
 /// --server="ADDRESS USER", --muted, --tv (a television's screens),
 /// --version=0.9.0 (as if the app were that old, to see what it says of a newer one).
-/// A phone or a television gives no arguments: there the player is chosen when it is built, with --dart-define=player=media_kit.
+/// A phone or a television gives no arguments: there the player is chosen when it is built, with --dart-define=player=media_kit, or exoplayer (Android only).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? given(String name) => args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);

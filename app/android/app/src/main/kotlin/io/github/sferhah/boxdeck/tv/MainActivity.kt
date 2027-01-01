@@ -16,6 +16,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var exo: ExoPlayers? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // With a keyboard, Android would draw a line around the whole app: it shows itself where the focus is
@@ -24,6 +26,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        exo = ExoPlayers(applicationContext, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boxdeck/screen").setMethodCallHandler { call, result ->
             if (call.method == "tv") return@setMethodCallHandler result.success(isTelevision())
             if (call.method == "browse") return@setMethodCallHandler result.success(browse(call.arguments as String))
@@ -33,6 +36,12 @@ class MainActivity : FlutterActivity() {
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             result.success(null)
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        exo?.close()
+        exo = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     /** Whether something could open it. */

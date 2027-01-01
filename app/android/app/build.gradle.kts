@@ -56,6 +56,12 @@ android {
     }
 }
 
+dependencies {
+    // ExoPlayer (Exo.kt): the version that video_player_android, which comes with fvp, brings in anyway
+    implementation("androidx.media3:media3-exoplayer:1.9.2")
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.2")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
