@@ -66,6 +66,17 @@ def lacks(data: bytes, ref: str = "") -> set[str]:
         return set()
 
 
+def sounds(data: bytes) -> set[int]:
+    """The PIDs of the sounds a converted stream lists: it holds one channel."""
+    return {pid for name, pid in _read(data, 0)[0] if "audio" in name.split()}
+
+
+def brings(data: bytes, pids: set[int]) -> bool:
+    """Whether a piece of a stream has any of these, in clear. It needs no list: an encoder can send one a second only."""
+    arrived = _read(data, 0)[3]
+    return any(arrived.get(pid, (0, 0))[0] for pid in pids)
+
+
 def _contents(data: bytes, sid: int) -> str:
     parts, count, scrambled, _ = _read(data, sid)
     if not count:
@@ -118,6 +129,78 @@ def _streams(section: bytes, end: int) -> list[tuple[str, int]]:
         found.append((name or "type %d" % kind, (section[i + 1] & 0x1F) << 8 | section[i + 2]))
         i += 5 + size
     return found
+
+
+def _checksum(data: bytes) -> bytes:
+    """MPEG's CRC-32 (not zlib's)."""
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte << 24
+        for _ in range(8):
+            crc = (crc << 1 ^ (0x04C11DB7 if crc & 0x80000000 else 0)) & 0xFFFFFFFF
+    return crc.to_bytes(4, "big")
+
+
+class Mute(object):
+    """Takes the sounds out of a converted stream's list of contents. Players wait for all it names: with a sound that never
+    comes, they don't show the picture either."""
+    def __init__(self) -> None:
+        self.pmt = -1
+        self.rest = b""  # the start of a packet
+        self.seen: tuple[bytes, bytes] = (b"", b"")  # a list and what it became
+
+    def __call__(self, data: bytes) -> bytes:
+        data = self.rest + data
+        at = 0
+        out = []
+        while at + PACKET <= len(data):
+            if data[at] != SYNC:  # inside a packet: on to the next one
+                after = data.find(SYNC, at + 1)
+                after = len(data) if after < 0 else after
+                out.append(data[at:after])
+                at = after
+                continue
+            p = data[at:at + PACKET]
+            out.append(self._packet(p) if p[1] & 0x40 and p[3] & 0x10 else p)
+            at += PACKET
+        self.rest = data[at:]
+        return b"".join(out)
+
+    def _packet(self, p: bytes) -> bytes:
+        pid = (p[1] & 0x1F) << 8 | p[2]
+        if pid not in (0, self.pmt):
+            return p
+        at = 5 + p[4] if p[3] & 0x20 else 4  # an encoder can fill the packet up before the list rather than after it
+        if at >= PACKET:
+            return p
+        if p[at:] == self.seen[0]:
+            return p[:at] + self.seen[1]
+        start = at + 1 + p[at]
+        section = p[start:]
+        if len(section) < 12:
+            return p
+        end = 3 + ((section[1] & 0x0F) << 8 | section[2]) - 4  # before its checksum
+        if end + 4 > len(section):  # goes on in another packet: left alone
+            return p
+        if pid == 0:
+            for i in range(8, end - 3, 4) if section[0] == 0 else ():
+                if section[i] or section[i + 1]:
+                    self.pmt = (section[i + 2] & 0x1F) << 8 | section[i + 3]
+            return p
+        if section[0] != 2:
+            return p
+        i = 12 + ((section[10] & 0x0F) << 8 | section[11])
+        kept = section[:i]
+        for name, _ in _streams(section, end):
+            size = 5 + ((section[i + 3] & 0x0F) << 8 | section[i + 4])
+            if "audio" not in name.split():
+                kept += section[i:i + size]
+            i += size
+        length = len(kept) + 4 - 3
+        kept = kept[:1] + bytes([kept[1] & 0xF0 | length >> 8, length & 0xFF]) + kept[3:]
+        body = (p[at:start] + kept + _checksum(kept)).ljust(PACKET - at, b"\xff")
+        self.seen = p[at:], body
+        return p[:at] + body
 
 
 def playing(nav: Any) -> str:

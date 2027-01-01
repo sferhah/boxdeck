@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "Ο δέκτης επανεκκινήθηκε σε {0} δ.",
   "The receiver restarts into {0}.": "Ο δέκτης επανεκκινείται στο {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "Ο δέκτης επανεκκινείται: η τηλεόραση σβήνει για ένα ή δύο λεπτά.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "Ο δέκτης στέλνει αυτή τη στιγμή αυτό το κανάλι χωρίς ήχο. Ίσως βοηθήσει να το επιλέξετε ξανά.",
   "The receiver's encoder is busy. Try again in a moment.": "Ο κωδικοποιητής του δέκτη είναι απασχολημένος. Δοκιμάστε ξανά σε λίγο.",
   "The root password is changed.": "Ο κωδικός πρόσβασης root άλλαξε.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "Ο κωδικός πρόσβασης root έχει λιγότερους από {0} χαρακτήρες. Είναι αυτός που προστατεύει τον δέκτη από το διαδίκτυο: επιλέξτε έναν μεγαλύτερο.",

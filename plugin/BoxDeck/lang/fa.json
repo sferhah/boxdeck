@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "رسیور در {0} ثانیه دوباره راه‌اندازی شد.",
   "The receiver restarts into {0}.": "رسیور با {0} دوباره راه‌اندازی می‌شود.",
   "The receiver restarts: the TV goes off for one or two minutes.": "رسیور دوباره راه‌اندازی می‌شود: تلویزیون یک یا دو دقیقه خاموش می‌شود.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "رسیور در حال حاضر این کانال را بدون صدا می‌فرستد. انتخاب دوبارهٔ آن شاید کمک کند.",
   "The receiver's encoder is busy. Try again in a moment.": "انکودر رسیور مشغول است. کمی بعد دوباره تلاش کنید.",
   "The root password is changed.": "رمز عبور root تغییر کرد.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "رمز عبور root کوتاه‌تر از {0} نویسه است. این رمز است که رسیور را در برابر اینترنت محافظت می‌کند: رمز طولانی‌تری انتخاب کنید.",

@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "A vevőegység {0} mp alatt újraindult.",
   "The receiver restarts into {0}.": "A vevőegység újraindul ezzel: {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "A vevőegység újraindul: a TV egy-két percre elsötétül.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "A vevőegység jelenleg hang nélkül küldi ezt a csatornát. Segíthet, ha újra kiválasztja.",
   "The receiver's encoder is busy. Try again in a moment.": "A vevőegység kódolója foglalt. Próbálja újra egy pillanat múlva.",
   "The root password is changed.": "A root-jelszó megváltozott.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "A root-jelszó rövidebb {0} karakternél. Ez védi a vevőegységet az internettől: válasszon hosszabbat.",

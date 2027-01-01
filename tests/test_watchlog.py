@@ -88,6 +88,97 @@ class Relayed(unittest.TestCase):
         self.assertIsNone(relay.sample)  # not kept in memory
 
 
+class Silent(unittest.TestCase):
+    """A converted stream with a picture, and a sound that is listed but doesn't come."""
+    REF = "1:0:19:1:440:1:C00000:0:0:0:"
+
+    @staticmethod
+    def filled(pid, section):
+        """As this receiver's encoder does: filled up before the list."""
+        return bytes([0x47, 0x40 | pid >> 8, pid & 255, 0x30, 182 - len(section), 0]) + b"\xff" * (181 - len(section)) + b"\0" + section
+
+    def test_a_list_filled_up_before_it(self):
+        entries = bytes([0x1B, 0xE1, 0, 0xF0, 0, 0x0F, 0xE1, 1, 0xF0, 0])
+        for packed in (packet, self.filled):
+            data = packed(0, table(0, b"\0\1\xe1\x23")) + packed(0x123, table(2, b"\xe1\0\xf0\0" + entries)) + packet(0x100) * 8
+            self.assertEqual((len(data), watchlog.contents(data)), (1880, "H.264 video, AAC audio"))
+            out = watchlog.Mute()(data * 3)
+            self.assertEqual((len(out), watchlog.contents(out), watchlog.contents(out[1880:])), (5640, "H.264 video", "H.264 video"))
+            section = out[out.index(b"\2\xb0"):]  # its length and checksum are right
+            size = 3 + section[2]
+            self.assertEqual(watchlog._checksum(section[:size]), b"\0" * 4)
+
+    @staticmethod
+    def made(sound=0, n=300):
+        entries = bytes([0x1B, 0xE1, 0, 0xF0, 0, 0x0F, 0xE1, 1, 0xF0, 0])
+        lists = packet(0, table(0, b"\0\1\xe1\x23")) + packet(0x123, table(2, b"\xe1\0\xf0\0" + entries))
+        return (lists + packet(0x100) * 20 + packet(0x101) * sound) * (n // 22)
+
+    def setUp(self):
+        self.later = []
+        for name, new in (("Later", lambda s, fn: self.later.append(fn) or mock.Mock()), ("reactor", mock.Mock()),
+                          ("controller", mock.Mock()), ("softcam_relay", lambda ref: None)):
+            patch = mock.patch.object(watch, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.sent = []
+        self.relay = watch.Relay(mock.Mock(transport=None, write=self.sent.append), self.REF, "hd")
+
+    def test_a_sound_that_comes_a_little_later(self):
+        self.relay.feed(self.made(n=600))
+        self.assertEqual((self.relay.flowing, self.sent), (False, []))
+        self.relay.feed(self.made(n=300))
+        self.assertFalse(self.relay.flowing)
+        self.relay.feed(self.made(sound=2))
+        self.assertEqual((self.relay.flowing, self.relay.mute), (True, None))
+        self.assertEqual(b"".join(self.sent), self.made(n=600) + self.made(n=300) + self.made(sound=2))  # all that was kept
+        self.later[-1]()  # too late to matter
+        self.assertEqual(len(self.sent), 1)
+
+    def test_asked_once_more_then_the_picture_alone(self):
+        first = self.relay.upstream = mock.Mock()
+        self.relay.feed(self.made(n=600))
+        self.later.pop()()
+        self.assertEqual((first.loseConnection.called, self.relay.prebuf_len, self.sent), (True, 0, []))
+        self.later.pop()()  # after a pause
+        self.assertEqual(watch.reactor.connectTCP.call_count, 1)
+        self.later.clear()
+        self.relay.feed(self.made(n=600))
+        self.later.pop()()
+        self.relay.feed(self.made()[:1000])  # cut anywhere
+        self.relay.feed(self.made()[1000:])
+        out = b"".join(self.sent)
+        self.assertEqual(len(out), len(self.made(n=600) + self.made()))
+        self.assertEqual((watchlog.contents(out), watchlog.lacks(out)), ("H.264 video", set()))
+        self.assertIn("the picture alone", "".join(watchlog._steps))
+
+    def test_the_second_time_may_be_right(self):
+        self.relay.feed(self.made(n=600))
+        self.later.pop()()
+        self.later.pop()()
+        self.relay.feed(self.made(sound=2, n=600))
+        self.assertEqual((self.relay.flowing, self.relay.mute), (True, None))
+
+    def test_original_is_sent_as_it_is(self):
+        relay = watch.Relay(mock.Mock(transport=None, write=self.sent.append), self.REF, "raw")
+        relay.feed(self.made(n=600))
+        self.assertEqual(b"".join(self.sent), self.made(n=600))
+
+    def test_left_while_waiting_for_it(self):
+        self.relay.feed(self.made(n=600))
+        self.relay._client_gone(None)
+        self.later.pop()()
+        self.assertEqual((self.later, self.sent), ([], []))
+
+    def test_the_checksum(self):
+        self.assertEqual(watchlog._checksum(b"123456789").hex(), "0376e6e7")  # the published check value of CRC-32/MPEG-2
+
+    def test_damaged_lists_never_fail(self):
+        whole = self.made(n=22)
+        for cut in range(376):
+            watchlog.Mute()(whole[:cut] + b"\xff\xff\xff" + whole[cut + 3:])
+
+
 class Encoders(unittest.TestCase):
     def found(self, *there):
         with mock.patch.object(watchlog.os.path, "exists", lambda p: p in there):

@@ -43,6 +43,9 @@ NO_PICTURE_BESIDE = ("This channel's stream has no picture while the TV is on an
 HELD = "Someone else is watching a channel on another frequency, and no other tuner is free. This one can play once they stop."
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
 LOOK_AGAIN = 1024 * 1024  # bytes after which the log looks again at a stream that began encrypted, or without saying what it holds
+SOUND_WAIT = 3.0  # seconds a converted stream may have a picture without the sound it lists. Then it is asked for once more
+SOUND_PAUSE = 0.5  # seconds for the encoder to be let go before that
+LISTEN = 16 * 1024  # bytes looked at together, for the sound
 NO_PICTURE_TIMEOUT = 8.0  # seconds without that much output before giving up
 
 
@@ -333,6 +336,11 @@ class Relay(object):
         self.unseen = False  # data came, without a picture in clear
         self.sample: list[bytes] | None = None  # the start of a stream the log looks at again
         self.watchdog: Later | None = None
+        self.silent: bytes | None = None  # there is a picture, and its sound is waited for: what came since the last look
+        self.sounds: set[int] = set()  # where it should come
+        self.sound_timer: Later | None = None
+        self.asked_for_sound = False  # a second time
+        self.mute: watchlog.Mute | None = None  # sent without its sound, which never came
         request.notifyFinish().addBoth(self._client_gone)
         _notice_gone(request)
 
@@ -341,6 +349,8 @@ class Relay(object):
             if core.left_unnoticed(self.request):
                 self._client_gone(None)
                 return
+            if self.mute:
+                data = self.mute(data)
             self.sent += len(data)
             self.request.write(data)
             if self.sample is not None:
@@ -351,24 +361,70 @@ class Relay(object):
             return
         self.prebuf.append(data)
         self.prebuf_len += len(data)
-        if self.prebuf_len >= PREBUFFER:
+        if self.silent is not None:
+            self._listen(data)
+        elif self.prebuf_len >= PREBUFFER:
             data = b"".join(self.prebuf)
-            holds, lacks = watchlog.contents(data, self.ref), watchlog.lacks(data, self.ref)
+            lacks = watchlog.lacks(data, self.ref)
             if "video" in lacks:  # still encrypted, or the encoder got the sound only: nobody could watch that
                 if not self.unseen:
-                    watchlog.step("no picture in it so far: %s" % holds)
+                    watchlog.step("no picture in it so far: %s" % watchlog.contents(data, self.ref))
                 self.unseen = True
                 self.prebuf, self.prebuf_len = [], 0
                 return
-            self.flowing = True
-            if self.watchdog:
-                self.watchdog.cancel()
-            watchlog.step("sending after %.1f s: %s%s" % (time.time() - self.began, holds, ", no sound yet" if "audio" in lacks else ""))
-            if watchlog.NO_LIST in holds or "encrypted" in holds:
-                self.sample = [data]
-            self.sent = len(data)
-            self.request.write(data)
-            self.prebuf = []
+            if "audio" in lacks and self.params:  # a player would wait for it too: nothing is lost by keeping it a little
+                self.silent, self.sounds = b"", watchlog.sounds(data)
+                if self.watchdog:
+                    self.watchdog.cancel()
+                self.sound_timer = Later(SOUND_WAIT, self._no_sound)
+                return
+            self._send("audio" not in lacks)
+
+    def _send(self, sound: bool = True) -> None:
+        """What was kept, and from now on all that comes."""
+        data = b"".join(self.prebuf)
+        holds = watchlog.contents(data, self.ref)
+        self._stop_listening()
+        self.flowing = True
+        if self.watchdog:
+            self.watchdog.cancel()
+        watchlog.step("sending after %.1f s: %s%s" % (time.time() - self.began, holds, "" if sound else ", but no sound this time either: the picture alone" if self.mute else ", no sound yet"))
+        if watchlog.NO_LIST in holds or "encrypted" in holds:
+            self.sample = [data]
+        if self.mute:
+            data = self.mute(data)
+        self.sent = len(data)
+        self.request.write(data)
+        self.prebuf = []
+
+    def _listen(self, data: bytes) -> None:
+        """Each piece is looked at once: all of it each time would keep the receiver busy."""
+        self.silent = (self.silent or b"") + data
+        if len(self.silent) < LISTEN:
+            return
+        if watchlog.brings(self.silent, self.sounds):
+            self._send()
+        else:
+            self.silent = b""
+
+    def _stop_listening(self) -> None:
+        self.silent = None
+        if self.sound_timer:
+            self.sound_timer.cancel()
+            self.sound_timer = None
+
+    def _no_sound(self) -> None:
+        """Seen on 2027-01-01 with HSE HD, for two minutes, in all qualities but Original: the encoder listed a sound and sent none."""
+        if self.closed or self.flowing or self.silent is None:
+            return
+        if not self.asked_for_sound:
+            self.asked_for_sound = True
+            watchlog.step("a picture but no sound in %d s: asking the encoder once more" % SOUND_WAIT)
+            self._give_up_connection()
+            Later(SOUND_PAUSE, self._connect)
+            return
+        self.mute = watchlog.Mute()
+        self._send(False)
 
     def _no_picture(self) -> None:
         if not self.flowing and not self.closed:
@@ -458,6 +514,7 @@ class Relay(object):
     def _give_up_connection(self) -> None:
         """Before another one."""
         self.softcam = False
+        self._stop_listening()
         if self.watchdog:
             self.watchdog.cancel()
         old, self.upstream = self.upstream, None
@@ -560,6 +617,7 @@ class Relay(object):
         if not self.closed:
             watchlog.step("the browser left after %d kB" % (self.sent // 1000))
         self.closed = True
+        self._stop_listening()
         if self.watchdog:
             self.watchdog.cancel()
         if self.upstream is not None:
@@ -573,6 +631,7 @@ class Relay(object):
             self._finish()
 
     def _finish(self) -> None:
+        self._stop_listening()
         if self.watchdog:
             self.watchdog.cancel()
         if self.upstream is not None:

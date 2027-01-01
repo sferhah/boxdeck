@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "De ontvanger is in {0} s herstart.",
   "The receiver restarts into {0}.": "De ontvanger herstart met {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "De ontvanger herstart: de tv valt een tot twee minuten uit.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "De ontvanger stuurt deze zender op dit moment zonder geluid. Hem opnieuw kiezen kan helpen.",
   "The receiver's encoder is busy. Try again in a moment.": "De encoder van de ontvanger is bezet. Probeer het zo opnieuw.",
   "The root password is changed.": "Het root-wachtwoord is gewijzigd.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "Het root-wachtwoord is korter dan {0} tekens. Het beschermt de ontvanger tegen het internet: kies een langer wachtwoord.",

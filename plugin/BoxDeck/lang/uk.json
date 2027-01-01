@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "Ресивер перезапустився за {0} с.",
   "The receiver restarts into {0}.": "Ресивер перезапускається. Запуститься {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "Ресивер перезапускається: телевізор не показуватиме одну-дві хвилини.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "Зараз ресивер передає цей канал без звуку. Може допомогти повторний вибір каналу.",
   "The receiver's encoder is busy. Try again in a moment.": "Кодувальник ресивера зайнятий. Спробуйте ще раз за мить.",
   "The root password is changed.": "Пароль root змінено.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "Пароль root має менше ніж {0} символів. Саме він захищає ресивер від інтернету: виберіть довший.",

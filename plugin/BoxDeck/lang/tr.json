@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "Alıcı {0} sn içinde yeniden başladı.",
   "The receiver restarts into {0}.": "Alıcı yeniden başlıyor, açılacak sistem: {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "Alıcı yeniden başlıyor: TV bir iki dakika kapalı kalır.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "Alıcı şu anda bu kanalı sessiz gönderiyor. Kanalı yeniden seçmek işe yarayabilir.",
   "The receiver's encoder is busy. Try again in a moment.": "Alıcının kodlayıcısı meşgul. Birazdan yeniden deneyin.",
   "The root password is changed.": "Root parolası değiştirildi.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "Root parolası çok kısa (en az {0} karakter olmalı). Alıcıyı internete karşı koruyan bu paroladır: daha uzun bir parola seçin.",

@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "Receptorul a repornit în {0} s.",
   "The receiver restarts into {0}.": "Receptorul repornește în {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "Receptorul repornește: imaginea TV dispare un minut sau două.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "Receptorul trimite momentan acest canal fără sunet. Alegerea lui din nou poate ajuta.",
   "The receiver's encoder is busy. Try again in a moment.": "Encoderul receptorului este ocupat. Încercați din nou peste câteva momente.",
   "The root password is changed.": "Parola root a fost schimbată.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "Parola root are mai puțin de {0} caractere. Ea protejează receptorul față de internet: alegeți una mai lungă.",

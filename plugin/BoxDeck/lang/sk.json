@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "Prijímač sa reštartoval za {0} s.",
   "The receiver restarts into {0}.": "Prijímač sa reštartuje do {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "Prijímač sa reštartuje: TV sa na jednu až dve minúty vypne.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "Prijímač teraz posiela tento kanál bez zvuku. Môže pomôcť zvoliť ho znova.",
   "The receiver's encoder is busy. Try again in a moment.": "Kodér prijímača je zaneprázdnený. O chvíľu to skúste znova.",
   "The root password is changed.": "Heslo používateľa root je zmenené.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "Heslo používateľa root je príliš krátke (menej znakov ako {0}). Chráni prijímač pred internetom: zvoľte dlhšie.",

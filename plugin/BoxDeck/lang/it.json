@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "Il ricevitore si è riavviato in {0} s.",
   "The receiver restarts into {0}.": "Il ricevitore si riavvia con {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "Il ricevitore si riavvia: la TV si spegne per uno o due minuti.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "Al momento il ricevitore invia questo canale senza audio. Sceglierlo di nuovo può aiutare.",
   "The receiver's encoder is busy. Try again in a moment.": "L'encoder del ricevitore è occupato. Riprovare tra un momento.",
   "The root password is changed.": "La password di root è stata cambiata.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "La password di root ha meno di {0} caratteri. È ciò che protegge il ricevitore da internet: scegline una più lunga.",

@@ -71,6 +71,7 @@
   .info .right { margin-inline-start:auto; display:flex; gap:10px; align-items:center; }
   .info select { width:auto; }
   #original-note { flex-basis:100%; color:var(--muted); }
+  #no-sound { flex-basis:100%; }
   .err { color:var(--bad); }
   @media (max-width: 760px) {
     .layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
@@ -117,6 +118,7 @@
         <label for="quality" style="color:var(--muted)">Quality</label>
         <select id="quality"></select>
       </div>
+      <div id="no-sound" role="status" hidden>The receiver sends this channel without its sound at the moment. Choosing it again can help.</div>
       <div id="original-note" hidden>Use the BoxDeck TV app for this quality: a browser can have trouble with its picture or sound.</div>
     </div>
     <div id="debug-panel" hidden>
@@ -403,6 +405,7 @@ function play(it) {
   stopPlayer();
   document.getElementById('quality-row').style.display = isIptv(it) ? 'none' : '';  // IPTV is passed on as it is
   document.getElementById('original-note').hidden = !original(it);
+  document.getElementById('no-sound').hidden = true;
   if (isIptv(it)) playIptv(it); else playTs(it);
 }
 
@@ -482,6 +485,13 @@ function playTs(it, iptvUrl) {
   if (!iptvUrl) config.programNumber = parseInt(it.ref.split(':')[3], 16);  // as broadcast, the stream names every channel of its frequency
   player = mpegts.createPlayer(source, config);
   errored = false;
+  const shown = player, noSound = document.getElementById('no-sound');
+  let heard = false;
+  if (!iptvUrl && q !== 'raw') {
+    // the encoder gave none, and the receiver took it out of the stream (watch.py, _no_sound). The player says nothing then, so it is told once the picture plays
+    player.on(mpegts.Events.MEDIA_INFO, m => { heard = heard || !!m.audioCodec; if (heard && player === shown) noSound.hidden = true; });
+    video.addEventListener('playing', () => { if (player === shown) noSound.hidden = heard; }, { once: true });
+  }
   if (DEBUG) {
     dbg('play ' + it.name + ', quality ' + q + (tries.length ? ', trying: ' + tries.join(', ') : ''));
     player.on(mpegts.Events.MEDIA_INFO, m => dbg(`media: ${m.mimeType} ${m.width}x${m.height} ${m.fps || '?'} fps, audio ${m.audioCodec} ${m.audioSampleRate || ''}`));

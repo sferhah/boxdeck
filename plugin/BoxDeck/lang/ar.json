@@ -519,6 +519,7 @@
   "The receiver restarted in {0} s.": "أعيد تشغيل الجهاز خلال {0} ث.",
   "The receiver restarts into {0}.": "يُعاد تشغيل الجهاز إلى {0}.",
   "The receiver restarts: the TV goes off for one or two minutes.": "يُعاد تشغيل الجهاز: ينطفئ التلفاز دقيقة أو دقيقتين.",
+  "The receiver sends this channel without its sound at the moment. Choosing it again can help.": "يرسل الجهاز هذه القناة بدون صوت حاليًا. قد يفيد اختيارها مرة أخرى.",
   "The receiver's encoder is busy. Try again in a moment.": "مرمّز الجهاز مشغول. أعد المحاولة بعد لحظات.",
   "The root password is changed.": "تم تغيير كلمة مرور root.",
   "The root password is shorter than {0} characters. It is what protects the box from the internet: choose a longer one.": "كلمة مرور root أقصر من {0} أحرف. هي التي تحمي الجهاز من الإنترنت: اختر كلمة أطول.",
