@@ -127,7 +127,7 @@ On a phone or a television there are no arguments: `--dart-define=player=media_k
 
 ### The players compared
 
-State of 2027-01-01. fvp is the default everywhere; the user wants as many players as possible, and which one each system starts with isn't decided. "Not tried" means just that.
+State of 2027-01-01. Android, phones and televisions alike, starts with ExoPlayer (the user's choice, that day), every other system with fvp; who has chosen a player keeps it. The user wants as many players as possible. "Not tried" means just that.
 The player is chosen under the picture, in a row like the qualities' (on a television in the settings: OK goes to the next one), at once and for everybody on the device (`setPlayer()` in `lib/watch.dart`);
 only those the system has are shown (`PlayerEngine.names`). `--player=` on a computer and `--dart-define=player=` when it is built come before and after that choice.
 ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directly, without a Flutter package: `lib/players/exo_engine.dart` and
@@ -145,7 +145,7 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directl
 | Mac | in the app | not tried | |
 | Real iPhone, real television or stick | not tried | not tried | not tried |
 | Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg |
-| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | made to be noticed as with fvp; never seen happening |
+| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | noticed as with fvp (seen in the television emulator, whose chip refuses the test server's small picture) |
 | Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows | fine, on Windows | fine, in the TV emulator |
 | Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already |
 | The library's age | kept up to date | mpv of 2023 | 1.9.2, the version that comes with fvp |
@@ -160,6 +160,9 @@ left out (`Timed` in `Exo.kt`). Try every quality after a change there, not Orig
 Sound the device can't decode goes to the FFmpeg that fvp brings (`Sound.kt`, `src/main/cpp/sound.c`), so the package has no second one. The device's own decoder always comes first, and a channel that has both kinds
 of sound keeps the usual one (Al Jazeera English on the phone: MP2, not AC-3). FFmpeg's version is checked when it is opened: after an update of fvp, if the log says `can't play` for `audio/ac3`, compare what
 `sound.c` declares with the new headers and raise `MAJOR`. Tried with AC-3, E-AC-3 and DTS in the television emulator, and the decoder alone on the phone; no real channel with Dolby only yet.
+
+A decoder on the processor makes its pictures wider than they are (320 in 384, 720 in 768), and Flutter shows them whole, with a strip of rubbish at the side: its `SurfaceProducer` cuts nothing off, and the decoder
+doesn't say how wide they are. `Exo.kt` then moves to a `SurfaceTexture`, which Android cuts. Not for the chips: with Vulkan, Flutter copies each of its pictures and waits for it.
 
 The teeth are only in Original: the other qualities are converted by the receiver, and showed none in what was tried.
 What the app asks of a receiver: [docs/PROTOCOL.md](../docs/PROTOCOL.md). To try it without one: `python tools/testserver.py`,

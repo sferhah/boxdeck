@@ -54,6 +54,8 @@ class ExoEngine extends PlayerEngine {
       case 'size':
         final [w as double, h as double] = value! as List;
         picture.value = w > 0 && h > 0 ? Size(w, h) : null;
+      case 'texture': // another one from now on
+        _texture.value = value! as int;
       case 'kind':
         _kind = value as String?;
       case 'read' when hasEnd(): // what has an end is still to be played

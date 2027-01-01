@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -51,6 +52,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /** ExoPlayer (AndroidX Media3), for lib/players/exo_engine.dart. Each of its engines has a number and a player of its own. */
 class ExoPlayers(private val context: Context, messenger: BinaryMessenger, private val textures: TextureRegistry) : MethodChannel.MethodCallHandler {
@@ -92,6 +94,11 @@ private class Exo(private val context: Context, private val textures: TextureReg
     private val main = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
     private var texture: TextureRegistry.SurfaceProducer? = null
+
+    /** In place of [texture], for a decoder on the processor: it makes its pictures wider than they are (720 in 768), and Flutter shows [texture]
+     *  whole, with a strip of rubbish at the side. Here Android cuts it off; not used for a chip, since Flutter copies each picture. */
+    private var cut: Pair<TextureRegistry.SurfaceTextureEntry, Surface>? = null
+    private val onProcessor: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var turn = 0
     private var url = ""
     private var sought: (() -> Unit)? = null
@@ -125,7 +132,7 @@ private class Exo(private val context: Context, private val textures: TextureReg
         p.prepare()
         main.removeCallbacks(tick)
         main.post(tick)
-        return texture!!.id()
+        return cut?.first?.id() ?: texture!!.id()
     }
 
     /** Media3's own, with [Timed] for a broadcast's sound. */
@@ -152,6 +159,7 @@ private class Exo(private val context: Context, private val textures: TextureReg
     private fun create(): ExoPlayer {
         val decoders = MediaCodecSelector { mime, secure, tunneling ->
             val found = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            found.forEach { if (it.softwareOnly) onProcessor.add(it.name) }
             if (mime in processor) found.sortedBy { !it.softwareOnly } else found
         }
         val renderers = object : DefaultRenderersFactory(context) {
@@ -188,6 +196,8 @@ private class Exo(private val context: Context, private val textures: TextureReg
         stop()
         player?.release()
         texture?.release()
+        cut?.run { second.release(); first.release() }
+        cut = null
         player = null
         texture = null
     }
@@ -218,11 +228,11 @@ private class Exo(private val context: Context, private val textures: TextureReg
 
     // Android takes the surface away in the background
     override fun onSurfaceAvailable() {
-        player?.setVideoSurface(texture?.surface)
+        if (cut == null) player?.setVideoSurface(texture?.surface)
     }
 
     override fun onSurfaceCleanup() {
-        player?.setVideoSurface(null)
+        if (cut == null) player?.setVideoSurface(null)
     }
 
     private val period = Timeline.Period()
@@ -280,8 +290,15 @@ private class Exo(private val context: Context, private val textures: TextureReg
         tell("kind", turn, format.sampleMimeType)
     }
 
-    override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) =
+    override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
         log("video decoder $decoderName, $initializationDurationMs ms")
+        if (decoderName !in onProcessor || cut != null) return
+        val entry = textures.createSurfaceTexture()
+        val surface = Surface(entry.surfaceTexture())
+        cut = entry to surface
+        player?.setVideoSurface(surface)
+        tell("texture", turn, entry.id())
+    }
 
     override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) =
         log("audio decoder $decoderName, $initializationDurationMs ms")

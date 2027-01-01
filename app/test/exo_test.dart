@@ -1,5 +1,8 @@
+import 'package:boxdeck_app/players/engine.dart';
 import 'package:boxdeck_app/players/exo_engine.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// ExoPlayer's half in Dart, with an Android that only notes what it is asked.
@@ -72,6 +75,26 @@ void main() {
     await engine.open('http://127.0.0.1/b');
     expect(opened()['processor'], ['video/avc']);
     expect(opened()['fresh'], false);
+  });
+
+  testWidgets('a decoder on the processor: its pictures come by another texture, and the next stream keeps it', (tester) async {
+    int shown() => tester.widget<Texture>(find.byType(Texture)).textureId;
+    await engine.open('http://127.0.0.1/a');
+    await told('size', [720.0, 576.0]);
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: engine.view()));
+    expect(shown(), 7);
+    await told('texture', 8);
+    await tester.pump();
+    expect(shown(), 8);
+  });
+
+  test('it is the one Android starts with, and no other system has it', () {
+    for (final system in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = system;
+      final android = system == TargetPlatform.android;
+      expect((PlayerEngine.names.keys.first, PlayerEngine.names.containsKey('exoplayer')), (android ? 'exoplayer' : 'fvp', android));
+    }
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('closed, it hears nothing more', () async {

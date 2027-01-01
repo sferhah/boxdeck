@@ -20,7 +20,7 @@ import 'trace.dart';
 import 'updates.dart';
 import 'watch.dart';
 
-/// Arguments, to try things: --player=media_kit (fvp otherwise), --decoders=FFmpeg (the processor only; see fvp_engine.dart),
+/// Arguments, to try things: --player=media_kit (the first of PlayerEngine.names otherwise), --decoders=FFmpeg (the processor only; see fvp_engine.dart),
 /// --sound=PulseAudio (what plays the sound; same file),
 /// --deinterlace (fvp: no teeth on what moves in 1080i, for more than one processor core), --deinterlace=no (media_kit: leaves the teeth),
 /// --server="ADDRESS USER", --muted, --tv (a television's screens),
