@@ -51,20 +51,43 @@ def contents(data: bytes, ref: str = "") -> str:
 
 def lacks(data: bytes, ref: str = "") -> set[str]:
     """What a piece of a stream says it has but doesn't bring in clear: "video", "audio" (none of its sounds). Without a list of
-    its contents, "video" if most of it is encrypted. Empty if that can't be told. Never fails."""
+    its contents (a 4K channel can send it once a second only), "video" if most of it is encrypted, and its largest part is taken for
+    the video. Empty if that can't be told. Never fails.
+    "key", with "video": it is said to be in clear and isn't a picture, as after the wrong key. "start": no picture begins in it, so
+    that can't be told yet."""
     try:
         parts, count, _, arrived = _read(data, int((ref.split(":") + [""] * 4)[3] or "0", 16))
         if not parts:
-            return {"video"} if 2 * sum(locked for _, locked in arrived.values()) > count else set()
+            if 2 * sum(locked for _, locked in arrived.values()) > count:
+                return {"video"}
+            largest = max(arrived, key=lambda pid: arrived[pid][0], default=None)
+            return set() if largest is None else _unlike_a_picture(data, [largest])
         missing = set()
         for kind in ("video", "audio"):
             pids = [pid for name, pid in parts if kind in name.split()]
             if pids and not any(arrived.get(pid, (0, 0))[0] for pid in pids):
                 missing.add(kind)
+            elif pids and kind == "video":
+                missing |= _unlike_a_picture(data, pids)
         return missing
     except Exception as e:
         log("watch: can't tell what a stream lacks: %r" % e)
         return set()
+
+
+def _unlike_a_picture(data: bytes, pids: list[int]) -> set[str]:
+    """Empty if one picture at least begins as it must, of those said to be in clear. The softcam's relay calls clear all it
+    decrypted, with the wrong key too (UHD1 and RTL UHD on 2027-01-02: none of 499 was right). A sound begins in the same way."""
+    right = wrong = 0
+    for at in range(_first(data), len(data) - PACKET + 1, PACKET):
+        p = data[at:at + PACKET]
+        if p[1] & 0x40 and p[3] & 0x10 and not p[3] & 0x80 and ((p[1] & 0x1F) << 8 | p[2]) in pids:
+            body = p[5 + p[4]:] if p[3] & 0x20 else p[4:]
+            if body[:3] == b"\0\0\1":
+                right += 1
+            elif len(body) >= 3:
+                wrong += 1
+    return set() if right else {"video", "key"} if wrong else {"start"}
 
 
 def sounds(data: bytes) -> set[int]:
@@ -86,13 +109,18 @@ def _contents(data: bytes, sid: int) -> str:
                      ", %d %% of it encrypted" % (100 * scrambled // count) if scrambled else "")
 
 
+def _first(data: bytes) -> int:
+    """Where its first whole packet is; its end if it has none."""
+    return next((i for i in range(min(PACKET, len(data))) if data[i::PACKET][:5] == bytes([SYNC]) * 5), len(data))
+
+
 def _read(data: bytes, sid: int) -> tuple[list[tuple[str, int]], int, int, dict[int, tuple[int, int]]]:
     """The channel's parts (name, PID), the packets, those encrypted, and for each PID those with something in them: clear, encrypted."""
-    start = next((i for i in range(min(PACKET, len(data))) if data[i::PACKET][:5] == bytes([SYNC]) * 5), None)
     pmt, scrambled, count = -1, 0, 0
     streams: list[tuple[str, int]] = []
     arrived: dict[int, tuple[int, int]] = {}
-    for at in range(len(data) if start is None else start, len(data) - PACKET + 1, PACKET):
+    begun = b""  # the channel's list, which goes on in other packets if it is long (631 bytes for UHD1)
+    for at in range(_first(data), len(data) - PACKET + 1, PACKET):
         p = data[at:at + PACKET]
         count += 1
         scrambled += p[3] >> 6 != 0
@@ -100,10 +128,10 @@ def _read(data: bytes, sid: int) -> tuple[list[tuple[str, int]], int, int, dict[
         if p[3] & 0x10:
             clear, locked = arrived.get(pid, (0, 0))
             arrived[pid] = (clear, locked + 1) if p[3] & 0x80 else (clear + 1, locked)
-        if streams or not p[1] & 0x40 or not p[3] & 0x10 or pid not in (0, pmt):
+        if streams or not p[3] & 0x10 or pid not in (0, pmt) or not (p[1] & 0x40 or begun and pid == pmt):
             continue
         body = p[5 + p[4]:] if p[3] & 0x20 else p[4:]
-        section = body[1 + body[0]:] if body else b""
+        section = begun + body if not p[1] & 0x40 else body[1 + body[0]:] if body else b""
         if len(section) < 12:
             continue
         end = min(len(section), 3 + ((section[1] & 0x0F) << 8 | section[2]) - 4)  # before its checksum
@@ -113,7 +141,10 @@ def _read(data: bytes, sid: int) -> tuple[list[tuple[str, int]], int, int, dict[
                 if number and (number == sid or pmt < 0):  # 0: the network's own table
                     pmt = (section[i + 2] & 0x1F) << 8 | section[i + 3]
         elif pid == pmt and section[0] == 2:
-            streams = _streams(section, end)
+            begun = section if len(section) < 3 + ((section[1] & 0x0F) << 8 | section[2]) else b""
+            streams = [] if begun else _streams(section, end)
+    if begun and not streams:  # cut: what there is of it
+        streams = _streams(begun, len(begun))
     return streams, count, scrambled, arrived
 
 

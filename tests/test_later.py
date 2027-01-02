@@ -442,6 +442,19 @@ class ChangingChannel(unittest.TestCase):
         r._no_picture()
         self.assertEqual(r.request.code, 504)
 
+    def test_the_wrong_key_from_the_softcams_relay_then_the_stream_server(self):
+        wrong = stream(0x1B, begins=False) * (watch.PREBUFFER // 1880 + 1)
+        with mock.patch.object(watch, "softcam_relay", lambda ref: ("127.0.0.1", 17999)), \
+                mock.patch.object(watch.reactor, "connectTCP", create=True) as connect:
+            r = watch.Relay(FakeRequest(), self.A, "raw")
+            r.start()
+            r.feed(wrong)
+            r._no_picture()
+            self.assertEqual((self.asked(connect), r.closed, r.unseen, r.wrong_key), (["relay", "server"], False, False, False))
+            r.feed(self.ENCRYPTED)
+            r._no_picture()
+        self.assertEqual((r.request.code, r.request.finished), (504, True))
+
     def test_a_picture_that_comes_a_little_later_plays(self):
         r = self.relay(self.A)
         r.feed(self.ENCRYPTED)

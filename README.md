@@ -545,6 +545,10 @@ directly (by `id`, else by name), and back/forward move between channels.
   streams. This only detects it: the TV is never switched because of it, so of a channel the TV isn't on, nothing is said about the TV:
   the answer is 428 then, and suggests "Always zap" (a channel can be decrypted for its stream only once the TV is on it: M6, that day).
   A missing sound is only told in the log.
+- "In clear" is only what the stream says: the softcam's relay marks all it decrypted so, with the wrong key too (two 4K channels on 2027-01-02). So at least one
+  picture must also begin as MPEG wants it (`00 00 01`), or it counts as no picture. With a 4K channel the first 96 kB can hold no beginning: up to
+  512 kB are then waited for, and sent as they are if there is still none. Such a channel sends its list of contents about once a second, in several packets:
+  without it, the largest part of the stream is taken for the video. Only the start of a stream is looked at, not a key that goes wrong later.
 - A converted stream can have a picture but none of the sound it lists (HSE HD on 2027-01-01, for two minutes, cause not found; not since). Players then wait
   for ever. After 3 s BoxDeck asks the encoder once more; if that gives no sound either, it takes the sound out of the stream's list (`watchlog.Mute`), so the
   picture plays alone, in the apps too, and the page says so.

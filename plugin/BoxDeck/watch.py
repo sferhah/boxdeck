@@ -43,6 +43,7 @@ NO_PICTURE_BESIDE = ("This channel's stream has no picture while the TV is on an
                      "The setting “Always zap” on BoxDeck's Tuners screen may help.")
 HELD = "Someone else is watching a channel on another frequency, and no other tuner is free. This one can play once they stop."
 PREBUFFER = 96 * 1024  # bytes of encoder output that prove there is a picture
+START_WAIT = 512 * 1024  # bytes in which a picture should begin: a whole one of a 4K channel can be larger than PREBUFFER
 LOOK_AGAIN = 1024 * 1024  # bytes after which the log looks again at a stream that began encrypted, or without saying what it holds
 SOUND_WAIT = 3.0  # seconds a converted stream may have a picture without the sound it lists. Then it is asked for once more
 SOUND_PAUSE = 0.5  # seconds for the encoder to be let go before that
@@ -343,7 +344,9 @@ class Relay(object):
         self.flowing = False
         self.prebuf: list[bytes] = []
         self.prebuf_len = 0
+        self.next_look = PREBUFFER  # bytes kept when they are looked at
         self.unseen = False  # data came, without a picture in clear
+        self.wrong_key = False  # it was said to be in clear, and wasn't a picture
         self.sample: list[bytes] | None = None  # the start of a stream the log looks at again
         self.watchdog: Later | None = None
         self.silent: bytes | None = None  # there is a picture, and its sound is waited for: what came since the last look
@@ -373,14 +376,18 @@ class Relay(object):
         self.prebuf_len += len(data)
         if self.silent is not None:
             self._listen(data)
-        elif self.prebuf_len >= PREBUFFER:
+        elif self.prebuf_len >= self.next_look:
             data = b"".join(self.prebuf)
             lacks = watchlog.lacks(data, self.ref)
             if "video" in lacks:  # still encrypted, or the encoder got the sound only: nobody could watch that
-                if not self.unseen:
-                    watchlog.step("no picture in it so far: %s" % watchlog.contents(data, self.ref))
-                self.unseen = True
-                self.prebuf, self.prebuf_len = [], 0
+                key = "key" in lacks
+                if not self.unseen or key and not self.wrong_key:
+                    watchlog.step("no picture in it so far: %s%s" % (watchlog.contents(data, self.ref), ", decrypted with the wrong key" if key else ""))
+                self.unseen, self.wrong_key = True, self.wrong_key or key
+                self.prebuf, self.prebuf_len, self.next_look = [], 0, PREBUFFER
+                return
+            if "start" in lacks and self.prebuf_len < START_WAIT:
+                self.next_look = self.prebuf_len + PREBUFFER
                 return
             if "audio" in lacks and self.params:  # a player would wait for it too: nothing is lost by keeping it a little
                 self.silent, self.sounds = b"", watchlog.sounds(data)
@@ -531,7 +538,8 @@ class Relay(object):
         if old is not None:
             self.request.unregisterProducer()
             old.loseConnection()
-        self.prebuf, self.prebuf_len, self.unseen = [], 0, False
+        self.prebuf, self.prebuf_len, self.next_look = [], 0, PREBUFFER
+        self.unseen = self.wrong_key = False
 
     def _play(self, nav: Any) -> bool:
         """False if the image failed to switch the TV (seen on a Zgemma H17 on 2026-12-26): playService runs its own code and
