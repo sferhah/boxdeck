@@ -147,7 +147,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   Still to do: the login (outside use).
   The second player, media_kit (mpv), since 2027-01-01 (the user asked for it that day): `--player=media_kit`; fvp stays the default outside Android. It corrects 1080i on the graphics card with a program of
   ours (`lib/players/interlaced.dart`; `app/README.md`, "Interlaced channels"). Works on Windows, with `tools/testserver.py` and eight of the receiver's 1080i channels.
-  In simulators (`--dart-define=player=media_kit`): on Android sound but a black picture, which the app doesn't notice; on iPhone it plays, but 1080i can't be corrected there. On the user's real Android phone it plays, 1080i without teeth (our correction stays off there: the pictures don't say they are interlaced). No real iPhone, television or Mac yet:
+  In simulators (`--dart-define=player=media_kit`): on Android mpv can't draw at all, and fvp takes over (2027-01-02); on iPhone it plays, but 1080i can't be corrected there. On the user's real Android phone it plays, 1080i without teeth (our correction stays off there: the pictures don't say they are interlaced). No real iPhone, television or Mac yet:
   don't make it the default on a system before it has shown a picture on a real one.
   Its mpv is of 2023 and ignores an option it doesn't know without a word: look for the name in `libmpv-2.dll`.
   The third, ExoPlayer, Android only (2027-01-01; the user wants "as many players as possible"): `Exo.kt` and `lib/players/exo_engine.dart`, `--dart-define=player=exoplayer`. Lighter than mpv on the user's phone. Dolby and DTS go through fvp's own FFmpeg (`Sound.kt`, `sound.c`), which is checked by its version: look at it after each update of fvp.

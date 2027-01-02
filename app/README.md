@@ -15,7 +15,7 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
   Store on Windows (asked through Windows: `windows/runner/store_update.cpp`). `--version=0.9.0` shows what an old app would say (Linux).
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit, which is mpv (`--player=media_kit`, to try it; not in the Linux and Apple TV builds).
   How they compare: [below](#the-players-compared). On Android there is ExoPlayer too.
-  What follows is about fvp; media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it.
+  What follows is about fvp; media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it; when it says that it can't show a picture at all, fvp takes over.
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
   Some chips and graphics cards get stuck: the picture stops and the sound goes on. After 5 s without a new picture, or 10 s with less than a quarter
@@ -122,7 +122,7 @@ given 150 (`vd-lavc-software-fallback`). Check in the log that `Using hardware d
 
 On a phone or a television there are no arguments: `--dart-define=player=media_kit` chooses it when the app is built. Tried on 2027-01-01:
 
-- Android (a television's and a phone's emulator): the sound plays, the picture stays black (`Could not create EGL context`, `Video: no video`), and the app doesn't notice.
+- Android (a television's and a phone's emulator): the sound plays, the picture stays black (`Could not create EGL context`, `Video: no video`). Since 2027-01-02 fvp takes over then.
 - A real Android phone (Realme RMX3760, Android 15): it plays, decoded by the phone (`mediacodec-copy`), two channels in Original (1920x1080) in 3.6 and 3.9 s, for 1.1 to 1.2 processor cores. Through a VPN on the phone one stuttered, with damaged packets; without it, nothing. The pictures never
   say there that they are interlaced, so our correction stays off; the moving text showed no teeth all the same, most likely because the phone's decoder corrects it. Other phones may not.
 - iPhone: a 1080i channel plays, but with its teeth, though the log says `corrected`: the library draws with the processor in a simulator, where mpv's shaders do nothing. A real iPhone
@@ -143,18 +143,18 @@ ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directl
 | Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores | |
 | Real Android phone (Realme RMX3760), two channels in Original | | starts in 3.6 and 3.9 s, 1.1 to 1.2 cores, no teeth seen | starts in 3.0 and 4.7 s, 0.8 to 0.9 cores, no teeth seen |
 | The same phone, a third channel in Original, one after the other (7 s each) | 0.85 cores | 1.06 cores | 0.64 cores |
-| Android TV emulator | plays | sound, but a black picture | plays |
+| Android TV emulator | plays | can't draw: fvp takes over | plays; 1080i in Original ends with fvp |
 | iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | |
 | Mac | in the app | not tried | |
 | Real iPhone, real television or stick | not tried | not tried | not tried |
 | Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg |
-| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) |
+| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed; only when it can't draw at all, and then fvp takes over | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) |
 | Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows | fine, on Windows | fine, in the TV emulator |
 | Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already |
 | The library's age | kept up to date | mpv of 2023 | 1.9.2, the version that comes with fvp |
 
 - **fvp**: the most tried, on every system. 1080i in Original keeps its teeth on Windows, or costs a whole core.
-- **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip, nor that it has no picture.
+- **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip. In the television emulator it can't draw at all: Android refuses the drawing context that mpv asks for (`EGL_BAD_ATTRIBUTE`), each time. mpv says so, and fvp takes over until the app is closed.
 - **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. For a picture it depends on that device: in the television emulator a real 1080i channel gave one picture with Android's decoder on the processor, and fvp plays it. That handover is not remembered: the next start tries ExoPlayer again, so such a device waits some 20 s for its first moving picture. For sound it has FFmpeg to fall back on.
 
 A receiver's converted stream begins with four or five packets of sound that don't say when they are to be heard. Media3 gives up the whole stream at the first one (`Unexpected IllegalStateException`), so they are

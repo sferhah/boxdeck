@@ -51,6 +51,9 @@ abstract class PlayerEngine {
   /// What makes the pictures is stuck: from the next [open] on, the processor makes those of this kind. False if it did already.
   bool leaveChip() => false;
 
+  /// It has said that it can't show pictures here, whatever the stream: only its sound goes on.
+  bool get blind => false;
+
   /// How the player is doing, for the log.
   String get state => 'at $position ms';
 

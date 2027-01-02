@@ -86,6 +86,10 @@ class FakeEngine extends PlayerEngine {
   /// The sound goes on without the pictures, unless the processor makes them ([always]: even then).
   bool frozen = false, always = false, processor = false;
 
+  /// It says that it can't show pictures here.
+  @override
+  bool blind = false;
+
   /// This many pictures a second come from the chip, of the [rate] the stream says; the processor makes 25.
   double? few;
   final _since = Stopwatch()..start();
@@ -568,7 +572,7 @@ void main() {
       await Future<void>.delayed(const Duration(seconds: 3));
       expect((engine.opened, engine.processor, watch.phase), (2, true, Phase.playing));
     });
-    for (final (what, rate, few) in [('half the pictures of an interlaced channel', 50.0, 25.0), ('a slow channel', 5.0, 4.0), ('few pictures, of a rate not known', 0.0, 4.0)]) {
+    for (final (what, rate, few) in [('half the pictures of an interlaced channel', 50.0, 25.0), ('a slow channel', 5.0, 4.0), ('few pictures, of a rate not known', 0.0, 4.0), ('a rate that is none', 90000.0, 26.0)]) {
       test('$what: left alone', () async {
         box.stream = send;
         engine
@@ -609,6 +613,18 @@ void main() {
         expect((made.join(), two.player, two.settings.getString('player'), two.phase), (others.join(), 'fvp', null, Phase.playing));
       });
     }
+    test('a player that says it has no picture here: the last resort takes over at once, and is not remembered', () async {
+      box.stream = send;
+      final others = <FakeEngine>[];
+      final two = WatchController(watch.api, engine, watch.settings, player: 'a', players: const {'a': 'A', 'fvp': 'F'}, make: (_) => (others..add(FakeEngine())).last);
+      addTearDown(two.dispose);
+      engine.blind = true;
+      await two.start();
+      two.play(two.playable.first);
+      await until(() => two.player == 'fvp' && two.phase == Phase.playing);
+      expect((engine.opened, engine.processor, others.single.opened, two.settings.getString('player')), (1, false, 1, null));
+    });
+
     test('in the background nothing is asked for; it comes back with the same channel', () async {
       box.stream = send;
       await watch.start();

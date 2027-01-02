@@ -23,7 +23,7 @@ class MediaKitEngine extends PlayerEngine {
 
   /// Goes up with each [open] and [stop]: what belongs to an older one is late.
   int _turn = 0;
-  bool _open = false, _busy = false, _held = false, _interlaced = false, _closed = false;
+  bool _open = false, _busy = false, _held = false, _interlaced = false, _blind = false, _closed = false;
   double _volume = 1;
   Timer? _looks;
   String _said = '';
@@ -40,6 +40,8 @@ class MediaKitEngine extends PlayerEngine {
         _said = line;
         // one picture that can't be decoded is an error too, and the channel goes on: only these are the end
         if (l.prefix == 'cplayer' && l.level == 'error' && l.text.startsWith('Failed to ')) _ended();
+        // it goes on with the sound alone, and trying again changes nothing (the television emulator refuses what it asks for)
+        if (l.prefix == 'cplayer' && l.level == 'fatal' && l.text.contains('initializing the VO')) _blind = _open;
       }))
       ..add(p.stream.completed.listen((done) => done ? _ended() : null))
       ..add(p.stream.videoParams.listen((v) {
@@ -83,7 +85,7 @@ class MediaKitEngine extends PlayerEngine {
   Future<void> open(String url, {int from = 0}) async {
     await stop();
     final turn = ++_turn;
-    _held = _interlaced = false;
+    _held = _interlaced = _blind = false;
     final p = _player;
     await _native.command(const ['change-list', 'glsl-shaders', 'clr', '']);
     if (turn != _turn) return;
@@ -154,6 +156,9 @@ class MediaKitEngine extends PlayerEngine {
         'video ${s.track.video.codec ?? s.videoParams.hwPixelformat ?? s.videoParams.pixelformat ?? 'none'}${_interlaced ? ', interlaced' : ''}, '
         'audio ${s.audioParams.format ?? 'none'}, picture ${picture.value == null ? 'none' : '${picture.value!.width.round()}x${picture.value!.height.round()}'}';
   }
+
+  @override
+  bool get blind => _blind;
 
   @override
   int get position => _open ? _player.state.position.inMilliseconds : 0;

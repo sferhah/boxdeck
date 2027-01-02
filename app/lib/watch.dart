@@ -788,12 +788,13 @@ class WatchController extends ChangeNotifier {
       _lost(_notStarting, soon: true);
     }
     if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
-    if (!_pictureStuck()) return;
-    if (engine.leaveChip()) {
+    final blind = engine.blind;
+    if (!_pictureStuck() && !blind) return;
+    if (!blind && engine.leaveChip()) {
       _lost(null);
     } else if (player != _lastResort && players.containsKey(_lastResort)) {
       // Android's own decoder on the processor gives one picture of some 1080i channels. Not saved: at the next start it is the chosen one again
-      trace('the picture is stuck on the processor too; ${engine.state}');
+      trace('${blind ? 'no picture with this player' : 'the picture is stuck on the processor too'}; ${engine.state}');
       _change(_lastResort);
     }
   }
@@ -813,8 +814,10 @@ class WatchController extends ChangeNotifier {
       _countFrom(pictures ?? 0);
     } else if (_sinceCount.elapsed > frozen) {
       final made = (pictures - _counted) * 1000 / _sinceCount.elapsedMilliseconds;
-      _poor = made < engine.rate * tooFew ? _poor + 1 : 0;
-      if (_poor > 0) trace('only ${made.toStringAsFixed(1)} pictures a second of ${engine.rate}');
+      // a stream that doesn't say gives the clock of its time stamps instead, 90000: not a rate
+      final rate = engine.rate > 240 ? 0 : engine.rate;
+      _poor = made < rate * tooFew ? _poor + 1 : 0;
+      if (_poor > 0) trace('only ${made.toStringAsFixed(1)} pictures a second of $rate');
       _countFrom(pictures);
     }
     return plays && (_sincePicture.elapsed > frozen || _poor >= 2);
