@@ -6,16 +6,17 @@ import 'package:flutter/widgets.dart';
 import '../trace.dart';
 import 'engine.dart';
 
-/// A player whose other half is in Kotlin, on Android only: android/app/src/main/kotlin/.../Players.kt. [name]: its channel's, and in the log.
-abstract class AndroidEngine extends PlayerEngine {
-  AndroidEngine(this.name) {
+/// A player whose other half is in the system's own language: android/app/src/main/kotlin/.../Players.kt, and packaging/tvos/players on
+/// Apple TV. [name]: its channel's, and in the log.
+abstract class NativeEngine extends PlayerEngine {
+  NativeEngine(this.name) {
     _all[_id] = this;
     _channel.setMethodCallHandler(_told);
   }
 
   final String name;
   late final _channel = MethodChannel('boxdeck/$name');
-  static final _all = <int, AndroidEngine>{};
+  static final _all = <int, NativeEngine>{};
   static int _last = 0;
   final int _id = ++_last;
 
@@ -31,6 +32,11 @@ abstract class AndroidEngine extends PlayerEngine {
   int _at = 0, _ahead = 0, _length = 0;
   int? _pictures;
   double _rate = 0;
+
+  bool _blind = false;
+
+  @override
+  bool get blind => _blind;
 
   /// The kinds of picture this device's own chip got stuck on, until the app is closed ("video/avc").
   final _stuckOn = <String>{};
@@ -62,6 +68,8 @@ abstract class AndroidEngine extends PlayerEngine {
         _part.value = value is List ? (value[0] as double, value[1] as double) : null;
       case 'texture': // another one from now on
         _texture.value = value! as int;
+      case 'blind':
+        _blind = true;
       case 'kind':
         _kind = value as String?;
       case 'read' when hasEnd(): // what has an end is still to be played
@@ -77,6 +85,7 @@ abstract class AndroidEngine extends PlayerEngine {
     await stop();
     final turn = ++_turn;
     _open = true;
+    _blind = false;
     final fresh = _fresh;
     _fresh = false;
     try {

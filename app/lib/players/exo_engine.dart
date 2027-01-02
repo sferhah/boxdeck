@@ -1,6 +1,6 @@
-import 'android_engine.dart';
+import 'native_engine.dart';
 
 /// ExoPlayer (AndroidX Media3). Its other half is Exo.kt.
-class ExoEngine extends AndroidEngine {
+class ExoEngine extends NativeEngine {
   ExoEngine() : super('exo');
 }

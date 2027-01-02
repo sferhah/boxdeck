@@ -1,9 +1,12 @@
 /// What the app needs from a video library: the rest of the app knows nothing else about it.
 library;
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'av_engine.dart';
 import 'exo_engine.dart';
 import 'fvp_engine.dart';
 import 'media_kit_engine.dart';
@@ -17,11 +20,16 @@ abstract class PlayerEngine {
     'fvp': 'fvp',
     // on Linux its library is left out (linux/CMakeLists.txt)
     if (defaultTargetPlatform != TargetPlatform.linux) 'media_kit': 'media_kit',
-    if (defaultTargetPlatform == TargetPlatform.android) 'vlc': 'VLC',
+    if (appleTv) 'avplayer': 'AVPlayer',
+    if (appleTv || defaultTargetPlatform == TargetPlatform.android) 'vlc': 'VLC',
   };
+
+  /// Flutter takes it for an iPhone.
+  static bool appleTv = Platform.operatingSystem == 'tvos';
   static PlayerEngine create(String name) => switch (name) {
         'media_kit' => MediaKitEngine(),
         'exoplayer' => ExoEngine(),
+        'avplayer' => AvEngine(),
         'vlc' => VlcEngine(),
         _ => FvpEngine(),
       };
@@ -56,6 +64,9 @@ abstract class PlayerEngine {
 
   /// It has said that it can't show pictures here, whatever the stream: only its sound goes on.
   bool get blind => false;
+
+  /// It takes a live stream only in pieces (cutter.dart).
+  bool get inPieces => false;
 
   /// How the player is doing, for the log.
   String get state => 'at $position ms';

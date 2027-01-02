@@ -12,6 +12,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'mpegts.dart' as ts;
+
 const master = '''
 #EXTM3U
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="fr",URI="sub.m3u8"
@@ -158,6 +160,24 @@ class FakeEngine extends PlayerEngine {
   Widget view() => const SizedBox(key: Key('picture'));
   @override
   Future<void> dispose() => stop();
+}
+
+/// A player that takes a live stream in pieces only, and shows [pictures] of it.
+class PiecesEngine extends FakeEngine {
+  PiecesEngine(this.pictures);
+  @override
+  final int pictures;
+  @override
+  bool get inPieces => true;
+
+  @override
+  Future<void> open(String url, {int from = 0}) async {
+    opened++;
+    final client = _client = HttpClient();
+    final r = await (await client.getUrl(Uri.parse(url))).close();
+    await r.drain<void>();
+    _position = 1;
+  }
 }
 
 Future<void> until(bool Function() ok, {int seconds = 10}) async {
@@ -1030,6 +1050,94 @@ void main() {
       watch.hold();
       expect(watch.speed.value, null);
     });
+
+    group('in pieces, for a player that wants HLS:', () {
+      late HttpClient client;
+      setUp(() {
+        client = HttpClient();
+        return watch.relay.start();
+      });
+      tearDown(() => client.close(force: true));
+      Future<(int, String?, List<int>)> ask(String address) async {
+        final r = await (await client.getUrl(Uri.parse(address))).close();
+        return (r.statusCode, r.headers.contentType?.mimeType, [for (final part in await r.toList()) ...part]);
+      }
+
+      test('a live channel is asked for once, and cut', () async {
+        box.stream = (r) async {
+          r.response.headers.contentType = ContentType('video', 'mp2t');
+          r.response.add([...ts.tables, ...ts.channel(0, 3.05)]);
+          await r.response.close();
+        };
+        final list = watch.relay.play(1, 'stream?ref=one', inPieces: true);
+        expect(list, endsWith('/list'));
+        final (code, kind, said) = await ask(list);
+        expect((code, kind), (200, 'application/vnd.apple.mpegurl'));
+        expect(utf8.decode(said), contains('0.ts'));
+        final (_, type, piece) = await ask(list.replaceFirst(RegExp(r'list$'), '1.ts'));
+        expect((type, piece.length, piece.first), ('video/mp2t', 12 * 188, 0x47));
+        expect((await ask(list.replaceFirst(RegExp(r'list$'), '99.ts'))).$1, 404);
+        expect((box.streams, watch.relay.hasEnd, watch.relay.received), (1, false, 33 * 188));
+        watch.relay.stop();
+        expect((await ask(list)).$1, 404);
+      });
+
+      test('what the player can take is given as it is', () async {
+        box.stream = (r) async {
+          final path = r.uri.path;
+          r.response.headers.contentType = ContentType.parse(path.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : path == '/radio' ? 'audio/mpeg' : 'video/mp4');
+          final body = utf8.encode(path.endsWith('.m3u8') ? '#EXTM3U\n#EXTINF:2,\nreal.ts\n' : 'ID3 a sound');
+          if (path == '/film.mp4') r.response.contentLength = body.length;
+          r.response.add(body);
+          await r.response.close();
+        };
+        final beyond = <(int, String)>[];
+        watch.relay.onBeyond = (play, what) => beyond.add((play, what));
+        for (final (i, (path, kind)) in [('iptv/a.m3u8', 'application/vnd.apple.mpegurl'), ('film.mp4', 'video/mp4'), ('radio', 'audio/mpeg')].indexed) {
+          final (code, type, _) = await ask(watch.relay.play(i + 1, path, inPieces: true));
+          expect((code, type), (200, kind), reason: path);
+          expect(watch.relay.hasEnd, path == 'film.mp4');
+        }
+        expect(beyond, [(3, 'a radio without an end')]);
+      });
+
+      test('a refused channel says why', () async {
+        box.stream = (r) async {
+          r.response.statusCode = 409;
+          r.response.headers.contentType = ContentType.text;
+          r.response.write('Busy');
+          await r.response.close();
+        };
+        final heard = <(int, int, String?)>[];
+        watch.relay.onRefused = (play, status, said) => heard.add((play, status, said));
+        expect((await ask(watch.relay.play(3, 'stream?ref=one', inPieces: true))).$1, 502);
+        expect(heard, [(3, 409, 'Busy')]);
+      });
+    });
+
+    for (final (what, sound, pictures, last) in [('sound it has no decoder for', 0x04, 5, 'fvp'), ('ten pieces and no picture', 0x0F, 0, 'fvp'), ('pictures', 0x0F, 5, 'a')]) {
+      test('a player that takes pieces, given $what: ${last == 'a' ? 'it goes on' : 'the last resort takes over, and is not remembered'}', () async {
+        box.stream = (r) async {
+          r.response.headers.contentType = ContentType('video', 'mp2t');
+          r.response.add([...ts.pat, ...ts.pmt([(0x1B, 0x101), (sound, 0x102)]), ...ts.channel(0, 12.05)]);
+          await r.response.flush();
+          await Future<void>.delayed(const Duration(seconds: 4));
+          await r.response.close();
+        };
+        final others = <FakeEngine>[], first = PiecesEngine(pictures);
+        final two = WatchController(watch.api, first, watch.settings, player: 'a', players: const {'a': 'A', 'fvp': 'F'}, make: (_) => (others..add(FakeEngine())).last);
+        addTearDown(two.dispose);
+        await two.start();
+        two.play(two.playable.first);
+        if (last == 'fvp') {
+          await until(() => two.player == 'fvp' && others.single.opened == 1);
+        } else {
+          await until(() => two.relay.withPictures >= 10);
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+        expect((two.player, first.opened, others.length, two.settings.getString('player')), (last, 1, last == 'fvp' ? 1 : 0, null));
+      });
+    }
 
     test('only this app may read the relay', () async {
       box.stream = send;

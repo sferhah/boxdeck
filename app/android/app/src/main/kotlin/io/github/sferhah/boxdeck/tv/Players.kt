@@ -7,7 +7,7 @@ import io.flutter.plugin.common.MethodChannel
 /** What happened, in which turn (the number that came with [AndroidPlayer.open]), and its value. On the main thread only. */
 typealias Tell = (String, Int, Any?) -> Unit
 
-/** A player of Android's, for lib/players/android_engine.dart. */
+/** A player of Android's, for lib/players/native_engine.dart. */
 interface AndroidPlayer {
     /** [processor]: the kinds of picture the processor makes, and not the device's chip. [fresh]: the player before is stuck, and its surface with
      *  it. Returns the texture's number. */

@@ -9,6 +9,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'api.dart';
+import 'cutter.dart';
 import 'trace.dart';
 
 /// A master playlist with one quality left: the best up to 720 lines (or 4 Mbit/s where no size is given), without
@@ -50,6 +51,9 @@ class StreamRelay {
   /// The channel's own address was refused: the HTTP code (0: not reached) and what the server said, for the play it belongs to.
   void Function(int play, int status, String? said)? onRefused;
 
+  /// The stream, in pieces, has something that the player it is cut for can't decode: what.
+  void Function(int play, String what)? onBeyond;
+
   HttpServer? _server;
 
   /// Done once the player can be answered.
@@ -87,7 +91,8 @@ class StreamRelay {
   }
 
   /// A new play of [path] (on the server): what the one before still had open is closed. The player's address for it.
-  String play(int play, String path) {
+  /// [inPieces]: a live stream is cut into pieces, for a player that takes it in no other way.
+  String play(int play, String path, {bool inPieces = false}) {
     stop();
     seekable = hasEnd = pieces = false;
     received = 0;
@@ -96,7 +101,8 @@ class StreamRelay {
     _viewer = Viewer.next();
     final address = Uri.parse('http://127.0.0.1:${_server!.port}/$_secret/$play/$path');
     _main = _asked(address); // as the player will ask for it, however the server wrote it
-    return '$address';
+    _cutter = _cutting = null;
+    return inPieces ? 'http://127.0.0.1:${_server!.port}/$_secret/$play/$_pieces/list' : '$address';
   }
 
   /// Closes every connection, so the server frees its tuner at once.
@@ -123,6 +129,7 @@ class StreamRelay {
     final play = parts.length > 3 && parts[1] == _secret ? int.tryParse(parts[2]) : null;
     if (request.method != 'GET' || play == null || play != _play) return _end(answer, HttpStatus.notFound);
     final path = _asked(request.uri);
+    if (parts[3] == _pieces && parts.length == 5) return _servePieces(answer, play, parts[4]);
     final isMain = path == _main;
     if (isMain) _last = null;
     HttpClientRequest? upstream;
@@ -192,6 +199,104 @@ class StreamRelay {
       } on Object {
         await answer.close().catchError((Object _) {});
       }
+    } finally {
+      _open.remove(abort);
+    }
+  }
+
+  /// The list is at "list", not "list.m3u8": Apple's player believes such a name more than what it is sent to, a song say.
+  static const _pieces = 'boxdeck-pieces';
+
+  /// The stream cut into pieces; null, once known: the player can take it as it is.
+  Future<Cutter?>? _cutter;
+  Cutter? _cutting;
+
+  /// How many pieces with pictures this play has given.
+  int get withPictures => _cutting?.withPictures ?? 0;
+
+  Future<void> _servePieces(HttpResponse answer, int play, String name) async {
+    try {
+      final cutter = await (_cutter ??= _cut(play));
+      if (play != _play) return await _end(answer, HttpStatus.notFound);
+      if (cutter == null) {
+        if (_refusedCut == play) return await _end(answer, HttpStatus.badGateway);
+        return await answer.redirect(Uri.parse('/$_secret/$play/$_main'));
+      }
+      if (name == 'list') {
+        final list = await cutter.list();
+        if (list == null) return await _end(answer, HttpStatus.notFound);
+        answer.headers
+          ..set(HttpHeaders.contentTypeHeader, 'application/vnd.apple.mpegurl')
+          ..set(HttpHeaders.cacheControlHeader, 'no-store');
+        answer.write(list);
+      } else {
+        final piece = cutter.piece(int.tryParse(name.split('.').first) ?? -1);
+        if (piece == null) return await _end(answer, HttpStatus.notFound);
+        answer.headers.set(HttpHeaders.contentTypeHeader, 'video/mp2t');
+        answer.contentLength = piece.data.length;
+        answer.add(piece.data);
+      }
+      await answer.close();
+    } on Object catch (e) {
+      trace('relay $play: $e'); // the player went away
+      await answer.close().catchError((Object _) {});
+    }
+  }
+
+  int _refusedCut = 0;
+
+  /// Opens the stream, and cuts it as it comes if it is a live one.
+  Future<Cutter?> _cut(int play) async {
+    HttpClientRequest? upstream;
+    void abort() => upstream?.abort();
+    _open.add(abort);
+    trace('relay $play: asked $_main, in pieces');
+    try {
+      upstream = await api.open(_main);
+      if (play != _play) {
+        upstream.abort();
+        return null;
+      }
+      upstream.headers.set(Viewer.header, _viewer);
+      final got = await upstream.close();
+      final type = got.headers.value(HttpHeaders.contentTypeHeader) ?? '';
+      trace('relay $play: ${got.statusCode} $type');
+      if (got.statusCode >= 400) {
+        _refusedCut = play;
+        final said = await _said(got);
+        if (play == _play) onRefused?.call(play, got.statusCode, said);
+        return null;
+      }
+      if (type.toLowerCase().contains('mpegurl') || got.contentLength > 0) {
+        upstream.abort();
+        return null;
+      }
+      final cutter = Cutter(), first = Completer<bool>();
+      var told = false;
+      final live = _Watched(got, silence, (bytes) => play == _play ? received += bytes : null);
+      _open.add(live.end);
+      live.stream.listen((data) {
+        if (!first.isCompleted) first.complete(Cutter.takes(data));
+        cutter.add(data);
+        if (cutter.beyond case final what? when !told && play == _play) {
+          told = true;
+          onBeyond?.call(play, what);
+        }
+      }, onDone: () {
+        trace('relay $play: ended after ${live.bytes} bytes');
+        _open.remove(live.end);
+        cutter.end();
+        if (!first.isCompleted) first.complete(true);
+      });
+      if (await first.future) return play == _play ? _cutting = cutter : cutter;
+      live.end(); // a radio, as it is: Apple's player asks for parts of whatever it isn't given in pieces
+      if (play == _play) onBeyond?.call(play, 'a radio without an end');
+      return null;
+    } on Object catch (e) {
+      trace('relay $play: $e');
+      _refusedCut = play;
+      if (play == _play) onRefused?.call(play, 0, null);
+      return null;
     } finally {
       _open.remove(abort);
     }

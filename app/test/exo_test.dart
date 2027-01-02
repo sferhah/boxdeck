@@ -89,7 +89,7 @@ void main() {
     expect(shown(), 8);
   });
 
-  test('VLC has a channel of its own, and is on Android only', () async {
+  test('VLC has a channel of its own, and is on Android and Apple TV only', () async {
     final vlc = VlcEngine();
     final said = <String>[];
     messenger.setMockMethodCallHandler(const MethodChannel('boxdeck/vlc'), (call) async {
@@ -104,6 +104,17 @@ void main() {
       expect(PlayerEngine.names.containsKey('vlc'), system == TargetPlatform.android);
     }
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('the players of Apple TV, which Flutter takes for an iPhone', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    PlayerEngine.appleTv = true;
+    final there = [...PlayerEngine.names.keys];
+    PlayerEngine.appleTv = false;
+    final phone = [...PlayerEngine.names.keys];
+    debugDefaultTargetPlatformOverride = null;
+    expect((there, phone).toString(), '([fvp, media_kit, avplayer, vlc], [fvp, media_kit])');
+    expect((PlayerEngine.create('avplayer').inPieces, PlayerEngine.create('vlc').inPieces), (true, false));
   });
 
   testWidgets('a picture with rubbish at its sides: only the picture is shown', (tester) async {

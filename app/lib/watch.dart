@@ -29,6 +29,7 @@ class WatchController extends ChangeNotifier {
       _said = said;
       _lost(_why()); // now: the player would ask again by itself first
     };
+    relay.onBeyond = (play, what) => play == _play ? _beyond(what) : null;
   }
 
   void _listen() => engine
@@ -702,7 +703,7 @@ class WatchController extends ChangeNotifier {
       await relay.ready;
       if (play != _play) return;
       if (!canSeek) at.value = 0;
-      await engine.open(relay.play(play, path), from: at.value);
+      await engine.open(relay.play(play, path, inPieces: engine.inPieces), from: at.value);
     } on ApiError catch (e) {
       if (play != _play) return;
       if (e.needsPerson) return _shutOut(e.message);
@@ -788,6 +789,7 @@ class WatchController extends ChangeNotifier {
       _lost(_notStarting, soon: true);
     }
     if (phase == Phase.playing && _sinceStart.elapsed > const Duration(seconds: 20)) _drops = 0;
+    if (relay.withPictures >= _enoughPieces && (engine.pictures ?? 0) == 0) return _beyond('no picture');
     final blind = engine.blind;
     if (!_pictureStuck() && !blind) return;
     if (!blind && engine.leaveChip()) {
@@ -798,6 +800,16 @@ class WatchController extends ChangeNotifier {
       _change(_lastResort);
     }
   }
+
+  /// This player can't show what comes: fvp takes over, until the app is closed.
+  void _beyond(String what) {
+    if (player == _lastResort || !players.containsKey(_lastResort)) return;
+    trace('$what: not for this player');
+    _change(_lastResort);
+  }
+
+  /// So many pieces and not one picture: there will be none (Apple's player says nothing of pictures that it can't decode).
+  static const _enoughPieces = 10;
 
   /// The sound goes on, and the pictures don't, or hardly.
   bool _pictureStuck() {

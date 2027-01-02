@@ -13,9 +13,10 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/logins.dart`: who watches on which receiver; the logins, kept encrypted by the system, and the certificates the person trusts.
 - `lib/updates.dart`: at each start, whether a newer version is published where this system's comes from: GitHub's releases on Linux, the Microsoft
   Store on Windows (asked through Windows: `windows/runner/store_update.cpp`). `--version=0.9.0` shows what an old app would say (Linux).
-- `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit, which is mpv (`--player=media_kit`, to try it; not in the Linux and Apple TV builds).
-  How they compare: [below](#the-players-compared). On Android there are ExoPlayer and VLC too.
-  What follows is about fvp; media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it; when it says that it can't show a picture at all, fvp takes over.
+- `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit, which is mpv (`--player=media_kit`, to try it; not in the Linux build).
+  How they compare: [below](#the-players-compared). On Android there are ExoPlayer and VLC too, on Apple TV AVPlayer and VLC.
+- `lib/cutter.dart`: cuts a live channel into pieces with a list (HLS), for AVPlayer: [below](#avplayer).
+- About fvp: media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it; when it says that it can't show a picture at all, fvp takes over.
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
   Some chips and graphics cards get stuck: the picture stops and the sound goes on. After 5 s without a new picture, or 10 s with less than a quarter
@@ -136,11 +137,12 @@ only those the system has are shown (`PlayerEngine.names`). `--player=` on a com
 ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directly, without a Flutter package: `lib/players/exo_engine.dart` and
 `Exo.kt`. Android lets it read plain HTTP from `127.0.0.1` only (`network_security_config.xml`), which is where the app gives it every stream.
 
-VLC (libVLC 3.7.8, LGPL 2.1; version 4 is a preview) is on Android only as well, used directly: `lib/players/vlc_engine.dart` and `Vlc.kt`. What both have in common is in `android_engine.dart` and `Players.kt`.
+VLC (libVLC 3.7.8, LGPL 2.1; version 4 is a preview) is on Android and Apple TV (there VideoLAN's TVVLCKit 3.7.4), used directly: `lib/players/vlc_engine.dart`, `Vlc.kt` and `packaging/tvos/players/`.
+AVPlayer, Apple's own, is on Apple TV only: `lib/players/av_engine.dart`. What these three have in common is in `native_engine.dart`, and on Android in `Players.kt`.
 
 | | fvp (libmdk) | media_kit (mpv) | ExoPlayer | VLC |
 |---|---|---|---|---|
-| Systems | all | all, but left out of the Linux and Apple TV builds | Android | Android |
+| Systems | all | all, but left out of the Linux build | Android | Android, Apple TV |
 | 1080i on Windows | teeth, or clean for 1.1 to 1.3 cores (`--deinterlace`) | clean for 0.24 cores, by itself | | |
 | Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores | | |
 | Real Android phone (Realme RMX3760), three channels in Original (1080i): start | 3.5 to 4.0 s | 3.5 to 4.3 s | 3.7 to 5.1 s (always tried first, so it waited for the tuner) | 2.8 to 3.5 s (12 starts) |
@@ -152,6 +154,7 @@ VLC (libVLC 3.7.8, LGPL 2.1; version 4 is a preview) is on Android only as well,
 | Android TV emulator | plays | can't draw: fvp takes over | plays; 1080i in Original ends with fvp | never draws, in FHD, with the chip or the processor ("buffer deadlock prevented", cause not found): fvp takes over after some 15 s |
 | iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | | |
 | Mac | in the app | not tried | | |
+| Apple TV | simulator and a real one | simulator | | simulator |
 | Real iPhone, real television or stick | not tried | not tried | not tried | not tried |
 | Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg | none met: it has decoders of its own; listened to by the user on the phone, fine (2027-01-02) |
 | A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed; only when it can't draw at all, and then fvp takes over | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) | noticed as with fvp, then the processor, then fvp (seen in the television emulator) |
@@ -165,7 +168,27 @@ VLC (libVLC 3.7.8, LGPL 2.1; version 4 is a preview) is on Android only as well,
 - **VLC**: the quickest to start on the phone and nearly as light as ExoPlayer, with decoders of its own for everything else. It makes the package much larger, doesn't say how much it has received, nor how many pictures
   a second a live channel has, so only a picture that stops altogether is noticed.
 
-What VLC wants (`Vlc.kt`): a second surface, for subtitles, though none are shown; without it, it copies each picture and never tells its size. Its own thread, since stopping can take long. The option `android-display`, or what the
+<a id="avplayer"></a>**The players on Apple TV** (2027-01-02, in the simulator only, over a slow VPN; the computer's own processor does the work there, so its use says nothing of a real Apple TV). fvp is still the one it starts with.
+
+| | fvp | media_kit | AVPlayer | VLC |
+|---|---|---|---|---|
+| AL24 News in Original (1080i, MP2 sound) | plays, 4.0 s | plays, 5.2 s | can't: fvp takes over, 4.3 s later | plays, 2.9 s |
+| The same in FHD | not timed | 6.7 s | 4.5 to 5.3 s (other channels: up to 9.3 s) | 3.2 to 4.5 s |
+| Streams that are cut, go silent or are refused | not tried again | noticed, and back | noticed, and back | noticed, and back |
+| A recording and a song: length, another place, pause | not tried again | fine | fine | fine |
+| A radio without an end | as elsewhere | as elsewhere | can't: fvp takes over (by the tests only, no real one tried) | as elsewhere |
+| Its libraries in the package (simulator) | 15 MB | 37 MB | nothing: the system's | 82 MB (36 MB for a real Apple TV) |
+
+Nobody has listened to the three new ones, and no real Apple TV has run them yet; with media_kit, 1080i can't be judged in the simulator, where it draws without the graphics card.
+
+AVPlayer takes a live channel as HLS only, so the app cuts it into pieces of up to a second itself (`lib/cutter.dart`, served by `lib/relay.dart`). What it can't play goes to fvp until the app is closed (log: `not for this player`), as soon as the stream says so:
+MP2 sound (Apple TV has no decoder for it, a Mac has one), MPEG-2 pictures, H.265 in MPEG-TS (Apple wants another kind of piece), an endless radio (it wants parts of a file). Interlaced pictures it leaves black without a word, on a Mac's real graphics card too: after ten pieces without a picture fvp takes over.
+So it is for FHD and below; most satellite channels in Original are fvp's. Two things a receiver's converter sends had to be put right for it: each picture without the mark that says where it begins, and in three parts with the same time.
+The list's address has no `.m3u8`: AVPlayer then takes a song for a playlist.
+
+On Apple TV, VLC gives its pictures the decoder's size (1090 lines for 1080), stretched to fill it, and knows the stream's own size a moment later: they are shown with that one (`VlcCore.m`).
+
+What VLC wants on Android (`Vlc.kt`): a second surface, for subtitles, though none are shown; without it, it copies each picture and never tells its size. Its own thread, since stopping can take long. The option `android-display`, or what the
 processor makes has no size either. Such pictures come with rubbish below them (1090 lines for 1080), which the app cuts off (`_part`). Its Java half must be kept whole (`proguard-rules.pro`).
 
 A receiver's converted stream begins with four or five packets of sound that don't say when they are to be heard. Media3 gives up the whole stream at the first one (`Unexpected IllegalStateException`), so they are
@@ -259,7 +282,8 @@ Apple TV, so each of its versions has to wait for theirs. It shows the televisio
     packaging/tvos/build.sh
     xcrun simctl install DEVICE ~/boxdeck-tvos-build/app/build/tvos/Debug-appletvsimulator/Runner.app
 
-The script builds from a copy, and changes there what only Apple TV needs (`packaging/tvos/prepare.py`): fvp, which has no Apple TV of its own, and no `media_kit`. The settings and
+The script builds from a copy, and changes there what only Apple TV needs (`packaging/tvos/prepare.py`): fvp and media_kit, which have no Apple TV of their own
+(mpv comes from [MPVKit](https://github.com/mpvkit/MPVKit), the LGPL one), and `packaging/tvos/players/`, our own package with AVPlayer and VLC (its library is fetched from VideoLAN and checked by its sum). The settings and
 the log are found as on an iPhone. In the simulator, a computer's keyboard is taken for an American one. The keyboard on the screen opens with OK; there, a real keyboard's Enter means "done".
 
 What Google asks of an app for televisions: [its list](https://developer.android.com/docs/quality-guidelines/tv-app-quality). For this app: play/pause works, nothing to

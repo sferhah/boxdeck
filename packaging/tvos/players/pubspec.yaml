@@ -1,0 +1,17 @@
+name: boxdeck_players
+description: AVPlayer and VLC for BoxDeck TV on Apple TV. build.sh puts it in the copy it builds from; the other systems never see it.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      tvos:
+        pluginClass: BoxDeckPlayersPlugin
