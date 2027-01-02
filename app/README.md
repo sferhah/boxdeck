@@ -153,7 +153,7 @@ VLC (libVLC 3.7.8, LGPL 2.1; version 4 is a preview) is on Android only as well,
 | iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | | |
 | Mac | in the app | not tried | | |
 | Real iPhone, real television or stick | not tried | not tried | not tried | not tried |
-| Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg | none met: it has decoders of its own |
+| Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg | none met: it has decoders of its own; listened to by the user on the phone, fine (2027-01-02) |
 | A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed; only when it can't draw at all, and then fvp takes over | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) | noticed as with fvp, then the processor, then fvp (seen in the television emulator) |
 | Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows and the phone | fine, on Windows and the phone | fine, in the TV emulator and on the phone | fine, on the phone |
 | Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already | 22 MB for each kind of processor, packed (the package for both kinds of ARM: 166 MB, 112 before) |
