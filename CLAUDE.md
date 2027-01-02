@@ -129,7 +129,7 @@ tuners now); `/etc/enigma2/tunersetup-export.json` on the box is a leftover of a
   iPhone and iPad (2026-12-29, `app/ios/`, `io.github.sferhah.boxdeck.tv`): built on the user's Mac mini (`ssh macmini`); tried in the simulators only, with `tools/testserver.py`: no sound there, no
   real iPhone, no login, no receiver's channels yet. Still to do: the local network question in every language (Kabyle from the user), signing.
   Apple TV (2026-12-30, `app/tvos/`): built on the Mac mini by `packaging/tvos/build.sh`, with the unofficial flutter-tvos, in a copy: never put what only Apple TV needs in `app/pubspec.yaml`.
-  `appleTv` in `ui/window.dart`. Tried in the simulator only, with `tools/testserver.py` and the receiver's channels; no sound checked, no real Apple TV.
+  `appleTv` in `ui/window.dart`. Tried by Claude in the simulator only, with `tools/testserver.py` and the receiver's channels. The user tried a real Apple TV (told on 2027-01-02): works well, but in Original some colours sometimes turn green, cause not found.
   Mac (2026-12-30, `app/macos/`): built on the Mac mini and installed there in Applications, without a signature of Apple's. Its logins are in the Mac's older keychain, which gives them one at a time only (`logins.dart`).
   On an Intel Mac the video library once never came back from being stopped (2026-12-31; not seen again on the Mac mini, 140 stops): it is stopped on another thread there too, and
   left behind after 2 s. An app that leaves one behind can't quit in the usual way: `_endIfStuck()` in `ui/window.dart`.

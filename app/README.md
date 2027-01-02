@@ -254,7 +254,7 @@ The settings and the log (`Library/Application Support/io.github.sferhah.boxdeck
 `open -a "BoxDeck TV" --args --server=ADDRESS --muted`.
 
 Apple TV (tvOS 15 or later): built on a Mac only, with [flutter-tvos](https://github.com/fluttertv/flutter-tvos), which isn't Flutter's own: Flutter doesn't build for
-Apple TV, so each of its versions has to wait for theirs. It shows the television's screens. Tried in the simulator only.
+Apple TV, so each of its versions has to wait for theirs. It shows the television's screens. Tried in the simulator, and by the user on a real Apple TV (told on 2027-01-02): it works well, but in Original some colours sometimes turn green, cause not found yet.
 
     packaging/tvos/build.sh
     xcrun simctl install DEVICE ~/boxdeck-tvos-build/app/build/tvos/Debug-appletvsimulator/Runner.app
