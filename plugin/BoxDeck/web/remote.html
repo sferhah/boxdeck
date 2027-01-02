@@ -23,8 +23,8 @@
   .stage { flex:1; background:#000; display:flex; align-items:center; justify-content:center; min-height:0; position:relative; }
   .stage { container-type:size; }
   .tv { position:relative; width:min(100cqw, 100cqh * 16 / 9); aspect-ratio:16/9; }  /* the menus are always 16:9, the picture may not be */
-  .tv img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
-  .tv img.none { visibility:hidden; }
+  .tv canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+  .tv canvas.none { visibility:hidden; }
   #tv-msg { position:absolute; color:#d5dae2; background:rgba(0,0,0,.6); border-radius:8px; padding:10px 16px; pointer-events:none; }
   .bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--line); color:var(--muted); }
   .bar label { display:flex; gap:6px; align-items:center; cursor:pointer; color:var(--ink); }
@@ -63,7 +63,7 @@
 <div class="layout">
   <main>
     <div class="stage">
-      <div class="tv"><img id="tv" class="none" alt="What the TV shows"><img id="menus" class="none" alt=""></div>
+      <div class="tv"><canvas id="tv" class="none" role="img" aria-label="What the TV shows"></canvas><canvas id="menus" class="none" aria-hidden="true"></canvas></div>
       <div id="tv-msg">Loading the TV picture…</div>
     </div>
     <div class="bar">
@@ -150,18 +150,28 @@ async function press(key, long) {
 // ones: a key was pressed, so what those show is over
 let liveTimer = null, sharp = null, settled = null;
 function layer(id) {
-  let img = document.getElementById(id), current = null;
+  const canvas = document.getElementById(id);
+  let current = null;
   const me = { ok: null, refresh };
   let loading = '', again = '';  // the part being loaded, and the one to load after it
   function refresh(part) {
     if (loading && !(part === 'menus' && loading === 'sharp')) { again = part; return; }
     loading = part; again = '';
-    const next = new Image();  // loaded apart: the one shown stays until this one is complete
+    const next = new Image();  // loaded and decoded apart: what is shown stays until this one is ready
     current = next;
-    next.id = id; next.alt = img.alt;
-    next.onload = () => { if (current !== next) return; img.replaceWith(next); img = next; loaded(true); };
-    next.onerror = () => { if (current !== next) return; img.classList.add('none'); loaded(false); };
     next.src = `screen?part=${part}&t=${Date.now()}`;
+    next.decode().then(
+      () => { if (current !== next) return; draw(next); loaded(true); },
+      () => { if (current !== next) return; canvas.classList.add('none'); loaded(false); });
+  }
+  // Always the same canvas, cleared and drawn in one go: an <img> put in the place of another can leave it
+  // empty for a moment, which was a blink at each refresh
+  function draw(next) {
+    const w = next.naturalWidth, h = next.naturalHeight, pen = canvas.getContext('2d');
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    pen.clearRect(0, 0, w, h);  // the menus are see-through
+    pen.drawImage(next, 0, 0);
+    canvas.classList.remove('none');
   }
   function loaded(ok) {
     loading = ''; me.ok = ok;

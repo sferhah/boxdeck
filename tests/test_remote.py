@@ -113,6 +113,13 @@ class Picture(unittest.TestCase):
             used = set(re.findall(r"\.refresh\('(\w+)'\)", f.read()))
         self.assertEqual(used, set(remote.SHOTS) - {""})
 
+    def test_the_page_never_swaps_its_picture_for_another_element(self):
+        with open(os.path.join(web.WEB_DIR, "remote.html"), encoding="utf-8") as f:
+            page = f.read()
+        for name in ("tv", "menus"):  # drawn over in place: a swapped <img> blinked at each refresh
+            self.assertIn('<canvas id="%s"' % name, page)
+        self.assertNotIn("replaceWith", page)
+
     def test_an_unknown_part_is_the_whole_picture(self):
         self.get("-s /etc/passwd")
         self.assertEqual(FakeContainer.last.command, "grab -q -j 70 -r 640 " + remote.SHOTS[""].path)
