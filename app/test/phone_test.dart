@@ -82,7 +82,7 @@ void main() {
   }, variant: android);
 
   testWidgets('the players, under the qualities: a tap changes it', (tester) async {
-    final watch = await show(tester, const Size(320, 568), players: const {'fvp': 'fvp', 'media_kit': 'media_kit', 'exoplayer': 'ExoPlayer'});
+    final watch = await show(tester, const Size(320, 568), players: const {'fvp': 'fvp', 'media_kit': 'media_kit', 'vlc': 'VLC', 'exoplayer': 'ExoPlayer'});
     final quality = tester.getTopLeft(find.text('Original')), player = tester.getTopLeft(find.text('fvp'));
     expect(player.dx, closeTo(quality.dx, 5)); // each is made as small as it needs to be
     expect(player.dy, greaterThan(quality.dy));

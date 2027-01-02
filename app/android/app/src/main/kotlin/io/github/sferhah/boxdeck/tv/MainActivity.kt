@@ -16,7 +16,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private var exo: ExoPlayers? = null
+    private var players = emptyList<Players>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,7 +26,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        exo = ExoPlayers(applicationContext, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        players = listOf(
+            Players(messenger, "boxdeck/exo") { Exo(applicationContext, flutterEngine.renderer, it) },
+            Players(messenger, "boxdeck/vlc") { Vlc(applicationContext, flutterEngine.renderer, it) },
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boxdeck/screen").setMethodCallHandler { call, result ->
             if (call.method == "tv") return@setMethodCallHandler result.success(isTelevision())
             if (call.method == "browse") return@setMethodCallHandler result.success(browse(call.arguments as String))
@@ -39,8 +43,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        exo?.close()
-        exo = null
+        players.forEach { it.close() }
+        players = emptyList()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

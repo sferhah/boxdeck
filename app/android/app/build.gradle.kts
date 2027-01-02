@@ -49,6 +49,16 @@ android {
         }
     }
 
+    // fvp and VLC each bring the same C++ library
+    packaging {
+        jniLibs.pickFirsts += "**/libc++_shared.so"
+        // VLC's package has every processor's files, 45 MB each: only those the app is built for
+        val built = (findProperty("target-platform") as String?)?.split(",")
+        mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x86" to "x86", "android-x64" to "x86_64").forEach { (platform, folder) ->
+            if (built != null && platform !in built) jniLibs.excludes += "lib/$folder/**"
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
@@ -60,6 +70,8 @@ dependencies {
     // ExoPlayer (Exo.kt): the version that video_player_android, which comes with fvp, brings in anyway
     implementation("androidx.media3:media3-exoplayer:1.9.2")
     implementation("androidx.media3:media3-exoplayer-hls:1.9.2")
+    // VLC (Vlc.kt), LGPL 2.1; version 4 is a preview
+    implementation("org.videolan.android:libvlc-all:3.7.8")
 }
 
 kotlin {

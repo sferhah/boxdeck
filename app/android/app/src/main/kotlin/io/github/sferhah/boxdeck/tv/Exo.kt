@@ -47,50 +47,14 @@ import androidx.media3.extractor.ts.MpegAudioReader
 import androidx.media3.extractor.ts.PesReader
 import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.extractor.ts.TsPayloadReader
-import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-/** ExoPlayer (AndroidX Media3), for lib/players/exo_engine.dart. Each of its engines has a number and a player of its own. */
-class ExoPlayers(private val context: Context, messenger: BinaryMessenger, private val textures: TextureRegistry) : MethodChannel.MethodCallHandler {
-    private val channel = MethodChannel(messenger, "boxdeck/exo").also { it.setMethodCallHandler(this) }
-    private val all = mutableMapOf<Int, Exo>()
-
-    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        val id = call.argument<Int>("id")!!
-        val exo = all.getOrPut(id) { Exo(context, textures) { what, turn, value -> channel.invokeMethod(what, listOf(id, turn, value)) } }
-        when (call.method) {
-            "open" -> return result.success(
-                exo.open(
-                    call.argument<Int>("turn")!!, call.argument<String>("url")!!, call.argument<Number>("from")!!.toLong(),
-                    call.argument<Double>("volume")!!.toFloat(),
-                    call.argument<List<String>>("processor")!!.toSet(), call.argument<Boolean>("fresh")!!,
-                )
-            )
-            "seek" -> return exo.seek(call.argument<Number>("ms")!!.toLong()) { result.success(null) }
-            "stop" -> exo.stop()
-            "held" -> exo.held(call.argument<Boolean>("on")!!)
-            "volume" -> exo.volume(call.argument<Double>("volume")!!.toFloat())
-            "close" -> all.remove(id)!!.close()
-            else -> return result.notImplemented()
-        }
-        result.success(null)
-    }
-
-    fun close() {
-        channel.setMethodCallHandler(null)
-        all.values.forEach { it.close() }
-        all.clear()
-    }
-}
-
-/** [tell]: what happened, in which turn (the number that came with [open]), and its value. */
+/** ExoPlayer (AndroidX Media3), for lib/players/exo_engine.dart. */
 @OptIn(UnstableApi::class)
-private class Exo(private val context: Context, private val textures: TextureRegistry, private val tell: (String, Int, Any?) -> Unit) :
-    AnalyticsListener, TextureRegistry.SurfaceProducer.Callback {
+class Exo(private val context: Context, private val textures: TextureRegistry, private val tell: Tell) :
+    AndroidPlayer, AnalyticsListener, TextureRegistry.SurfaceProducer.Callback {
     private val main = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
     private var texture: TextureRegistry.SurfaceProducer? = null
@@ -108,8 +72,7 @@ private class Exo(private val context: Context, private val textures: TextureReg
 
     private fun log(text: String) = tell("log", turn, text)
 
-    /** [fresh]: the player before is stuck, and its surface with it. Returns the texture's number. */
-    fun open(turn: Int, url: String, from: Long, volume: Float, processor: Set<String>, fresh: Boolean): Long {
+    override fun open(turn: Int, url: String, from: Long, volume: Float, processor: Set<String>, fresh: Boolean): Long {
         if (fresh) close()
         this.turn = turn
         this.url = url
@@ -184,7 +147,7 @@ private class Exo(private val context: Context, private val textures: TextureReg
             }
     }
 
-    fun stop() {
+    override fun stop() {
         main.removeCallbacks(tick)
         url = ""
         player?.stop()
@@ -192,7 +155,7 @@ private class Exo(private val context: Context, private val textures: TextureReg
         arrived()
     }
 
-    fun close() {
+    override fun close() {
         stop()
         player?.release()
         texture?.release()
@@ -202,16 +165,15 @@ private class Exo(private val context: Context, private val textures: TextureReg
         texture = null
     }
 
-    fun held(on: Boolean) {
+    override fun held(on: Boolean) {
         player?.playWhenReady = !on
     }
 
-    fun volume(value: Float) {
+    override fun volume(value: Float) {
         player?.volume = value
     }
 
-    /** [done]: once it is there. */
-    fun seek(ms: Long, done: () -> Unit) {
+    override fun seek(ms: Long, done: () -> Unit) {
         arrived()
         val p = player
         if (p == null || p.playbackState == Player.STATE_IDLE) return done()

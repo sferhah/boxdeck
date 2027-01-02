@@ -1,5 +1,6 @@
 import 'package:boxdeck_app/players/engine.dart';
 import 'package:boxdeck_app/players/exo_engine.dart';
+import 'package:boxdeck_app/players/vlc_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -86,6 +87,36 @@ void main() {
     await told('texture', 8);
     await tester.pump();
     expect(shown(), 8);
+  });
+
+  test('VLC has a channel of its own, and is on Android only', () async {
+    final vlc = VlcEngine();
+    final said = <String>[];
+    messenger.setMockMethodCallHandler(const MethodChannel('boxdeck/vlc'), (call) async {
+      said.add(call.method);
+      return null;
+    });
+    await vlc.open('http://127.0.0.1/a');
+    expect(said, ['stop', 'open']);
+    expect(asked, isEmpty);
+    for (final system in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = system;
+      expect(PlayerEngine.names.containsKey('vlc'), system == TargetPlatform.android);
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a picture with rubbish at its sides: only the picture is shown', (tester) async {
+    await engine.open('http://127.0.0.1/a');
+    await told('part', [0.5, 0.75]);
+    await told('size', [1920.0, 1080.0]);
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: Center(child: SizedBox(width: 320, height: 180, child: engine.view()))));
+    expect(tester.getSize(find.byType(ClipRect)), const Size(320, 180));
+    expect(tester.getRect(find.byType(Texture)).size, const Size(640, 240));
+    expect(tester.getTopLeft(find.byType(Texture)), tester.getTopLeft(find.byType(ClipRect)));
+    await told('part', null);
+    await tester.pump();
+    expect(find.byType(ClipRect), findsNothing);
   });
 
   test('it is the one Android starts with, and no other system has it', () {

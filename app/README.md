@@ -14,7 +14,7 @@ In progress: Android (7 or later) and Android TV / Google TV, then iOS.
 - `lib/updates.dart`: at each start, whether a newer version is published where this system's comes from: GitHub's releases on Linux, the Microsoft
   Store on Windows (asked through Windows: `windows/runner/store_update.cpp`). `--version=0.9.0` shows what an old app would say (Linux).
 - `lib/players/`: the video libraries behind one small interface: fvp (used) and media_kit, which is mpv (`--player=media_kit`, to try it; not in the Linux and Apple TV builds).
-  How they compare: [below](#the-players-compared). On Android there is ExoPlayer too.
+  How they compare: [below](#the-players-compared). On Android there are ExoPlayer and VLC too.
   What follows is about fvp; media_kit chooses its decoder by itself, and a stuck graphics card isn't noticed with it; when it says that it can't show a picture at all, fvp takes over.
   On Windows, Linux and Android the graphics card (or the phone's own chip) decodes the video, and the processor when it can't: the log says
   which (`opening video decoder`). `--decoders=FFmpeg` uses the processor only, to compare.
@@ -130,32 +130,43 @@ On a phone or a television there are no arguments: `--dart-define=player=media_k
 
 ### The players compared
 
-State of 2027-01-01. Android, phones and televisions alike, starts with ExoPlayer (the user's choice, that day), every other system with fvp; who has chosen a player keeps it. The user wants as many players as possible. "Not tried" means just that.
+State of 2027-01-02. Android, phones and televisions alike, starts with ExoPlayer (the user's choice, that day), every other system with fvp; who has chosen a player keeps it. The user wants as many players as possible. "Not tried" means just that.
 The player is chosen under the picture, in a row like the qualities' (on a television in the settings: OK goes to the next one), at once and for everybody on the device (`setPlayer()` in `lib/watch.dart`);
 only those the system has are shown (`PlayerEngine.names`). `--player=` on a computer and `--dart-define=player=` when it is built come before and after that choice.
 ExoPlayer (AndroidX Media3, Google's own) is on Android only. It is used directly, without a Flutter package: `lib/players/exo_engine.dart` and
 `Exo.kt`. Android lets it read plain HTTP from `127.0.0.1` only (`network_security_config.xml`), which is where the app gives it every stream.
 
-| | fvp (libmdk) | media_kit (mpv) | ExoPlayer |
-|---|---|---|---|
-| Systems | all | all, but left out of the Linux and Apple TV builds | Android |
-| 1080i on Windows | teeth, or clean for 1.1 to 1.3 cores (`--deinterlace`) | clean for 0.24 cores, by itself | |
-| Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores | |
-| Real Android phone (Realme RMX3760), two channels in Original | | starts in 3.6 and 3.9 s, 1.1 to 1.2 cores, no teeth seen | starts in 3.0 and 4.7 s, 0.8 to 0.9 cores, no teeth seen |
-| The same phone, a third channel in Original, one after the other (7 s each) | 0.85 cores | 1.06 cores | 0.64 cores |
-| Android TV emulator | plays | can't draw: fvp takes over | plays; 1080i in Original ends with fvp |
-| iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | |
-| Mac | in the app | not tried | |
-| Real iPhone, real television or stick | not tried | not tried | not tried |
-| Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg |
-| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed; only when it can't draw at all, and then fvp takes over | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) |
-| Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows | fine, on Windows | fine, in the TV emulator |
-| Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already |
-| The library's age | kept up to date | mpv of 2023 | 1.9.2, the version that comes with fvp |
+VLC (libVLC 3.7.8, LGPL 2.1; version 4 is a preview) is on Android only as well, used directly: `lib/players/vlc_engine.dart` and `Vlc.kt`. What both have in common is in `android_engine.dart` and `Players.kt`.
+
+| | fvp (libmdk) | media_kit (mpv) | ExoPlayer | VLC |
+|---|---|---|---|---|
+| Systems | all | all, but left out of the Linux and Apple TV builds | Android | Android |
+| 1080i on Windows | teeth, or clean for 1.1 to 1.3 cores (`--deinterlace`) | clean for 0.24 cores, by itself | | |
+| Processor on Windows, the same 1080i recording, not corrected | 0.17 cores | 0.20 cores | | |
+| Real Android phone (Realme RMX3760), three channels in Original (1080i): start | 3.5 to 4.0 s | 3.5 to 4.3 s | 3.7 to 5.1 s (always tried first, so it waited for the tuner) | 2.8 to 3.5 s (12 starts) |
+| The same: processor cores | 0.88 to 1.35 | 0.96 to 1.09 | **0.59 to 0.78** | 0.70 to 0.88 |
+| The same three in FHD: start | 3.8 to 4.5 s | 5.5 to 6.8 s | 2.7 to 3.7 s | 2.5 to 2.8 s |
+| The same: processor cores | 0.88 to 1.39 | 0.92 to 1.29 | 0.78 to 0.91 | **0.76 to 0.80** |
+| Memory of the whole app there | 330 to 430 MB | 360 to 430 MB | 280 to 330 MB | 280 to 340 MB |
+| A cut stream there: noticed, then back | 15 s, 0.9 s | 13 s, 1.0 s | 10 s, 0.8 s | 13 s, 1.7 s (the server cuts after 10 s, with some seconds sent ahead) |
+| Android TV emulator | plays | can't draw: fvp takes over | plays; 1080i in Original ends with fvp | never draws, in FHD, with the chip or the processor ("buffer deadlock prevented", cause not found): fvp takes over after some 15 s |
+| iPhone simulator, one start each | 3.6 s; teeth | 4.4 s; teeth (can't be corrected there) | | |
+| Mac | in the app | not tried | | |
+| Real iPhone, real television or stick | not tried | not tried | not tried | not tried |
+| Sound it can't play | none met | none met | none met: Dolby (AC-3, E-AC-3) and DTS, which many devices have no decoder for, go through fvp's FFmpeg | none met: it has decoders of its own |
+| A stuck graphics card or chip | noticed on Windows and Android, the processor takes over | not noticed; only when it can't draw at all, and then fvp takes over | noticed as with fvp; if Android's own decoder on the processor is stuck too, fvp takes over until the app is closed (both seen in the television emulator) | noticed as with fvp, then the processor, then fvp (seen in the television emulator) |
+| Failures (`tools/testserver.py`: cut, silent or refused streams, quick changes), recordings and songs | fine, on Windows and the phone | fine, on Windows and the phone | fine, in the TV emulator and on the phone | fine, on the phone |
+| Its libraries: Windows; Android, 64-bit ARM | 15 MB; 10 MB | 28 MB; 12 MB (in the package) | next to nothing: a package that comes with fvp has it already | 22 MB for each kind of processor, packed (the package for both kinds of ARM: 166 MB, 112 before) |
+| The library's age | kept up to date | mpv of 2023 | 1.9.2, the version that comes with fvp | 3.7.8, of its stable series |
 
 - **fvp**: the most tried, on every system. 1080i in Original keeps its teeth on Windows, or costs a whole core.
 - **media_kit**: clean 1080i at almost no cost on Windows. It doesn't notice a stuck chip. In the television emulator it can't draw at all: Android refuses the drawing context that mpv asks for (`EGL_BAD_ATTRIBUTE`), each time. mpv says so, and fvp takes over until the app is closed.
 - **ExoPlayer**: the lightest on Android, with the device's own chip and its own correction of 1080i. For a picture it depends on that device: in the television emulator a real 1080i channel gave one picture with Android's decoder on the processor, and fvp plays it. That handover is not remembered: the next start tries ExoPlayer again, so such a device waits some 20 s for its first moving picture. For sound it has FFmpeg to fall back on.
+- **VLC**: the quickest to start on the phone and nearly as light as ExoPlayer, with decoders of its own for everything else. It makes the package much larger, doesn't say how much it has received, nor how many pictures
+  a second a live channel has, so only a picture that stops altogether is noticed.
+
+What VLC wants (`Vlc.kt`): a second surface, for subtitles, though none are shown; without it, it copies each picture and never tells its size. Its own thread, since stopping can take long. The option `android-display`, or what the
+processor makes has no size either. Such pictures come with rubbish below them (1090 lines for 1080), which the app cuts off (`_part`). Its Java half must be kept whole (`proguard-rules.pro`).
 
 A receiver's converted stream begins with four or five packets of sound that don't say when they are to be heard. Media3 gives up the whole stream at the first one (`Unexpected IllegalStateException`), so they are
 left out (`Timed` in `Exo.kt`). Try every quality after a change there, not Original alone.

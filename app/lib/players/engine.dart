@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'exo_engine.dart';
 import 'fvp_engine.dart';
 import 'media_kit_engine.dart';
+import 'vlc_engine.dart';
 
 abstract class PlayerEngine {
   /// The players to choose from on this system, by what the settings and the arguments call them, and their names on the screen. The first is the
@@ -16,10 +17,12 @@ abstract class PlayerEngine {
     'fvp': 'fvp',
     // on Linux its library is left out (linux/CMakeLists.txt)
     if (defaultTargetPlatform != TargetPlatform.linux) 'media_kit': 'media_kit',
+    if (defaultTargetPlatform == TargetPlatform.android) 'vlc': 'VLC',
   };
   static PlayerEngine create(String name) => switch (name) {
         'media_kit' => MediaKitEngine(),
         'exoplayer' => ExoEngine(),
+        'vlc' => VlcEngine(),
         _ => FvpEngine(),
       };
 
